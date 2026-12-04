@@ -103,11 +103,13 @@ TEST_CASE("render.dirty_region_matches_full_render") {
     block.setColor(kBlue);
     const ui::Image blue_full = window.renderToImage(1.0f);
     REQUIRE(!blue_full.isNull());
-    const ui::Rect dirty = block.boundsInWindow();
+    // Partial repaint: only the top half of the block is dirty. The other half
+    // must keep the old (red) pixels; the dirty half must match a full render.
+    const ui::Rect dirty{30.0f, 40.0f, 120.0f, 30.0f};
     CHECK_EQ(dirty.x, 30.0f);
     CHECK_EQ(dirty.y, 40.0f);
     CHECK_EQ(dirty.width, 120.0f);
-    CHECK_EQ(dirty.height, 60.0f);
+    CHECK_EQ(dirty.height, 30.0f);
 
     REQUIRE(window.renderInto(target, dirty, 1.0f).has_value());
 
@@ -141,4 +143,5 @@ TEST_CASE("render.dirty_region_matches_full_render") {
     CHECK_EQ(mismatches_inside, 0);
     CHECK_EQ(mismatches_outside, 0);
 }
+
 

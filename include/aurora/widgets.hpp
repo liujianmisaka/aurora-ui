@@ -1,6 +1,10 @@
 // Aurora UI widgets module: Widget base class and the bundled controls.
 #pragma once
 
+// Re-export the lower modules that are part of every typical widget program:
+// ColorRole (theme) and Layout types are required to use Panel/Widget APIs.
+#include "aurora/layout.hpp"
+#include "aurora/theme.hpp"
 #include "aurora/widgets/button.hpp"
 #include "aurora/widgets/checkbox.hpp"
 #include "aurora/widgets/combo_box.hpp"

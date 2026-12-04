@@ -328,6 +328,12 @@ int main() {
                const float y = 30.0f + static_cast<float>((index * 37) % 760);
                window.dispatchMouseMove({x, y});
            }));
+    report("event_dispatch_mouse_move_local", measure(20000, [&](int index) {
+               // Typical pointer jitter inside one widget: no hover transition.
+               const float x = 320.0f + static_cast<float>(index % 24);
+               const float y = 300.0f + static_cast<float>((index / 24) % 24);
+               window.dispatchMouseMove({x, y});
+           }));
     report("event_dispatch_key", measure(20000, [&](int index) {
                const ui::Key key = index % 4 == 0 ? ui::Key::Tab : ui::Key::A;
                window.dispatchKeyPress(key);

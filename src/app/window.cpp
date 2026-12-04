@@ -244,6 +244,7 @@ Window::~Window() {
         impl_->content->detachFromWindow();
     }
     impl_->content.reset();
+    impl_->backbuffer_graphics.reset();
     impl_->backbuffer.reset();
 }
 
@@ -660,13 +661,16 @@ void Window::paintWidgetTree(Widget& widget, Painter& painter, Rect dirty) {
     }
     const Rect local_dirty = dirty.translated(-widget.position());
     const Rect widget_rect = widget.rect();
-    if (!local_dirty.intersects(widget_rect)) {
+    const Rect visible_dirty = local_dirty.intersected(widget_rect);
+    if (visible_dirty.isEmpty()) {
         return;
     }
     painter.save();
     painter.translate(widget.position());
-    painter.clipRect(widget_rect);
-    PaintEvent event(painter, local_dirty.intersected(widget_rect));
+    // Clip to the dirty intersection as well: a partial repaint must not touch
+    // pixels outside the requested region (renderInto(dirty) contract).
+    painter.clipRect(visible_dirty);
+    PaintEvent event(painter, visible_dirty);
     widget.paintEvent(event);
     for (Widget* child : widget.children()) {
         if (child != nullptr) {
@@ -719,12 +723,15 @@ void Window::paintNative(void* native_dc) {
     // Blit only the dirty rectangle instead of the whole backbuffer. This is
     // the common case for animations (progress bars, sliders, caret blinking).
     const auto clamp_pixel = [](float value, int maximum) {
-        return std::clamp(static_cast<int>(std::lround(value)), 0, maximum);
+        return std::clamp(static_cast<int>(std::floor(value)), 0, maximum);
+    };
+    const auto clamp_pixel_ceil = [](float value, int maximum) {
+        return std::clamp(static_cast<int>(std::ceil(value)), 0, maximum);
     };
     const int left = clamp_pixel(dirty.x * impl_->scale, pixel_width);
     const int top = clamp_pixel(dirty.y * impl_->scale, pixel_height);
-    const int right = clamp_pixel((dirty.x + dirty.width) * impl_->scale, pixel_width);
-    const int bottom = clamp_pixel((dirty.y + dirty.height) * impl_->scale, pixel_height);
+    const int right = clamp_pixel_ceil((dirty.x + dirty.width) * impl_->scale, pixel_width);
+    const int bottom = clamp_pixel_ceil((dirty.y + dirty.height) * impl_->scale, pixel_height);
     if (right <= left || bottom <= top) {
         return;
     }
@@ -1008,12 +1015,20 @@ void Window::mouseMove(Point position, Modifier modifiers) {
     if (!impl_->content) {
         return;
     }
-    Widget* hit = nullptr;
-    if (impl_->capture_widget == nullptr) {
-        hit = impl_->content->hitTest(position);
-        updateHovered(position, hit);
+    Widget* target = impl_->capture_widget;
+    if (target == nullptr) {
+        Widget* hit = impl_->content->hitTest(position);
+        if (hit == impl_->hover_widget) {
+            // No hover transition: the hit-test result cannot be invalidated by
+            // mouse enter/leave handlers, so reuse it.
+            target = hit;
+        } else {
+            updateHovered(position, hit);
+            // Enter/leave handlers may mutate the tree; hit-test again before
+            // dispatching the move event.
+            target = impl_->content != nullptr ? impl_->content->hitTest(position) : nullptr;
+        }
     }
-    Widget* target = impl_->capture_widget != nullptr ? impl_->capture_widget : hit;
     if (target == nullptr) {
         return;
     }
@@ -1240,6 +1255,7 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
             impl_->hover_widget = nullptr;
             impl_->capture_widget = nullptr;
             impl_->focus_widget = nullptr;
+            impl_->backbuffer_graphics.reset();
             impl_->backbuffer.reset();
             impl_->backbuffer_width = 0;
             impl_->backbuffer_height = 0;
@@ -1256,6 +1272,19 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
         case WM_PAINT: {
             PAINTSTRUCT paint{};
             HDC dc = ::BeginPaint(hwnd, &paint);
+            // The system can invalidate regions independently of Widget::update()
+            // (occlusion, restore). It must be merged into the tracked dirty
+            // region or the blit below would leave stale pixels in the
+            // already-cleared area.
+            if (!impl_->dirty_full && paint.rcPaint.right > paint.rcPaint.left &&
+                paint.rcPaint.bottom > paint.rcPaint.top) {
+                const Rect system_dirty{
+                    static_cast<float>(paint.rcPaint.left) / impl_->scale,
+                    static_cast<float>(paint.rcPaint.top) / impl_->scale,
+                    static_cast<float>(paint.rcPaint.right - paint.rcPaint.left) / impl_->scale,
+                    static_cast<float>(paint.rcPaint.bottom - paint.rcPaint.top) / impl_->scale};
+                impl_->dirty = impl_->dirty.united(system_dirty);
+            }
             paintNative(dc);
             ::EndPaint(hwnd, &paint);
             return 0;
