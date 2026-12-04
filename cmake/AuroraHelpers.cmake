@@ -1,8 +1,33 @@
 include_guard(GLOBAL)
 
 # Shared warning/flag policy for every Aurora-owned target.
+function(aurora_copy_runtime_dlls target)
+    if(DEFINED AURORA_COMPILER_BIN_DIR)
+        foreach(dll libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll)
+            if(EXISTS "${AURORA_COMPILER_BIN_DIR}/${dll}")
+                add_custom_command(TARGET ${target} POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "${AURORA_COMPILER_BIN_DIR}/${dll}" "$<TARGET_FILE_DIR:${target}>"
+                    VERBATIM)
+            endif()
+        endforeach()
+    endif()
+endfunction()
+
 function(aurora_apply_default_flags target)
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(${target} PRIVATE
+            -Wall
+            -Wextra
+            -Wshadow
+            -Wnon-virtual-dtor
+            -Wno-unused-parameter)
+        if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16.0)
+            # GCC 16's -O3 VRP emits false array-bounds diagnostics for some
+            # polymorphic test widgets; keep -Werror useful elsewhere.
+            target_compile_options(${target} PRIVATE -Wno-array-bounds)
+        endif()
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         target_compile_options(${target} PRIVATE
             -Wall
             -Wextra
@@ -23,6 +48,7 @@ function(aurora_add_gui_example name)
     if(AURORA_WARNINGS_AS_ERRORS)
         target_compile_options(${name} PRIVATE -Werror)
     endif()
+    aurora_copy_runtime_dlls(${name})
     set_target_properties(${name} PROPERTIES
         WIN32_EXECUTABLE TRUE
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -41,6 +67,11 @@ function(aurora_add_console_example name)
     if(AURORA_WARNINGS_AS_ERRORS)
         target_compile_options(${name} PRIVATE -Werror)
     endif()
+    aurora_copy_runtime_dlls(${name})
     set_target_properties(${name} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 endfunction()
+
+
+
+

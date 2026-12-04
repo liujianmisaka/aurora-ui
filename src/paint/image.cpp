@@ -29,6 +29,10 @@ Image Image::create(int width, int height) {
     return Image(std::move(data));
 }
 
+void* Image::nativeBitmapHandle() noexcept {
+    return data_ && data_->bitmap ? static_cast<void*>(data_->bitmap.get()) : nullptr;
+}
+
 Size Image::size() const noexcept {
     if (!data_ || !data_->bitmap) {
         return {};
@@ -64,8 +68,12 @@ Status Image::savePng(const std::filesystem::path& file) const {
     if (!parent.empty()) {
         std::filesystem::create_directories(parent, ec);
     }
-    if (data_->bitmap->Save(file.wstring().c_str(), &clsid, nullptr) != Gdiplus::Ok) {
-        return std::unexpected(Error::make(ErrorCode::Io, std::format("failed to save '{}'", file.string())));
+    if (const auto save_status = data_->bitmap->Save(file.wstring().c_str(), &clsid, nullptr);
+        save_status != Gdiplus::Ok) {
+        return std::unexpected(Error::make(
+            ErrorCode::Io,
+            std::format("failed to save '{}' (GDI+ status {})", file.string(),
+                        static_cast<int>(save_status))));
     }
     return {};
 }

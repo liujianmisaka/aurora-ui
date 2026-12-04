@@ -1,8 +1,8 @@
 {
   "version": 6,
   "cmakeMinimumRequired": {
-    "major": 3,
-    "minor": 25,
+    "major": 4,
+    "minor": 2,
     "patch": 0
   },
   "configurePresets": [
@@ -11,16 +11,21 @@
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
+      "environment": {
+        "PATH": "D:/Tools/gcc/bin;$penv{PATH}"
+      },
       "cacheVariables": {
-        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_CXX_COMPILER": "D:/Tools/gcc/bin/g++.exe",
+        "CMAKE_CXX_STDLIB_MODULES_JSON": "D:/Tools/gcc/lib/libstdc++.modules.json",
         "AURORA_BUILD_EXAMPLES": "ON",
         "AURORA_BUILD_TESTS": "ON",
+        "AURORA_BUILD_BENCHMARKS": "ON",
         "AURORA_WARNINGS_AS_ERRORS": "ON"
       }
     },
     {
       "name": "debug",
-      "displayName": "Debug",
+      "displayName": "Debug (GCC 16.2 modules)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
@@ -28,7 +33,7 @@
     },
     {
       "name": "release",
-      "displayName": "Release",
+      "displayName": "Release (GCC 16.2 modules)",
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
@@ -62,3 +67,4 @@
     }
   ]
 }
+

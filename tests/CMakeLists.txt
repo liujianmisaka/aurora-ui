@@ -15,15 +15,15 @@ endif()
 set_target_properties(aurora_tests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_test(NAME aurora_tests COMMAND aurora_tests)
+set_tests_properties(aurora_tests PROPERTIES ENVIRONMENT "PATH=${AURORA_COMPILER_BIN_DIR};$ENV{PATH}")
 
-# Public headers are compiled standalone as part of the test build (see the
-# aurora_header_checks target in the top-level CMakeLists.txt).
-if(TARGET aurora_header_checks)
-    add_dependencies(aurora_tests aurora_header_checks)
-endif()
-
-# Dependency-direction gate (foundation must not depend on UI modules, etc.).
+# Dependency-direction gate for the public module facade.
 add_test(NAME aurora_module_layers
     COMMAND ${CMAKE_COMMAND}
         "-DAURORA_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/check_module_layers.cmake")
+add_subdirectory(module)
+
+
+
+

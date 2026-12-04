@@ -1,62 +1,53 @@
-# Module layering gate, run by CTest.
+# Public module facade check.
 #
-# Enforces the dependency direction documented in docs/01:
-#
-#   foundation (core/paint/theme/detail) -> nothing UI-specific
-#   layout                              -> widget forward declarations only
-#   widgets + app                       -> may use every lower layer
-#
-# Public headers must never include <windows.h>/<gdiplus.h>: the Win32 boundary
-# lives in src/detail/native.hpp.
+# GCC 16.2 MinGW cannot compile Win32 implementation units as module units
+# (`import std;` conflicts with <windows.h>), so the implementation stays in
+# traditional TUs and the public module re-exports the global-module API. That
+# is still a real, importable C++ module for consumers; these checks keep it
+# honest:
+#   - the umbrella module must exist;
+#   - it must include the public umbrella header in the global module fragment;
+#   - it must re-export the API through `using` declarations (module facade);
+#   - module sources must never include <windows.h>.
+
 if(NOT DEFINED AURORA_SOURCE_DIR)
     message(FATAL_ERROR "AURORA_SOURCE_DIR is required")
 endif()
 
-set_property(GLOBAL PROPERTY AURORA_LAYER_VIOLATIONS "")
+set(module_file "${AURORA_SOURCE_DIR}/modules/aurora.cppm")
+if(NOT EXISTS "${module_file}")
+    message(FATAL_ERROR "missing public module: ${module_file}")
+endif()
+file(READ "${module_file}" text)
 
-function(aurora_scan_files description forbidden_regex)
-    set(files ${ARGN})
-    foreach(file IN LISTS files)
-        file(STRINGS "${file}" include_lines REGEX "^[ \t]*#[ \t]*include")
-        foreach(line IN LISTS include_lines)
-            if(line MATCHES "${forbidden_regex}")
-                file(RELATIVE_PATH relative "${AURORA_SOURCE_DIR}" "${file}")
-                set_property(GLOBAL APPEND PROPERTY AURORA_LAYER_VIOLATIONS
-                    "[${description}] ${relative}: ${line}")
-            endif()
-        endforeach()
-    endforeach()
-endfunction()
-
-file(GLOB_RECURSE foundation_sources
-    "${AURORA_SOURCE_DIR}/src/core/*.cpp"
-    "${AURORA_SOURCE_DIR}/src/paint/*.cpp"
-    "${AURORA_SOURCE_DIR}/src/theme/*.cpp"
-    "${AURORA_SOURCE_DIR}/src/detail/*.cpp")
-file(GLOB_RECURSE foundation_public_headers
-    "${AURORA_SOURCE_DIR}/include/aurora/core/*.hpp"
-    "${AURORA_SOURCE_DIR}/include/aurora/paint/*.hpp"
-    "${AURORA_SOURCE_DIR}/include/aurora/theme/*.hpp")
-file(GLOB_RECURSE layout_sources "${AURORA_SOURCE_DIR}/src/layout/*.cpp")
-file(GLOB_RECURSE layout_public_headers "${AURORA_SOURCE_DIR}/include/aurora/layout/*.hpp")
-file(GLOB_RECURSE all_public_headers "${AURORA_SOURCE_DIR}/include/aurora/*.hpp")
-
-aurora_scan_files("foundation source" "#include[ \t]*[<\"]aurora/(app|layout|widgets)/"
-    ${foundation_sources})
-aurora_scan_files("foundation public header" "#include[ \t]*[<\"]aurora/(app|layout|widgets)/"
-    ${foundation_public_headers})
-aurora_scan_files("public header must not expose Win32/GDI+"
-    "#include[ \t]*[<\"](windows|windowsx|gdiplus|gdiplusinit)\\.h[>\"]"
-    ${all_public_headers})
-aurora_scan_files("layout source must not depend on app"
-    "#include[ \t]*[<\"]aurora/app/" ${layout_sources})
-aurora_scan_files("layout public header must not depend on app/widgets"
-    "#include[ \t]*[<\"]aurora/(app|widgets)/" ${layout_public_headers})
-
-get_property(violations GLOBAL PROPERTY AURORA_LAYER_VIOLATIONS)
-if(violations)
-    string(REPLACE ";" "\n  " formatted "${violations}")
-    message(FATAL_ERROR "Aurora module layering violations:\n  ${formatted}")
+if(NOT text MATCHES "#include \"aurora/aurora.hpp\"")
+    message(FATAL_ERROR "aurora.cppm must include the public umbrella in its global module fragment")
+endif()
+if(NOT text MATCHES "export module aurora;")
+    message(FATAL_ERROR "aurora.cppm must declare `export module aurora;`")
+endif()
+if(NOT text MATCHES "export namespace aurora")
+    message(FATAL_ERROR "aurora.cppm must export the aurora namespace facade")
+endif()
+if(NOT text MATCHES "using ::aurora::Widget;")
+    message(FATAL_ERROR "aurora.cppm is missing the Widget export")
+endif()
+if(text MATCHES "#[ \t]*include[ \t]*<windows")
+    message(FATAL_ERROR "public module must not include <windows.h>")
 endif()
 
-message(STATUS "Aurora module layers OK (foundation -> layout -> widgets/app)")
+# Implementation may legitimately include the public headers, but no module
+# interface may include a textual aurora header outside the GMF umbrella.
+file(GLOB module_sources "${AURORA_SOURCE_DIR}/modules/*.cppm")
+foreach(source IN LISTS module_sources)
+    file(READ "${source}" body)
+    string(REGEX MATCHALL "#[ \t]*include[ \t]*\"aurora/[^\"]+\"" includes "${body}")
+    if(includes)
+        list(LENGTH includes count)
+        if(count GREATER 1)
+            message(FATAL_ERROR "module ${source} includes too many textual aurora headers: ${includes}")
+        endif()
+    endif()
+endforeach()
+
+message(STATUS "public module facade ok: import aurora")

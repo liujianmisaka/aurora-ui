@@ -13,7 +13,6 @@
 #include "aurora/app/window.hpp"
 #include "aurora/core/strings.hpp"
 #include "aurora/paint/painter.hpp"
-#include "detail/gdi_resources.hpp"
 #include "aurora/theme/theme.hpp"
 #include "aurora/widgets/panel.hpp"
 #include "window_private.hpp"
@@ -755,15 +754,18 @@ Image Window::renderToImage(float scale_override) {
     const int pixel_width = pixelSize(client_size.width, render_scale);
     const int pixel_height = pixelSize(client_size.height, render_scale);
 
-    auto data = std::make_shared<detail::ImageData>();
-    data->bitmap = std::make_unique<Gdiplus::Bitmap>(pixel_width, pixel_height, PixelFormat32bppPARGB);
-    if (data->bitmap->GetLastStatus() != Gdiplus::Ok) {
+    Image image = Image::create(pixel_width, pixel_height);
+    if (image.isNull()) {
         return {};
     }
-    Gdiplus::Graphics graphics(data->bitmap.get());
+    auto* bitmap = static_cast<Gdiplus::Bitmap*>(image.nativeBitmapHandle());
+    if (bitmap == nullptr || bitmap->GetLastStatus() != Gdiplus::Ok) {
+        return {};
+    }
+    Gdiplus::Graphics graphics(bitmap);
     paintScene(static_cast<void*>(&graphics), render_scale,
                {0.0f, 0.0f, client_size.width, client_size.height});
-    return Image(std::move(data));
+    return image;
 }
 
 void Window::paintScene(void* native_graphics, float render_scale, Rect dirty) {
@@ -799,7 +801,11 @@ Status Window::renderIntoRegion(Image& target, Rect dirty, float scale_override)
     if (!impl_->content) {
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "window has no content"));
     }
-    if (target.isNull() || !target.data_ || !target.data_->bitmap) {
+    if (target.isNull()) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "target image is empty"));
+    }
+    auto* bitmap = static_cast<Gdiplus::Bitmap*>(target.nativeBitmapHandle());
+    if (bitmap == nullptr) {
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "target image is empty"));
     }
     ensureLayout();
@@ -810,14 +816,14 @@ Status Window::renderIntoRegion(Image& target, Rect dirty, float scale_override)
     const float render_scale = scale_override > 0.0f ? scale_override : impl_->scale;
     const int expected_width = pixelSize(client_size.width, render_scale);
     const int expected_height = pixelSize(client_size.height, render_scale);
-    if (static_cast<int>(target.data_->bitmap->GetWidth()) != expected_width ||
-        static_cast<int>(target.data_->bitmap->GetHeight()) != expected_height) {
+    if (static_cast<int>(bitmap->GetWidth()) != expected_width ||
+        static_cast<int>(bitmap->GetHeight()) != expected_height) {
         return std::unexpected(Error::make(
             ErrorCode::InvalidArgument,
             std::format("target image must be {}x{} pixels for scale {:.2f}", expected_width,
                         expected_height, render_scale)));
     }
-    Gdiplus::Graphics graphics(target.data_->bitmap.get());
+    Gdiplus::Graphics graphics(bitmap);
     paintScene(static_cast<void*>(&graphics), render_scale, dirty);
     return {};
 }
@@ -1538,7 +1544,3 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
-
-
-
-
