@@ -1,0 +1,247 @@
+#pragma once
+
+#include <concepts>
+#include <generator>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "aurora/core/event.hpp"
+#include "aurora/core/signal.hpp"
+#include "aurora/core/types.hpp"
+#include "aurora/layout/layout.hpp"
+#include "aurora/paint/font.hpp"
+
+namespace aurora {
+
+class Painter;
+class Theme;
+class Window;
+
+namespace detail {
+struct WindowPrivate;
+}
+
+// Base class of every control in the tree. Widgets are always owned by their
+// parent (or by a Window for the root content widget). Coordinates are DIPs.
+class Widget {
+public:
+    Widget();
+    virtual ~Widget();
+
+    Widget(const Widget&) = delete;
+    Widget& operator=(const Widget&) = delete;
+    Widget(Widget&&) = delete;
+    Widget& operator=(Widget&&) = delete;
+
+    // -- Identity -----------------------------------------------------------
+    [[nodiscard]] std::string_view className() const noexcept { return type_name_; }
+    // User assigned name, or className() when no name was set.
+    [[nodiscard]] std::string_view name() const noexcept;
+    void setName(std::string name);
+    // e.g. "Button[name=ok] pos=(10,20) size=(80,36)".
+    [[nodiscard]] std::string debugString() const;
+
+    // -- Tree ---------------------------------------------------------------
+    [[nodiscard]] Widget* parent() const noexcept { return parent_; }
+    [[nodiscard]] std::span<Widget* const> children() const noexcept;
+    [[nodiscard]] std::size_t childCount() const noexcept { return children_.size(); }
+    [[nodiscard]] bool hasChildren() const noexcept { return !children_.empty(); }
+
+    // Takes ownership; child must not already have a parent.
+    Widget& addChild(std::unique_ptr<Widget> child);
+
+    template <typename T, typename... Args>
+        requires std::derived_from<T, Widget>
+    T& emplaceChild(Args&&... args) {
+        auto owned = std::make_unique<T>(std::forward<Args>(args)...);
+        T& reference = *owned;
+        addChild(std::move(owned));
+        return reference;
+    }
+
+    // Removes without destroying; caller receives ownership.
+    [[nodiscard]] std::unique_ptr<Widget> takeChild(Widget& child);
+    // Removes and destroys. Returns false when `child` is not our child.
+    bool removeChild(Widget& child);
+    void clearChildren();
+
+    void raise();
+    void lower();
+    [[nodiscard]] int indexOfChild(const Widget& child) const;
+
+    [[nodiscard]] bool isAncestorOf(const Widget& other) const noexcept;
+    [[nodiscard]] std::generator<Widget&> preorder();  // includes *this
+    [[nodiscard]] std::generator<Widget&> descendants();  // excludes *this
+    [[nodiscard]] Widget* findByName(std::string_view name);
+
+    // -- Geometry (DIP) -----------------------------------------------------
+    [[nodiscard]] Point position() const noexcept { return geometry_.position(); }
+    [[nodiscard]] Size size() const noexcept { return geometry_.size(); }
+    [[nodiscard]] Rect geometry() const noexcept { return geometry_; }
+    [[nodiscard]] Rect rect() const noexcept { return {0.0f, 0.0f, size().width, size().height}; }
+
+    void setPosition(Point position);
+    void setSize(Size size);
+    void setGeometry(Rect geometry);
+
+    [[nodiscard]] Point mapToWindow(Point point) const noexcept;
+    [[nodiscard]] Rect mapToWindow(Rect rect) const noexcept;
+    [[nodiscard]] Point mapFromWindow(Point point) const noexcept;
+    [[nodiscard]] Rect boundsInWindow() const noexcept;
+
+    // Returns the deepest visible+enabled descendant containing a point given
+    // in this widget's parent coordinate space (pass content coords for root).
+    [[nodiscard]] Widget* hitTest(Point point_in_parent_space);
+
+    // -- Painting -----------------------------------------------------------
+    // Schedules a repaint of this widget.
+    void update();
+    // `dirty` is in local coordinates; clipped to rect().
+    void update(Rect dirty);
+
+    virtual void paintEvent(PaintEvent& event);
+    // Called after all children are painted; used for scrollbars and overlays.
+    virtual void paintOverlayEvent(PaintEvent& event);
+
+    // -- Visibility / enabled state ----------------------------------------
+    [[nodiscard]] bool isVisible() const;
+    void setVisible(bool visible);
+    void show();
+    void hide();
+
+    [[nodiscard]] bool isEnabled() const;
+    void setEnabled(bool enabled);
+
+    // -- Focus --------------------------------------------------------------
+    [[nodiscard]] FocusPolicy focusPolicy() const noexcept { return focus_policy_; }
+    void setFocusPolicy(FocusPolicy policy);
+    [[nodiscard]] bool hasFocus() const noexcept { return has_focus_; }
+    void setFocus();
+    void clearFocus();
+    [[nodiscard]] bool isFocusWithin() const;
+
+    // -- Mouse state / cursor ----------------------------------------------
+    [[nodiscard]] bool isHovered() const noexcept { return hovered_; }
+    [[nodiscard]] bool isPressed() const noexcept { return pressed_; }
+    [[nodiscard]] CursorShape cursor() const noexcept { return cursor_; }
+    void setCursor(CursorShape cursor) { cursor_ = cursor; }
+
+    // -- Layout -------------------------------------------------------------
+    [[nodiscard]] virtual Size sizeHint() const;
+    // Height required at the given width; widgets with wrapping text override.
+    [[nodiscard]] virtual float heightForWidth(float width) const;
+    // Framework API: cached sizeHint() clamped to min/max and constraints.
+    [[nodiscard]] Size measure(Constraints constraints) const;
+
+    [[nodiscard]] Size minimumSize() const noexcept { return minimum_size_; }
+    [[nodiscard]] Size maximumSize() const noexcept { return maximum_size_; }
+    void setMinimumSize(Size size);
+    void setMaximumSize(Size size);
+    void setFixedSize(Size size);
+
+    // Hints used by the parent layout.
+    [[nodiscard]] int layoutStretch() const noexcept { return layout_stretch_; }
+    void setLayoutStretch(int stretch);
+    [[nodiscard]] Align layoutAlignment() const noexcept { return layout_alignment_; }
+    void setLayoutAlignment(Align alignment);
+
+    [[nodiscard]] const Layout* layout() const noexcept { return layout_.get(); }
+    [[nodiscard]] Layout* layout() noexcept { return layout_.get(); }
+    void setLayout(std::unique_ptr<Layout> layout);
+
+    template <typename T, typename... Args>
+        requires std::derived_from<T, Layout>
+    T* setLayout(Args&&... args) {
+        auto owned = std::make_unique<T>(std::forward<Args>(args)...);
+        T* raw = owned.get();
+        setLayout(std::move(owned));
+        return raw;
+    }
+
+    void invalidateLayout();
+
+    // -- Window / theme -----------------------------------------------------
+    [[nodiscard]] Window* window() const noexcept { return window_; }
+    [[nodiscard]] const Theme& theme() const;
+    [[nodiscard]] float scale() const noexcept;
+    [[nodiscard]] const Font& font() const;
+    void setFont(const Font& font);
+
+    // -- Signals ------------------------------------------------------------
+    // Emitted at the start of destruction (before children are destroyed).
+    Signal<void()> destroyed;
+
+protected:
+    // Type name for debugging/inspection, e.g. "Button".
+    explicit Widget(std::string_view type_name);
+
+    // -- Event handlers -----------------------------------------------------
+    // Calling event.accept() marks the event as handled; unhandled events keep
+    // bubbling to the parent.
+    virtual void mousePressEvent(MouseEvent& event);
+    virtual void mouseReleaseEvent(MouseEvent& event);
+    virtual void mouseMoveEvent(MouseEvent& event);
+    virtual void mouseDoubleClickEvent(MouseEvent& event);
+    virtual void mouseEnterEvent(MouseEvent& event);
+    virtual void mouseLeaveEvent(MouseEvent& event);
+    virtual void wheelEvent(WheelEvent& event);
+    virtual void keyPressEvent(KeyEvent& event);
+    virtual void keyReleaseEvent(KeyEvent& event);
+    virtual void textInputEvent(TextInputEvent& event);
+    virtual void focusInEvent(FocusEvent& event);
+    virtual void focusOutEvent(FocusEvent& event);
+    virtual void resizeEvent(ResizeEvent& event);
+    virtual void contextMenuEvent(ContextMenuEvent& event);
+
+    // Performs layout of this widget's own children. Called by the window's
+    // layout pass and on resize. Containers with padding override it.
+    virtual void layoutEvent();
+
+private:
+    friend class Window;
+    friend class Application;
+    friend struct detail::WindowPrivate;
+
+    void attachToWindow(Window* window);
+    void detachFromWindow();
+    void invalidateSizeHintChain();
+    void rebuildChildPointers();
+
+    std::string type_name_;
+    std::string name_;
+    Widget* parent_ = nullptr;
+    Window* window_ = nullptr;
+    std::vector<std::unique_ptr<Widget>> children_;
+    std::vector<Widget*> child_ptrs_;
+
+    Rect geometry_;
+    std::unique_ptr<Layout> layout_;
+    Size minimum_size_{0.0f, 0.0f};
+    Size maximum_size_{Constraints::unbounded(), Constraints::unbounded()};
+    int layout_stretch_ = 0;
+    Align layout_alignment_ = Align::Stretch;
+
+    FocusPolicy focus_policy_ = FocusPolicy::None;
+    CursorShape cursor_ = CursorShape::Arrow;
+
+    bool visible_ = true;
+    bool enabled_ = true;
+    bool hovered_ = false;
+    bool pressed_ = false;
+    bool has_focus_ = false;
+
+    std::optional<Font> font_;
+
+    mutable bool size_hint_dirty_ = true;
+    mutable Size cached_size_hint_{0.0f, 0.0f};
+};
+
+template <typename T>
+concept WidgetT = std::derived_from<T, Widget>;
+
+}  // namespace aurora
+

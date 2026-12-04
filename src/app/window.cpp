@@ -1,0 +1,1341 @@
+#include "detail/native.hpp"
+
+#include <dwmapi.h>
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <stdexcept>
+#include <utility>
+
+#include "aurora/app/application.hpp"
+#include "aurora/app/window.hpp"
+#include "aurora/core/strings.hpp"
+#include "aurora/paint/painter.hpp"
+#include "detail/gdi_resources.hpp"
+#include "aurora/theme/theme.hpp"
+#include "aurora/widgets/panel.hpp"
+#include "window_private.hpp"
+
+namespace aurora {
+
+namespace {
+
+constexpr DWORD kDarkModeAttribute = 20;
+constexpr DWORD kDarkModeAttributeLegacy = 19;
+
+[[nodiscard]] float scaleForDpi(int dpi) {
+    return static_cast<float>(dpi) / 96.0f;
+}
+
+[[nodiscard]] int pixelSize(float dip, float scale) {
+    return std::max(1, static_cast<int>(std::lround(dip * scale)));
+}
+
+[[nodiscard]] RECT windowRectForClient(Size client_dip, DWORD style, DWORD ex_style, int dpi) {
+    const auto scaled = [dpi](float dip) {
+        return static_cast<LONG>(std::lround(dip * static_cast<float>(dpi) / 96.0f));
+    };
+    RECT rect{0, 0, scaled(client_dip.width), scaled(client_dip.height)};
+    if (!::AdjustWindowRectExForDpi(&rect, style, FALSE, ex_style, static_cast<UINT>(dpi))) {
+        ::AdjustWindowRectEx(&rect, style, FALSE, ex_style);
+    }
+    return rect;
+}
+
+[[nodiscard]] Modifier currentModifiers() {
+    Modifier modifiers = Modifier::None;
+    if ((::GetKeyState(VK_SHIFT) & 0x8000) != 0) {
+        modifiers |= Modifier::Shift;
+    }
+    if ((::GetKeyState(VK_CONTROL) & 0x8000) != 0) {
+        modifiers |= Modifier::Control;
+    }
+    if ((::GetKeyState(VK_MENU) & 0x8000) != 0) {
+        modifiers |= Modifier::Alt;
+    }
+    if ((::GetKeyState(VK_LWIN) & 0x8000) != 0 || (::GetKeyState(VK_RWIN) & 0x8000) != 0) {
+        modifiers |= Modifier::Super;
+    }
+    if ((::GetKeyState(VK_CAPITAL) & 0x0001) != 0) {
+        modifiers |= Modifier::CapsLock;
+    }
+    if ((::GetKeyState(VK_NUMLOCK) & 0x0001) != 0) {
+        modifiers |= Modifier::NumLock;
+    }
+    return modifiers;
+}
+
+[[nodiscard]] Point clientPixelsToDip(LPARAM lparam, float scale) {
+    return {static_cast<float>(GET_X_LPARAM(lparam)) / scale, static_cast<float>(GET_Y_LPARAM(lparam)) / scale};
+}
+
+[[nodiscard]] HCURSOR cursorForShape(CursorShape shape) {
+    LPCWSTR identifier = IDC_ARROW;
+    switch (shape) {
+        case CursorShape::Arrow:
+            identifier = IDC_ARROW;
+            break;
+        case CursorShape::IBeam:
+            identifier = IDC_IBEAM;
+            break;
+        case CursorShape::Hand:
+            identifier = IDC_HAND;
+            break;
+        case CursorShape::SizeAll:
+            identifier = IDC_SIZEALL;
+            break;
+        case CursorShape::SizeWE:
+            identifier = IDC_SIZEWE;
+            break;
+        case CursorShape::SizeNS:
+            identifier = IDC_SIZENS;
+            break;
+        case CursorShape::SizeNWSE:
+            identifier = IDC_SIZENWSE;
+            break;
+        case CursorShape::SizeNESW:
+            identifier = IDC_SIZENESW;
+            break;
+        case CursorShape::Wait:
+            identifier = IDC_WAIT;
+            break;
+        case CursorShape::Cross:
+            identifier = IDC_CROSS;
+            break;
+        case CursorShape::Forbidden:
+            identifier = IDC_NO;
+            break;
+    }
+    return ::LoadCursorW(nullptr, identifier);
+}
+
+void configureGraphics(Gdiplus::Graphics& graphics) {
+    graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+    graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+    graphics.SetCompositingMode(Gdiplus::CompositingModeSourceOver);
+    graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+}
+
+}  // namespace
+
+struct Window::Impl {
+    WindowOptions options;
+    HWND hwnd = nullptr;
+    bool shown = false;
+    bool active = false;
+    bool registered = false;
+    bool modal = false;
+    bool modal_running = false;
+    bool layout_requested = true;
+    bool layout_busy = false;
+    bool dirty_full = true;
+    bool tracking_mouse_leave = false;
+    DialogResult dialog_result = DialogResult::Rejected;
+    int dpi = 96;
+    float scale = 1.0f;
+    Size client_dip{0.0f, 0.0f};
+    std::unique_ptr<Widget> content;
+    std::unique_ptr<Gdiplus::Bitmap> backbuffer;
+    int backbuffer_width = 0;
+    int backbuffer_height = 0;
+    Rect dirty{};
+    Widget* hover_widget = nullptr;
+    Widget* capture_widget = nullptr;
+    Widget* focus_widget = nullptr;
+    wchar_t pending_high_surrogate = 0;
+};
+
+LRESULT CALLBACK detail::WindowPrivate::wndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == WM_NCCREATE) {
+        auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
+        auto* self = static_cast<Window*>(create->lpCreateParams);
+        if (self == nullptr) {
+            return FALSE;
+        }
+        ::SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        return static_cast<LRESULT>(
+            self->nativeMessage(hwnd, message, static_cast<std::uintptr_t>(wparam), static_cast<std::intptr_t>(lparam)));
+    }
+    auto* self = reinterpret_cast<Window*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (self == nullptr) {
+        return ::DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+    return static_cast<LRESULT>(
+        self->nativeMessage(hwnd, message, static_cast<std::uintptr_t>(wparam), static_cast<std::intptr_t>(lparam)));
+}
+
+Window::Window(WindowOptions options) : impl_(std::make_unique<Impl>()) {
+    Application* application = Application::instance();
+    if (application == nullptr) {
+        throw std::runtime_error("aurora::Window requires a live aurora::Application instance");
+    }
+    impl_->options = std::move(options);
+
+    DWORD style = WS_OVERLAPPEDWINDOW;
+    DWORD ex_style = WS_EX_APPWINDOW;
+    if (impl_->options.frame == WindowFrame::Borderless) {
+        style = WS_POPUP;
+        ex_style = WS_EX_TOOLWINDOW;
+        if (impl_->options.topMost) {
+            ex_style |= WS_EX_TOPMOST;
+        }
+    } else {
+        if (!impl_->options.resizable) {
+            style &= ~static_cast<DWORD>(WS_THICKFRAME | WS_MAXIMIZEBOX);
+        }
+        if (impl_->options.toolWindow) {
+            ex_style = WS_EX_TOOLWINDOW;
+        }
+    }
+
+    const UINT system_dpi = ::GetDpiForSystem();
+    const RECT initial_rect =
+        windowRectForClient(impl_->options.size, style, ex_style, system_dpi > 0 ? static_cast<int>(system_dpi) : 96);
+    const std::wstring wide_title = utf8ToWide(impl_->options.title);
+    HWND hwnd = ::CreateWindowExW(ex_style, detail::kTopLevelWindowClass, wide_title.c_str(), style, CW_USEDEFAULT,
+                                  CW_USEDEFAULT, initial_rect.right - initial_rect.left,
+                                  initial_rect.bottom - initial_rect.top, nullptr, nullptr, ::GetModuleHandleW(nullptr),
+                                  this);
+    if (hwnd == nullptr) {
+        throw std::runtime_error(
+            std::format("aurora::Window: CreateWindowExW failed: {}", win32ErrorMessage(::GetLastError())));
+    }
+    impl_->hwnd = hwnd;
+
+    const UINT window_dpi = ::GetDpiForWindow(hwnd);
+    impl_->dpi = window_dpi > 0 ? static_cast<int>(window_dpi) : 96;
+    impl_->scale = scaleForDpi(impl_->dpi);
+
+    auto root = std::make_unique<Panel>();
+    impl_->content = std::move(root);
+    impl_->content->attachToWindow(this);
+    impl_->content->setGeometry({0.0f, 0.0f, impl_->options.size.width, impl_->options.size.height});
+
+    application->registerWindow(*this);
+    impl_->registered = true;
+
+    updateClientMetrics();
+    resizeWindowToClient(impl_->options.size);
+    updateDarkTitleBar();
+    if (impl_->options.centered) {
+        centerOnScreen();
+    }
+    impl_->layout_requested = true;
+    ensureLayout();
+}
+
+Window::~Window() {
+    if (!impl_) {
+        return;
+    }
+    destroyNative();
+    if (impl_->content) {
+        impl_->content->detachFromWindow();
+    }
+    impl_->content.reset();
+    impl_->backbuffer.reset();
+}
+
+Widget& Window::content() {
+    if (!impl_->content) {
+        throw std::logic_error("aurora::Window: content widget is missing");
+    }
+    return *impl_->content;
+}
+
+const Widget& Window::content() const {
+    if (!impl_->content) {
+        throw std::logic_error("aurora::Window: content widget is missing");
+    }
+    return *impl_->content;
+}
+
+void Window::setContent(std::unique_ptr<Widget> new_content) {
+    if (!new_content) {
+        throw std::invalid_argument("aurora::Window::setContent: content must not be null");
+    }
+    if (new_content->parent() != nullptr) {
+        throw std::invalid_argument("aurora::Window::setContent: content widget must be a root widget");
+    }
+    if (impl_->content) {
+        impl_->content->detachFromWindow();
+    }
+    impl_->content = std::move(new_content);
+    impl_->content->attachToWindow(this);
+    impl_->content->setGeometry({0.0f, 0.0f, impl_->client_dip.width, impl_->client_dip.height});
+    impl_->layout_requested = true;
+    impl_->dirty_full = true;
+    ensureLayout();
+    if (impl_->hwnd != nullptr) {
+        ::InvalidateRect(impl_->hwnd, nullptr, FALSE);
+    }
+}
+
+std::string Window::title() const {
+    return impl_->options.title;
+}
+
+void Window::setTitle(std::string title) {
+    impl_->options.title = std::move(title);
+    if (impl_->hwnd != nullptr) {
+        const std::wstring wide = utf8ToWide(impl_->options.title);
+        ::SetWindowTextW(impl_->hwnd, wide.c_str());
+    }
+}
+
+Size Window::size() const noexcept {
+    return impl_->client_dip;
+}
+
+Size Window::minimumSize() const noexcept {
+    return impl_->options.minimumSize;
+}
+
+void Window::setMinimumSize(Size size) {
+    impl_->options.minimumSize = size;
+    if (impl_->hwnd != nullptr) {
+        ::SetWindowPos(impl_->hwnd, nullptr, 0, 0, 0, 0,
+                       SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+}
+
+Rect Window::clientRect() const noexcept {
+    return {0.0f, 0.0f, impl_->client_dip.width, impl_->client_dip.height};
+}
+
+void Window::setSize(Size size) {
+    resizeWindowToClient(size);
+}
+
+void Window::centerOnScreen() {
+    if (impl_->hwnd == nullptr) {
+        return;
+    }
+    RECT window_rect{};
+    if (!::GetWindowRect(impl_->hwnd, &window_rect)) {
+        return;
+    }
+    const HMONITOR monitor = ::MonitorFromWindow(impl_->hwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO info{};
+    info.cbSize = sizeof(info);
+    if (!::GetMonitorInfoW(monitor, &info)) {
+        return;
+    }
+    const int width = window_rect.right - window_rect.left;
+    const int height = window_rect.bottom - window_rect.top;
+    const int x = info.rcWork.left + ((info.rcWork.right - info.rcWork.left) - width) / 2;
+    const int y = info.rcWork.top + ((info.rcWork.bottom - info.rcWork.top) - height) / 2;
+    ::SetWindowPos(impl_->hwnd, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void Window::setPosition(Point screen_position) {
+    if (impl_->hwnd == nullptr) {
+        return;
+    }
+    ::SetWindowPos(impl_->hwnd, nullptr, static_cast<int>(std::lround(screen_position.x * impl_->scale)),
+                   static_cast<int>(std::lround(screen_position.y * impl_->scale)), 0, 0,
+                   SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+Point Window::position() const {
+    if (impl_->hwnd == nullptr) {
+        return {};
+    }
+    RECT rect{};
+    if (!::GetWindowRect(impl_->hwnd, &rect)) {
+        return {};
+    }
+    return {static_cast<float>(rect.left) / impl_->scale, static_cast<float>(rect.top) / impl_->scale};
+}
+
+int Window::dpi() const noexcept {
+    return impl_->dpi;
+}
+float Window::scale() const noexcept {
+    return impl_->scale;
+}
+
+const Theme& Window::theme() const {
+    if (Application* application = Application::instance(); application != nullptr) {
+        return application->theme();
+    }
+    return defaultTheme();
+}
+
+void Window::applyTheme() {
+    updateDarkTitleBar();
+    if (impl_->content) {
+        impl_->content->invalidateLayout();
+    }
+    impl_->layout_requested = true;
+    impl_->dirty_full = true;
+    ensureLayout();
+    if (impl_->hwnd != nullptr) {
+        ::InvalidateRect(impl_->hwnd, nullptr, FALSE);
+    }
+}
+
+void Window::show() {
+    if (impl_->hwnd == nullptr) {
+        return;
+    }
+    ensureLayout();
+    const int command = impl_->options.startMaximized ? SW_SHOWMAXIMIZED : SW_SHOW;
+    impl_->options.startMaximized = false;
+    ::ShowWindow(impl_->hwnd, command);
+    ::UpdateWindow(impl_->hwnd);
+    impl_->shown = true;
+}
+
+void Window::hide() {
+    if (impl_->hwnd == nullptr) {
+        return;
+    }
+    clearHovered();
+    if (impl_->capture_widget != nullptr) {
+        impl_->capture_widget = nullptr;
+        if (::GetCapture() == impl_->hwnd) {
+            ::ReleaseCapture();
+        }
+    }
+    ::ShowWindow(impl_->hwnd, SW_HIDE);
+    impl_->shown = false;
+}
+
+void Window::close() {
+    if (impl_->hwnd != nullptr) {
+        ::PostMessageW(impl_->hwnd, WM_CLOSE, 0, 0);
+    }
+}
+
+bool Window::isVisible() const noexcept {
+    return impl_->hwnd != nullptr && ::IsWindowVisible(impl_->hwnd) != FALSE;
+}
+
+void* Window::nativeHandle() const noexcept {
+    return impl_->hwnd;
+}
+
+void Window::update() {
+    impl_->dirty_full = true;
+    if (impl_->hwnd != nullptr) {
+        ::InvalidateRect(impl_->hwnd, nullptr, FALSE);
+    }
+}
+
+void Window::update(Rect dirty) {
+    if (impl_->dirty_full || impl_->hwnd == nullptr) {
+        update();
+        return;
+    }
+    impl_->dirty = impl_->dirty.united(dirty);
+    ::InvalidateRect(impl_->hwnd, nullptr, FALSE);
+}
+
+DialogResult Window::showModal(Window* owner) {
+    Application* application = Application::instance();
+    if (application == nullptr) {
+        throw std::runtime_error("aurora::Window::showModal requires a live aurora::Application instance");
+    }
+    if (impl_->hwnd == nullptr) {
+        throw std::runtime_error("aurora::Window::showModal: window has been destroyed");
+    }
+    HWND owner_hwnd = nullptr;
+    if (owner != nullptr && owner->impl_->hwnd != nullptr) {
+        owner_hwnd = owner->impl_->hwnd;
+    }
+    if (owner_hwnd == nullptr) {
+        owner_hwnd = ::GetActiveWindow();
+    }
+    if (owner_hwnd == nullptr) {
+        for (Window* window : application->windows()) {
+            if (window != this && window->isVisible()) {
+                owner_hwnd = static_cast<HWND>(window->nativeHandle());
+                break;
+            }
+        }
+    }
+    const bool disable_owner = owner_hwnd != nullptr && ::IsWindow(owner_hwnd) != FALSE;
+
+    impl_->dialog_result = DialogResult::Rejected;
+    impl_->modal = true;
+    impl_->modal_running = true;
+    if (disable_owner) {
+        ::EnableWindow(owner_hwnd, FALSE);
+    }
+    show();
+    ::SetForegroundWindow(impl_->hwnd);
+
+    MSG message{};
+    while (impl_->hwnd != nullptr && impl_->modal_running) {
+        const BOOL result = ::GetMessageW(&message, nullptr, 0, 0);
+        if (result == 0) {
+            application->quit(static_cast<int>(message.wParam));
+            break;
+        }
+        if (result == -1) {
+            break;
+        }
+        ::TranslateMessage(&message);
+        ::DispatchMessageW(&message);
+    }
+    impl_->modal = false;
+    if (disable_owner && ::IsWindow(owner_hwnd) != FALSE) {
+        ::EnableWindow(owner_hwnd, TRUE);
+        ::SetActiveWindow(owner_hwnd);
+        ::SetForegroundWindow(owner_hwnd);
+    }
+    return impl_->dialog_result;
+}
+
+void Window::accept() {
+    impl_->dialog_result = DialogResult::Accepted;
+    close();
+}
+
+void Window::reject() {
+    impl_->dialog_result = DialogResult::Rejected;
+    close();
+}
+
+void Window::setDialogResult(DialogResult result) noexcept {
+    impl_->dialog_result = result;
+}
+
+DialogResult Window::dialogResult() const noexcept {
+    return impl_->dialog_result;
+}
+
+bool Window::isModal() const noexcept {
+    return impl_->modal;
+}
+
+void Window::closeEvent(CloseEvent& event) {
+    event.accept();
+}
+
+void Window::updateClientMetrics() {
+    if (impl_->hwnd == nullptr) {
+        return;
+    }
+    RECT client_rect{};
+    if (!::GetClientRect(impl_->hwnd, &client_rect)) {
+        return;
+    }
+    const UINT window_dpi = ::GetDpiForWindow(impl_->hwnd);
+    impl_->dpi = window_dpi > 0 ? static_cast<int>(window_dpi) : 96;
+    impl_->scale = scaleForDpi(impl_->dpi);
+    impl_->client_dip = {static_cast<float>(client_rect.right) / impl_->scale,
+                         static_cast<float>(client_rect.bottom) / impl_->scale};
+}
+
+void Window::resizeWindowToClient(Size client_size) {
+    if (impl_->hwnd == nullptr) {
+        return;
+    }
+    const DWORD style = static_cast<DWORD>(::GetWindowLongPtrW(impl_->hwnd, GWL_STYLE));
+    const DWORD ex_style = static_cast<DWORD>(::GetWindowLongPtrW(impl_->hwnd, GWL_EXSTYLE));
+    const RECT rect = windowRectForClient(client_size, style, ex_style, impl_->dpi);
+    ::SetWindowPos(impl_->hwnd, nullptr, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
+                   SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    updateClientMetrics();
+}
+
+void Window::ensureLayout() {
+    if (!impl_->content || impl_->layout_busy) {
+        return;
+    }
+    if (!impl_->layout_requested) {
+        return;
+    }
+    impl_->layout_busy = true;
+    const Size client_size = impl_->client_dip;
+    for (int iteration = 0; iteration < 8 && impl_->layout_requested; ++iteration) {
+        impl_->layout_requested = false;
+        impl_->content->setGeometry({0.0f, 0.0f, client_size.width, client_size.height});
+        for (Widget& widget : impl_->content->preorder()) {
+            if (widget.layout() != nullptr) {
+                widget.layoutEvent();
+            }
+        }
+    }
+    impl_->layout_busy = false;
+}
+
+void Window::requestLayout() {
+    impl_->layout_requested = true;
+    impl_->dirty_full = true;
+    if (impl_->hwnd != nullptr) {
+        ::InvalidateRect(impl_->hwnd, nullptr, FALSE);
+    }
+}
+
+void Window::invalidateWidget(Rect content_rect) {
+    if (impl_->hwnd == nullptr) {
+        return;
+    }
+    if (impl_->dirty_full) {
+        return;
+    }
+    impl_->dirty = impl_->dirty.united(content_rect);
+    ::InvalidateRect(impl_->hwnd, nullptr, FALSE);
+}
+
+void Window::paintContent(Painter& painter, Rect dirty) {
+    if (!impl_->content) {
+        return;
+    }
+    paintWidgetTree(*impl_->content, painter, dirty);
+}
+
+void Window::paintWidgetTree(Widget& widget, Painter& painter, Rect dirty) {
+    if (!widget.isVisible()) {
+        return;
+    }
+    const Rect local_dirty = dirty.translated(-widget.position());
+    const Rect widget_rect = widget.rect();
+    if (!local_dirty.intersects(widget_rect)) {
+        return;
+    }
+    painter.save();
+    painter.translate(widget.position());
+    painter.clipRect(widget_rect);
+    PaintEvent event(painter, local_dirty.intersected(widget_rect));
+    widget.paintEvent(event);
+    for (Widget* child : widget.children()) {
+        if (child != nullptr) {
+            paintWidgetTree(*child, painter, local_dirty);
+        }
+    }
+    widget.paintOverlayEvent(event);
+    painter.restore();
+}
+
+void Window::ensureBackbuffer(int pixel_width, int pixel_height) {
+    if (impl_->backbuffer && impl_->backbuffer_width == pixel_width && impl_->backbuffer_height == pixel_height) {
+        return;
+    }
+    impl_->backbuffer = std::make_unique<Gdiplus::Bitmap>(pixel_width, pixel_height, PixelFormat32bppPARGB);
+    impl_->backbuffer_width = pixel_width;
+    impl_->backbuffer_height = pixel_height;
+}
+
+void Window::paintNative(void* native_dc) {
+    HDC dc = static_cast<HDC>(native_dc);
+    if (!impl_->content || dc == nullptr) {
+        return;
+    }
+    ensureLayout();
+    const Size client_size = impl_->client_dip;
+    if (client_size.isEmpty()) {
+        return;
+    }
+    const int pixel_width = pixelSize(client_size.width, impl_->scale);
+    const int pixel_height = pixelSize(client_size.height, impl_->scale);
+    ensureBackbuffer(pixel_width, pixel_height);
+    if (!impl_->backbuffer || impl_->backbuffer->GetLastStatus() != Gdiplus::Ok) {
+        return;
+    }
+
+    Gdiplus::Graphics graphics(impl_->backbuffer.get());
+    configureGraphics(graphics);
+    graphics.ScaleTransform(impl_->scale, impl_->scale);
+    Painter painter(static_cast<void*>(&graphics), impl_->scale);
+    painter.clipRect({0.0f, 0.0f, client_size.width, client_size.height});
+
+    const Rect full{0.0f, 0.0f, client_size.width, client_size.height};
+    const Rect dirty = impl_->dirty_full ? full : impl_->dirty.intersected(full);
+    impl_->dirty_full = false;
+    impl_->dirty = {};
+    painter.fillRect(dirty, theme().palette.window);
+    paintContent(painter, dirty);
+
+    Gdiplus::Graphics screen(dc);
+    screen.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
+    screen.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
+    screen.DrawImage(impl_->backbuffer.get(), 0, 0, pixel_width, pixel_height);
+}
+
+Image Window::renderToImage(float scale_override) {
+    if (!impl_->content) {
+        return {};
+    }
+    ensureLayout();
+    const Size client_size = impl_->client_dip;
+    if (client_size.isEmpty()) {
+        return {};
+    }
+    const float render_scale = scale_override > 0.0f ? scale_override : impl_->scale;
+    const int pixel_width = pixelSize(client_size.width, render_scale);
+    const int pixel_height = pixelSize(client_size.height, render_scale);
+
+    auto data = std::make_shared<detail::ImageData>();
+    data->bitmap = std::make_unique<Gdiplus::Bitmap>(pixel_width, pixel_height, PixelFormat32bppPARGB);
+    if (data->bitmap->GetLastStatus() != Gdiplus::Ok) {
+        return {};
+    }
+    Gdiplus::Graphics graphics(data->bitmap.get());
+    configureGraphics(graphics);
+    graphics.ScaleTransform(render_scale, render_scale);
+    Painter painter(static_cast<void*>(&graphics), render_scale);
+    painter.clipRect({0.0f, 0.0f, client_size.width, client_size.height});
+    const Rect full{0.0f, 0.0f, client_size.width, client_size.height};
+    painter.fillRect(full, theme().palette.window);
+    paintContent(painter, full);
+    return Image(std::move(data));
+}
+
+Status Window::saveScreenshot(const std::filesystem::path& file, float scale_override) {
+    Image image = renderToImage(scale_override);
+    if (image.isNull()) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "cannot render window to image"));
+    }
+    return image.savePng(file);
+}
+
+void Window::dispatchMouseMove(Point position, Modifier modifiers) {
+    mouseMove(position, modifiers);
+}
+
+void Window::dispatchMousePress(Point position, MouseButton button, Modifier modifiers) {
+    mousePress(position, button, modifiers, 1);
+}
+
+void Window::dispatchMouseRelease(Point position, MouseButton button, Modifier modifiers) {
+    mouseRelease(position, button, modifiers);
+}
+
+void Window::dispatchMouseDoubleClick(Point position, MouseButton button, Modifier modifiers) {
+    mouseDoubleClick(position, button, modifiers);
+}
+
+void Window::dispatchWheel(Point position, float delta_y, Modifier modifiers) {
+    wheel(position, 0.0f, delta_y, modifiers);
+}
+
+void Window::dispatchKeyPress(Key key, Modifier modifiers) {
+    keyPress(key, modifiers, false);
+}
+
+void Window::dispatchKeyRelease(Key key, Modifier modifiers) {
+    keyRelease(key, modifiers);
+}
+
+void Window::dispatchTextInput(std::string_view utf8_text) {
+    textInput(utf8_text);
+}
+
+Widget* Window::widgetAt(Point position) {
+    ensureLayout();
+    if (!impl_->content) {
+        return nullptr;
+    }
+    return impl_->content->hitTest(position);
+}
+
+Widget* Window::focusWidget() const noexcept {
+    return impl_->focus_widget;
+}
+
+void Window::updateHovered(Point position) {
+    if (!impl_->content) {
+        return;
+    }
+    Widget* hovered = impl_->content->hitTest(position);
+    if (hovered == impl_->hover_widget) {
+        return;
+    }
+    if (impl_->hover_widget != nullptr) {
+        Widget* previous = impl_->hover_widget;
+        impl_->hover_widget = nullptr;
+        previous->hovered_ = false;
+        previous->update();
+        MouseEvent event(MouseEvent::Type::MouseLeave, position - previous->boundsInWindow().position(), position,
+                         MouseButton::None, Modifier::None);
+        previous->mouseLeaveEvent(event);
+    }
+    if (hovered != nullptr) {
+        impl_->hover_widget = hovered;
+        hovered->hovered_ = true;
+        hovered->update();
+        MouseEvent event(MouseEvent::Type::MouseEnter, position - hovered->boundsInWindow().position(), position,
+                         MouseButton::None, Modifier::None);
+        hovered->mouseEnterEvent(event);
+    }
+}
+
+void Window::clearHovered() {
+    if (!impl_->content) {
+        return;
+    }
+    updateHovered(Point{-100000.0f, -100000.0f});
+}
+
+void Window::focusWidget(Widget* widget) {
+    if (widget == impl_->focus_widget) {
+        return;
+    }
+    if (widget != nullptr && (!widget->isVisible() || !widget->isEnabled() || widget->window_ != this)) {
+        return;
+    }
+    if (impl_->focus_widget != nullptr) {
+        Widget* previous = impl_->focus_widget;
+        impl_->focus_widget = nullptr;
+        previous->has_focus_ = false;
+        previous->update();
+        FocusEvent event(Event::Type::FocusOut);
+        previous->focusOutEvent(event);
+    }
+    if (widget != nullptr) {
+        impl_->focus_widget = widget;
+        widget->has_focus_ = true;
+        widget->update();
+        FocusEvent event(Event::Type::FocusIn);
+        widget->focusInEvent(event);
+    }
+}
+
+void Window::clearFocusWidget() {
+    focusWidget(nullptr);
+}
+
+void Window::widgetHidden(Widget& widget) {
+    if (impl_->hover_widget != nullptr &&
+        (&widget == impl_->hover_widget || widget.isAncestorOf(*impl_->hover_widget))) {
+        clearHovered();
+    }
+    if (impl_->focus_widget != nullptr &&
+        (&widget == impl_->focus_widget || widget.isAncestorOf(*impl_->focus_widget))) {
+        clearFocusWidget();
+    }
+    if (impl_->capture_widget != nullptr &&
+        (&widget == impl_->capture_widget || widget.isAncestorOf(*impl_->capture_widget))) {
+        impl_->capture_widget = nullptr;
+        if (impl_->hwnd != nullptr && ::GetCapture() == impl_->hwnd) {
+            ::ReleaseCapture();
+        }
+    }
+}
+
+void Window::widgetDisabled(Widget& widget) {
+    widgetHidden(widget);
+}
+
+void Window::requestFocusTraversal(bool backwards) {
+    if (!impl_->content) {
+        return;
+    }
+    std::vector<Widget*> chain;
+    for (Widget& widget : impl_->content->preorder()) {
+        if (hasFocusPolicy(widget.focusPolicy(), FocusPolicy::Tab) && widget.isVisible() && widget.isEnabled()) {
+            chain.push_back(&widget);
+        }
+    }
+    if (chain.empty()) {
+        return;
+    }
+    int index = -1;
+    for (std::size_t position = 0; position < chain.size(); ++position) {
+        if (chain[position] == impl_->focus_widget) {
+            index = static_cast<int>(position);
+            break;
+        }
+    }
+    int next = 0;
+    if (backwards) {
+        next = index <= 0 ? static_cast<int>(chain.size()) - 1 : index - 1;
+    } else {
+        next = (index + 1) % static_cast<int>(chain.size());
+    }
+    chain[static_cast<std::size_t>(next)]->setFocus();
+}
+
+void Window::mouseMove(Point position, Modifier modifiers) {
+    ensureLayout();
+    if (!impl_->content) {
+        return;
+    }
+    if (impl_->capture_widget == nullptr) {
+        updateHovered(position);
+    }
+    Widget* target = impl_->capture_widget;
+    if (target == nullptr) {
+        target = impl_->content->hitTest(position);
+    }
+    if (target == nullptr) {
+        return;
+    }
+    MouseEvent event(MouseEvent::Type::MouseMove, position - target->boundsInWindow().position(), position,
+                     MouseButton::None, modifiers);
+    for (Widget* widget = target; widget != nullptr; widget = widget->parent_) {
+        event.setPosition(position - widget->boundsInWindow().position());
+        event.setTarget(target);
+        widget->mouseMoveEvent(event);
+        if (event.isAccepted()) {
+            break;
+        }
+    }
+}
+
+void Window::mousePress(Point position, MouseButton button, Modifier modifiers, int click_count) {
+    ensureLayout();
+    if (!impl_->content) {
+        return;
+    }
+    Widget* target = impl_->content->hitTest(position);
+    if (target == nullptr) {
+        target = impl_->content.get();
+    }
+    impl_->capture_widget = target;
+    if (impl_->hwnd != nullptr) {
+        ::SetCapture(impl_->hwnd);
+        ::SetFocus(impl_->hwnd);
+    }
+    MouseEvent event(MouseEvent::Type::MousePress, position - target->boundsInWindow().position(), position, button,
+                     modifiers, click_count);
+    for (Widget* widget = target; widget != nullptr; widget = widget->parent_) {
+        event.setPosition(position - widget->boundsInWindow().position());
+        event.setTarget(target);
+        widget->mousePressEvent(event);
+        if (event.isAccepted()) {
+            break;
+        }
+    }
+    updateHovered(position);
+}
+
+void Window::mouseRelease(Point position, MouseButton button, Modifier modifiers) {
+    ensureLayout();
+    if (!impl_->content) {
+        return;
+    }
+    Widget* target = impl_->capture_widget;
+    if (target == nullptr) {
+        target = impl_->content->hitTest(position);
+    }
+    impl_->capture_widget = nullptr;
+    if (target != nullptr) {
+        MouseEvent event(MouseEvent::Type::MouseRelease, position - target->boundsInWindow().position(), position,
+                         button, modifiers);
+        for (Widget* widget = target; widget != nullptr; widget = widget->parent_) {
+            event.setPosition(position - widget->boundsInWindow().position());
+            event.setTarget(target);
+            widget->mouseReleaseEvent(event);
+            if (event.isAccepted()) {
+                break;
+            }
+        }
+    }
+    if (impl_->hwnd != nullptr && ::GetCapture() == impl_->hwnd) {
+        ::ReleaseCapture();
+    }
+    updateHovered(position);
+}
+
+void Window::mouseDoubleClick(Point position, MouseButton button, Modifier modifiers) {
+    ensureLayout();
+    if (!impl_->content) {
+        return;
+    }
+    Widget* target = impl_->content->hitTest(position);
+    if (target == nullptr) {
+        target = impl_->content.get();
+    }
+    impl_->capture_widget = target;
+    MouseEvent event(MouseEvent::Type::MouseDoubleClick, position - target->boundsInWindow().position(), position,
+                     button, modifiers, 2);
+    for (Widget* widget = target; widget != nullptr; widget = widget->parent_) {
+        event.setPosition(position - widget->boundsInWindow().position());
+        event.setTarget(target);
+        widget->mouseDoubleClickEvent(event);
+        if (event.isAccepted()) {
+            break;
+        }
+    }
+}
+
+void Window::wheel(Point position, float delta_x, float delta_y, Modifier modifiers) {
+    ensureLayout();
+    if (!impl_->content) {
+        return;
+    }
+    Widget* target = impl_->content->hitTest(position);
+    if (target == nullptr) {
+        return;
+    }
+    WheelEvent event(position - target->boundsInWindow().position(), position, delta_x, delta_y, modifiers);
+    for (Widget* widget = target; widget != nullptr; widget = widget->parent_) {
+        event.setPosition(position - widget->boundsInWindow().position());
+        event.setTarget(target);
+        widget->wheelEvent(event);
+        if (event.isAccepted()) {
+            break;
+        }
+    }
+}
+
+void Window::keyPress(Key key, Modifier modifiers, bool auto_repeat) {
+    ensureLayout();
+    Widget* focus = impl_->focus_widget;
+    bool handled = false;
+    if (focus != nullptr) {
+        KeyEvent event(Event::Type::KeyPress, key, modifiers, auto_repeat);
+        for (Widget* widget = focus; widget != nullptr; widget = widget->parent_) {
+            event.setTarget(focus);
+            widget->keyPressEvent(event);
+            if (event.isAccepted()) {
+                handled = true;
+                break;
+            }
+        }
+    }
+    if (handled) {
+        return;
+    }
+    keyPressed.emit(key, modifiers);
+    if (key == Key::Tab) {
+        requestFocusTraversal(hasModifier(modifiers, Modifier::Shift));
+        return;
+    }
+    if (key == Key::Escape && impl_->modal) {
+        reject();
+    }
+}
+
+void Window::keyRelease(Key key, Modifier modifiers) {
+    Widget* focus = impl_->focus_widget;
+    if (focus == nullptr) {
+        return;
+    }
+    KeyEvent event(Event::Type::KeyRelease, key, modifiers, false);
+    for (Widget* widget = focus; widget != nullptr; widget = widget->parent_) {
+        event.setTarget(focus);
+        widget->keyReleaseEvent(event);
+        if (event.isAccepted()) {
+            break;
+        }
+    }
+}
+
+void Window::textInput(std::string_view utf8_text) {
+    if (utf8_text.empty()) {
+        return;
+    }
+    Widget* focus = impl_->focus_widget;
+    if (focus == nullptr) {
+        return;
+    }
+    TextInputEvent event{std::string(utf8_text)};
+    for (Widget* widget = focus; widget != nullptr; widget = widget->parent_) {
+        event.setTarget(focus);
+        widget->textInputEvent(event);
+        if (event.isAccepted()) {
+            break;
+        }
+    }
+}
+
+void Window::setWindowActive(bool active) {
+    impl_->active = active;
+}
+
+bool Window::isActiveWindow() const noexcept {
+    return impl_->active;
+}
+
+void Window::updateDarkTitleBar() {
+    if (impl_->hwnd == nullptr) {
+        return;
+    }
+    const BOOL dark = theme().isDark() ? TRUE : FALSE;
+    if (FAILED(::DwmSetWindowAttribute(impl_->hwnd, kDarkModeAttribute, &dark, sizeof(dark)))) {
+        ::DwmSetWindowAttribute(impl_->hwnd, kDarkModeAttributeLegacy, &dark, sizeof(dark));
+    }
+    ::SetWindowPos(impl_->hwnd, nullptr, 0, 0, 0, 0,
+                   SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+void Window::destroyNative() {
+    if (impl_->hwnd != nullptr) {
+        impl_->modal_running = false;
+        ::DestroyWindow(impl_->hwnd);
+        impl_->hwnd = nullptr;
+    }
+}
+
+std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, std::uintptr_t wparam, std::intptr_t lparam) {
+    HWND hwnd = impl_->hwnd;
+    switch (message) {
+        case WM_NCCREATE: {
+            impl_->hwnd = static_cast<HWND>(native_window);
+            return TRUE;
+        }
+        case WM_CREATE:
+            return 0;
+        case WM_DESTROY: {
+            if (impl_->registered) {
+                if (Application* application = Application::instance(); application != nullptr) {
+                    application->unregisterWindow(*this);
+                }
+                impl_->registered = false;
+            }
+            impl_->modal_running = false;
+            impl_->hover_widget = nullptr;
+            impl_->capture_widget = nullptr;
+            impl_->focus_widget = nullptr;
+            impl_->backbuffer.reset();
+            impl_->backbuffer_width = 0;
+            impl_->backbuffer_height = 0;
+            impl_->dirty_full = true;
+            closed.emit();
+            return 0;
+        }
+        case WM_NCDESTROY: {
+            const LRESULT result = ::DefWindowProcW(hwnd, message, wparam, lparam);
+            impl_->hwnd = nullptr;
+            impl_->shown = false;
+            return result;
+        }
+        case WM_PAINT: {
+            PAINTSTRUCT paint{};
+            HDC dc = ::BeginPaint(hwnd, &paint);
+            paintNative(dc);
+            ::EndPaint(hwnd, &paint);
+            return 0;
+        }
+        case WM_ERASEBKGND:
+            return 1;
+        case WM_SIZE: {
+            updateClientMetrics();
+            impl_->layout_requested = true;
+            impl_->dirty_full = true;
+            ensureLayout();
+            ::InvalidateRect(hwnd, nullptr, FALSE);
+            if (impl_->content) {
+                resized.emit(impl_->client_dip);
+            }
+            return 0;
+        }
+        case WM_DPICHANGED: {
+            const UINT new_dpi = HIWORD(wparam);
+            if (new_dpi > 0) {
+                impl_->dpi = static_cast<int>(new_dpi);
+                impl_->scale = scaleForDpi(impl_->dpi);
+            }
+            auto* suggested = reinterpret_cast<RECT*>(lparam);
+            if (suggested != nullptr) {
+                ::SetWindowPos(hwnd, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
+                               suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            updateClientMetrics();
+            impl_->layout_requested = true;
+            impl_->dirty_full = true;
+            ::InvalidateRect(hwnd, nullptr, FALSE);
+            updateDarkTitleBar();
+            return 0;
+        }
+        case WM_GETMINMAXINFO: {
+            if (impl_->options.frame == WindowFrame::Borderless) {
+                break;
+            }
+            auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+            if (info != nullptr) {
+                const DWORD style = static_cast<DWORD>(::GetWindowLongPtrW(hwnd, GWL_STYLE));
+                const DWORD ex_style = static_cast<DWORD>(::GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+                const RECT rect = windowRectForClient(impl_->options.minimumSize, style, ex_style, impl_->dpi);
+                info->ptMinTrackSize.x = std::max<LONG>(info->ptMinTrackSize.x, rect.right - rect.left);
+                info->ptMinTrackSize.y = std::max<LONG>(info->ptMinTrackSize.y, rect.bottom - rect.top);
+            }
+            return 0;
+        }
+        case WM_MOUSEMOVE: {
+            const Point position = clientPixelsToDip(lparam, impl_->scale);
+            mouseMove(position, currentModifiers());
+            if (!impl_->tracking_mouse_leave) {
+                TRACKMOUSEEVENT track{};
+                track.cbSize = sizeof(track);
+                track.dwFlags = TME_LEAVE;
+                track.hwndTrack = hwnd;
+                ::TrackMouseEvent(&track);
+                impl_->tracking_mouse_leave = true;
+            }
+            return 0;
+        }
+        case WM_MOUSELEAVE: {
+            impl_->tracking_mouse_leave = false;
+            clearHovered();
+            return 0;
+        }
+        case WM_LBUTTONDOWN:
+        case WM_RBUTTONDOWN:
+        case WM_MBUTTONDOWN:
+        case WM_XBUTTONDOWN: {
+            const MouseButton button = message == WM_LBUTTONDOWN   ? MouseButton::Left
+                                       : message == WM_RBUTTONDOWN ? MouseButton::Right
+                                       : message == WM_MBUTTONDOWN ? MouseButton::Middle
+                                                                    : MouseButton::X1;
+            mousePress(clientPixelsToDip(lparam, impl_->scale), button, currentModifiers(), 1);
+            return 0;
+        }
+        case WM_LBUTTONUP:
+        case WM_RBUTTONUP:
+        case WM_MBUTTONUP:
+        case WM_XBUTTONUP: {
+            const MouseButton button = message == WM_LBUTTONUP   ? MouseButton::Left
+                                       : message == WM_RBUTTONUP ? MouseButton::Right
+                                       : message == WM_MBUTTONUP ? MouseButton::Middle
+                                                                  : MouseButton::X1;
+            mouseRelease(clientPixelsToDip(lparam, impl_->scale), button, currentModifiers());
+            return 0;
+        }
+        case WM_LBUTTONDBLCLK:
+        case WM_RBUTTONDBLCLK:
+        case WM_MBUTTONDBLCLK: {
+            const MouseButton button = message == WM_LBUTTONDBLCLK   ? MouseButton::Left
+                                       : message == WM_RBUTTONDBLCLK ? MouseButton::Right
+                                                                      : MouseButton::Middle;
+            mouseDoubleClick(clientPixelsToDip(lparam, impl_->scale), button, currentModifiers());
+            return 0;
+        }
+        case WM_MOUSEWHEEL:
+        case WM_MOUSEHWHEEL: {
+            POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+            ::ScreenToClient(hwnd, &point);
+            const float delta = static_cast<float>(GET_WHEEL_DELTA_WPARAM(wparam)) / static_cast<float>(WHEEL_DELTA);
+            const Point position{static_cast<float>(point.x) / impl_->scale, static_cast<float>(point.y) / impl_->scale};
+            if (message == WM_MOUSEWHEEL) {
+                wheel(position, 0.0f, delta, currentModifiers());
+            } else {
+                wheel(position, delta, 0.0f, currentModifiers());
+            }
+            return 0;
+        }
+        case WM_KEYDOWN:
+        case WM_SYSKEYDOWN: {
+            const Key key = detail::keyFromVirtualKey(wparam);
+            const bool auto_repeat = (lparam & (1LL << 30)) != 0;
+            keyPress(key, currentModifiers(), auto_repeat);
+            return 0;
+        }
+        case WM_KEYUP:
+        case WM_SYSKEYUP: {
+            keyRelease(detail::keyFromVirtualKey(wparam), currentModifiers());
+            return 0;
+        }
+        case WM_CHAR:
+        case WM_SYSCHAR: {
+            const wchar_t character = static_cast<wchar_t>(wparam);
+            if (character == L'\r' || character == L'\n' || character == L'\t' || character == L'\b' ||
+                character == 0x1B || character == 0x7F) {
+                return 0;
+            }
+            std::wstring wide;
+            if (character >= 0xD800 && character <= 0xDBFF) {
+                impl_->pending_high_surrogate = character;
+                return 0;
+            }
+            if (character >= 0xDC00 && character <= 0xDFFF) {
+                if (impl_->pending_high_surrogate != 0) {
+                    wide.push_back(impl_->pending_high_surrogate);
+                }
+                impl_->pending_high_surrogate = 0;
+                wide.push_back(character);
+            } else {
+                impl_->pending_high_surrogate = 0;
+                wide.push_back(character);
+            }
+            textInput(wideToUtf8(wide));
+            return 0;
+        }
+        case WM_SETFOCUS: {
+            setWindowActive(true);
+            if (impl_->focus_widget != nullptr) {
+                FocusEvent event(Event::Type::FocusIn);
+                impl_->focus_widget->focusInEvent(event);
+                impl_->focus_widget->update();
+            }
+            return 0;
+        }
+        case WM_KILLFOCUS: {
+            setWindowActive(false);
+            if (impl_->focus_widget != nullptr) {
+                FocusEvent event(Event::Type::FocusOut);
+                impl_->focus_widget->focusOutEvent(event);
+                impl_->focus_widget->update();
+            }
+            return 0;
+        }
+        case WM_ACTIVATE: {
+            const bool now_active = LOWORD(wparam) != WA_INACTIVE;
+            const bool was_active = impl_->active;
+            setWindowActive(now_active);
+            if (!now_active) {
+                clearHovered();
+                if (was_active) {
+                    deactivated.emit();
+                }
+            } else if (!was_active) {
+                activated.emit();
+            }
+            return 0;
+        }
+        case WM_SETCURSOR: {
+            if (LOWORD(lparam) == HTCLIENT) {
+                POINT point{};
+                ::GetCursorPos(&point);
+                ::ScreenToClient(hwnd, &point);
+                const Point position{static_cast<float>(point.x) / impl_->scale,
+                                     static_cast<float>(point.y) / impl_->scale};
+                Widget* target = widgetAt(position);
+                const CursorShape shape = target != nullptr ? target->cursor() : CursorShape::Arrow;
+                ::SetCursor(cursorForShape(shape));
+                return TRUE;
+            }
+            break;
+        }
+        case WM_CLOSE: {
+            CloseEvent event;
+            closeEvent(event);
+            if (event.isAccepted()) {
+                ::DestroyWindow(hwnd);
+            }
+            return 0;
+        }
+        case WM_CONTEXTMENU: {
+            POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+            if (point.x == -1 && point.y == -1) {
+                ::GetCursorPos(&point);
+            }
+            const Point global{static_cast<float>(point.x), static_cast<float>(point.y)};
+            ::ScreenToClient(hwnd, &point);
+            const Point position{static_cast<float>(point.x) / impl_->scale,
+                                 static_cast<float>(point.y) / impl_->scale};
+            Widget* target = widgetAt(position);
+            if (target == nullptr) {
+                target = impl_->content.get();
+            }
+            if (target != nullptr) {
+                ContextMenuEvent event(position - target->boundsInWindow().position(), global);
+                target->contextMenuEvent(event);
+            }
+            return 0;
+        }
+        case WM_CAPTURECHANGED: {
+            if (impl_->capture_widget != nullptr && reinterpret_cast<HWND>(lparam) != hwnd) {
+                Widget* target = impl_->capture_widget;
+                impl_->capture_widget = nullptr;
+                target->pressed_ = false;
+                target->update();
+            }
+            return 0;
+        }
+        default:
+            break;
+    }
+    return ::DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+}  // namespace aurora
+

@@ -1,0 +1,69 @@
+#include "aurora/paint/image.hpp"
+
+#include <format>
+#include <utility>
+
+#include "detail/gdi_resources.hpp"
+
+namespace aurora {
+
+Result<Image> Image::loadFromFile(const std::filesystem::path& file) {
+    auto bitmap = std::make_unique<Gdiplus::Bitmap>(file.wstring().c_str());
+    if (bitmap->GetLastStatus() != Gdiplus::Ok || bitmap->GetWidth() == 0 || bitmap->GetHeight() == 0) {
+        return std::unexpected(Error::make(ErrorCode::Io, std::format("cannot load image '{}'", file.string())));
+    }
+    auto data = std::make_shared<detail::ImageData>();
+    data->bitmap = std::move(bitmap);
+    return Image(std::move(data));
+}
+
+Size Image::size() const noexcept {
+    if (!data_ || !data_->bitmap) {
+        return {};
+    }
+    return {static_cast<float>(data_->bitmap->GetWidth()), static_cast<float>(data_->bitmap->GetHeight())};
+}
+
+Status Image::savePng(const std::filesystem::path& file) const {
+    if (!data_ || !data_->bitmap) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "cannot save an empty image"));
+    }
+    CLSID clsid{};
+    if (!detail::findEncoderClsid(L"image/png", clsid)) {
+        return std::unexpected(Error::make(ErrorCode::NotFound, "no PNG encoder available"));
+    }
+    std::error_code ec;
+    const auto parent = file.parent_path();
+    if (!parent.empty()) {
+        std::filesystem::create_directories(parent, ec);
+    }
+    if (data_->bitmap->Save(file.wstring().c_str(), &clsid, nullptr) != Gdiplus::Ok) {
+        return std::unexpected(Error::make(ErrorCode::Io, std::format("failed to save '{}'", file.string())));
+    }
+    return {};
+}
+
+}  // namespace aurora
+
+namespace aurora::detail {
+
+bool findEncoderClsid(const wchar_t* mime_type, CLSID& clsid) {
+    UINT count = 0;
+    UINT size = 0;
+    if (Gdiplus::GetImageEncodersSize(&count, &size) != Gdiplus::Ok || size == 0) {
+        return false;
+    }
+    auto encoders = std::make_unique<Gdiplus::ImageCodecInfo[]>(size / sizeof(Gdiplus::ImageCodecInfo));
+    if (Gdiplus::GetImageEncoders(count, size, encoders.get()) != Gdiplus::Ok) {
+        return false;
+    }
+    for (UINT index = 0; index < count; ++index) {
+        if (wcscmp(encoders[index].MimeType, mime_type) == 0) {
+            clsid = encoders[index].Clsid;
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace aurora::detail

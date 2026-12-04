@@ -1,0 +1,217 @@
+#include "detail/native.hpp"
+
+#include <format>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "aurora/app/application.hpp"
+#include "aurora/app/window.hpp"
+#include "aurora/theme/theme.hpp"
+#include "window_private.hpp"
+
+namespace aurora {
+
+namespace {
+Application* g_instance = nullptr;
+}
+
+struct Application::Impl {
+    std::string name;
+    bool running = false;
+    int exit_code = 0;
+    bool quit_on_last_window_closed = true;
+    Theme theme = Theme::light();
+    std::vector<Window*> windows;
+    ULONG_PTR gdiplus_token = 0;
+    bool gdiplus_started = false;
+    bool com_initialized = false;
+    bool class_registered = false;
+    HINSTANCE instance = nullptr;
+};
+
+Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
+    if (g_instance != nullptr) {
+        throw std::runtime_error("aurora::Application: only one Application instance may exist at a time");
+    }
+    impl_->name = std::move(name);
+    impl_->theme = Theme::light();
+
+    // Per-monitor v2 DPI awareness. Fails when awareness was already set (e.g.
+    // through a manifest), which is fine.
+    if (!::SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {
+        ::SetProcessDPIAware();
+    }
+
+    const HRESULT com_result = ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    impl_->com_initialized = SUCCEEDED(com_result);
+
+    Gdiplus::GdiplusStartupInput startup_input;
+    if (Gdiplus::GdiplusStartup(&impl_->gdiplus_token, &startup_input, nullptr) != Gdiplus::Ok) {
+        if (impl_->com_initialized) {
+            ::CoUninitialize();
+        }
+        throw std::runtime_error("aurora::Application: GdiplusStartup failed");
+    }
+    impl_->gdiplus_started = true;
+
+    impl_->instance = ::GetModuleHandleW(nullptr);
+    WNDCLASSEXW window_class{};
+    window_class.cbSize = sizeof(window_class);
+    window_class.style = CS_DBLCLKS;
+    window_class.lpfnWndProc = &detail::WindowPrivate::wndProc;
+    window_class.hInstance = impl_->instance;
+    window_class.hCursor = ::LoadCursorW(nullptr, IDC_ARROW);
+    window_class.hIcon = ::LoadIconW(nullptr, IDI_APPLICATION);
+    window_class.hIconSm = ::LoadIconW(nullptr, IDI_APPLICATION);
+    window_class.lpszClassName = detail::kTopLevelWindowClass;
+    if (::RegisterClassExW(&window_class) == 0) {
+        const std::string message =
+            std::format("aurora::Application: RegisterClassExW failed: {}", win32ErrorMessage(::GetLastError()));
+        Gdiplus::GdiplusShutdown(impl_->gdiplus_token);
+        if (impl_->com_initialized) {
+            ::CoUninitialize();
+        }
+        throw std::runtime_error(message);
+    }
+    impl_->class_registered = true;
+    g_instance = this;
+}
+
+Application::~Application() {
+    if (!impl_) {
+        return;
+    }
+    if (!impl_->windows.empty()) {
+        std::fputs("aurora::Application: destroying Application while Window instances are still alive\n", stderr);
+        impl_->windows.clear();
+    }
+    if (impl_->class_registered) {
+        ::UnregisterClassW(detail::kTopLevelWindowClass, impl_->instance);
+        impl_->class_registered = false;
+    }
+    const ULONG_PTR gdiplus_token = impl_->gdiplus_token;
+    const bool gdiplus_started = impl_->gdiplus_started;
+    const bool com_initialized = impl_->com_initialized;
+    // Theme fonts / cached GDI+ resources inside impl_ must die before shutdown.
+    impl_.reset();
+    if (gdiplus_started) {
+        Gdiplus::GdiplusShutdown(gdiplus_token);
+    }
+    if (com_initialized) {
+        ::CoUninitialize();
+    }
+    g_instance = nullptr;
+}
+
+Application* Application::instance() noexcept {
+    return g_instance;
+}
+
+int Application::run() {
+    if (impl_->running) {
+        return impl_->exit_code;
+    }
+    impl_->running = true;
+    impl_->exit_code = 0;
+    MSG message{};
+    for (;;) {
+        const BOOL result = ::GetMessageW(&message, nullptr, 0, 0);
+        if (result == 0) {
+            impl_->exit_code = static_cast<int>(message.wParam);
+            break;
+        }
+        if (result == -1) {
+            break;
+        }
+        ::TranslateMessage(&message);
+        ::DispatchMessageW(&message);
+    }
+    impl_->running = false;
+    aboutToQuit.emit();
+    return impl_->exit_code;
+}
+
+void Application::quit(int exit_code) {
+    impl_->exit_code = exit_code;
+    ::PostQuitMessage(exit_code);
+}
+
+bool Application::isRunning() const noexcept {
+    return impl_->running;
+}
+
+int Application::exitCode() const noexcept {
+    return impl_->exit_code;
+}
+
+std::string_view Application::name() const noexcept {
+    return impl_->name;
+}
+
+void Application::setTheme(Theme theme) {
+    impl_->theme = std::move(theme);
+    applyThemeToAllWindows();
+    themeChanged.emit();
+}
+
+const Theme& Application::theme() const noexcept {
+    return impl_->theme;
+}
+
+void Application::setQuitOnLastWindowClosed(bool enabled) noexcept {
+    impl_->quit_on_last_window_closed = enabled;
+}
+
+bool Application::quitOnLastWindowClosed() const noexcept {
+    return impl_->quit_on_last_window_closed;
+}
+
+std::span<Window* const> Application::windows() const noexcept {
+    return std::span<Window* const>(impl_->windows.data(), impl_->windows.size());
+}
+
+int Application::processEvents() {
+    int count = 0;
+    MSG message{};
+    while (::PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE) {
+        if (message.message == WM_QUIT) {
+            impl_->exit_code = static_cast<int>(message.wParam);
+            break;
+        }
+        ::TranslateMessage(&message);
+        ::DispatchMessageW(&message);
+        ++count;
+    }
+    return count;
+}
+
+void Application::registerWindow(Window& window) {
+    impl_->windows.push_back(&window);
+}
+
+void Application::unregisterWindow(Window& window) {
+    const auto iterator = std::find(impl_->windows.begin(), impl_->windows.end(), &window);
+    if (iterator == impl_->windows.end()) {
+        return;
+    }
+    impl_->windows.erase(iterator);
+    onLastWindowClosed();
+}
+
+void Application::onLastWindowClosed() {
+    if (impl_->windows.empty() && impl_->running && impl_->quit_on_last_window_closed) {
+        quit(impl_->exit_code);
+    }
+}
+
+void Application::applyThemeToAllWindows() {
+    for (Window* window : impl_->windows) {
+        if (window != nullptr) {
+            window->applyTheme();
+        }
+    }
+}
+
+}  // namespace aurora

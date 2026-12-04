@@ -1,0 +1,95 @@
+#include "aurora/theme/theme.hpp"
+
+namespace aurora {
+
+namespace {
+
+Typography makeTypography() {
+    return Typography{
+        .body = Font("Segoe UI", 14.0f, FontWeight::Normal),
+        .bodyStrong = Font("Segoe UI", 14.0f, FontWeight::SemiBold),
+        .small = Font("Segoe UI", 12.0f, FontWeight::Normal),
+        .title = Font("Segoe UI", 18.0f, FontWeight::SemiBold),
+        .heading = Font("Segoe UI", 24.0f, FontWeight::Bold),
+        .mono = Font("Cascadia Mono", 13.0f, FontWeight::Normal),
+    };
+}
+
+}  // namespace
+
+Theme Theme::light() {
+    Theme theme;
+    theme.name = "light";
+    theme.dark_mode = false;
+    theme.palette = Palette{
+        .window = Color::fromHex("#F4F5F7").value_or(Color{}),
+        .surface = Color::fromHex("#FFFFFF").value_or(Color{}),
+        .surfaceAlt = Color::fromHex("#F0F2F5").value_or(Color{}),
+        .surfaceHover = Color::fromHex("#E9EDF2").value_or(Color{}),
+        .border = Color::fromHex("#E1E5EA").value_or(Color{}),
+        .borderStrong = Color::fromHex("#C9D1DB").value_or(Color{}),
+        .text = Color::fromHex("#18202A").value_or(Color{}),
+        .textSecondary = Color::fromHex("#5B6673").value_or(Color{}),
+        .textDisabled = Color::fromHex("#A5AFBA").value_or(Color{}),
+        .accent = Color::fromHex("#2F6BFF").value_or(Color{}),
+        .accentHover = Color::fromHex("#1F5AF0").value_or(Color{}),
+        .accentPressed = Color::fromHex("#1849C4").value_or(Color{}),
+        .onAccent = Color::fromHex("#FFFFFF").value_or(Color{}),
+        .danger = Color::fromHex("#E5484D").value_or(Color{}),
+        .dangerHover = Color::fromHex("#D33A3F").value_or(Color{}),
+        .success = Color::fromHex("#2FA36B").value_or(Color{}),
+        .warning = Color::fromHex("#D98A0B").value_or(Color{}),
+        .hoverOverlay = Color::fromHex("#0000000F").value_or(Color{}),
+        .pressedOverlay = Color::fromHex("#0000001F").value_or(Color{}),
+        .selection = Color::fromHex("#2F6BFF40").value_or(Color{}),
+        .focusRing = Color::fromHex("#2F6BFF66").value_or(Color{}),
+        .scrollbarThumb = Color::fromHex("#00000026").value_or(Color{}),
+        .scrollbarThumbHover = Color::fromHex("#00000040").value_or(Color{}),
+        .separator = Color::fromHex("#E8EBEF").value_or(Color{}),
+    };
+    theme.fonts = makeTypography();
+    return theme;
+}
+
+Theme Theme::dark() {
+    Theme theme;
+    theme.name = "dark";
+    theme.dark_mode = true;
+    theme.palette = Palette{
+        .window = Color::fromHex("#111318").value_or(Color{}),
+        .surface = Color::fromHex("#181B21").value_or(Color{}),
+        .surfaceAlt = Color::fromHex("#20242B").value_or(Color{}),
+        .surfaceHover = Color::fromHex("#262B33").value_or(Color{}),
+        .border = Color::fromHex("#2B313A").value_or(Color{}),
+        .borderStrong = Color::fromHex("#3C444F").value_or(Color{}),
+        .text = Color::fromHex("#E9ECF1").value_or(Color{}),
+        .textSecondary = Color::fromHex("#9BA5B4").value_or(Color{}),
+        .textDisabled = Color::fromHex("#5B6572").value_or(Color{}),
+        .accent = Color::fromHex("#5B8CFF").value_or(Color{}),
+        .accentHover = Color::fromHex("#7AA3FF").value_or(Color{}),
+        .accentPressed = Color::fromHex("#4577E8").value_or(Color{}),
+        .onAccent = Color::fromHex("#FFFFFF").value_or(Color{}),
+        .danger = Color::fromHex("#FF6B70").value_or(Color{}),
+        .dangerHover = Color::fromHex("#FF8589").value_or(Color{}),
+        .success = Color::fromHex("#4ED18B").value_or(Color{}),
+        .warning = Color::fromHex("#F0B232").value_or(Color{}),
+        .hoverOverlay = Color::fromHex("#FFFFFF0F").value_or(Color{}),
+        .pressedOverlay = Color::fromHex("#FFFFFF1F").value_or(Color{}),
+        .selection = Color::fromHex("#5B8CFF40").value_or(Color{}),
+        .focusRing = Color::fromHex("#5B8CFF66").value_or(Color{}),
+        .scrollbarThumb = Color::fromHex("#FFFFFF26").value_or(Color{}),
+        .scrollbarThumbHover = Color::fromHex("#FFFFFF40").value_or(Color{}),
+        .separator = Color::fromHex("#262B33").value_or(Color{}),
+    };
+    theme.fonts = makeTypography();
+    return theme;
+}
+
+const Theme& defaultTheme() {
+    // Intentionally leaked: static destruction would run after GdiplusShutdown.
+    static const Theme* theme = new Theme(Theme::light());
+    return *theme;
+}
+
+}  // namespace aurora
+

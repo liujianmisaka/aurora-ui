@@ -1,0 +1,35 @@
+#pragma once
+
+#include <filesystem>
+#include <memory>
+
+#include "aurora/core/error.hpp"
+#include "aurora/core/types.hpp"
+
+namespace aurora {
+
+namespace detail {
+struct ImageData;
+}
+
+// Immutable bitmap. Loading is the only fallible part; drawing never fails.
+class Image {
+public:
+    Image() = default;
+
+    [[nodiscard]] static Result<Image> loadFromFile(const std::filesystem::path& file);
+
+    [[nodiscard]] bool isNull() const noexcept { return !data_; }
+    [[nodiscard]] Size size() const noexcept;
+
+    [[nodiscard]] Status savePng(const std::filesystem::path& file) const;
+
+private:
+    friend class Painter;
+    friend class Window;
+    explicit Image(std::shared_ptr<detail::ImageData> data) : data_(std::move(data)) {}
+
+    std::shared_ptr<detail::ImageData> data_;
+};
+
+}  // namespace aurora
