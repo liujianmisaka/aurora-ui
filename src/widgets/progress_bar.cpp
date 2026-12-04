@@ -60,7 +60,7 @@ void ProgressBar::paintEvent(PaintEvent& event) {
 
     if (show_text_) {
         const std::string label = std::format("{:.0f}%", value_ * 100.0f);
-        painter.drawText(area, label, theme_ref.fonts.small, theme_ref.palette.text,
+        painter.drawText(area, label, theme_ref.fonts.smallText, theme_ref.palette.text,
                          TextAlignment{TextHAlign::Center, TextVAlign::Middle}, false, false);
     }
 }

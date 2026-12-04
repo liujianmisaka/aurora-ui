@@ -58,7 +58,7 @@ struct Metrics {
 struct Typography {
     Font body;
     Font bodyStrong;
-    Font small;
+    Font smallText;
     Font title;
     Font heading;
     Font mono;

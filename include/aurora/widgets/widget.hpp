@@ -20,7 +20,7 @@ namespace aurora {
 
 class Layout;
 class Painter;
-class Theme;
+struct Theme;
 class Window;
 
 namespace detail {

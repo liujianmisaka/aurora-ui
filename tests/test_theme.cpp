@@ -57,7 +57,7 @@ void checkOverlayRoles(const Palette& palette) {
 }
 
 void checkTypography(const Theme& theme) {
-    const Font* fonts[] = {&theme.fonts.body, &theme.fonts.bodyStrong, &theme.fonts.small,
+    const Font* fonts[] = {&theme.fonts.body, &theme.fonts.bodyStrong, &theme.fonts.smallText,
                            &theme.fonts.title, &theme.fonts.heading, &theme.fonts.mono};
     for (const Font* font : fonts) {
         CHECK(!font->family().empty());
@@ -70,7 +70,7 @@ void checkTypography(const Theme& theme) {
     CHECK_EQ(theme.fonts.heading.weight(), FontWeight::Bold);
     CHECK(theme.fonts.heading.size() > theme.fonts.body.size());
     CHECK(theme.fonts.title.size() > theme.fonts.body.size());
-    CHECK(theme.fonts.small.size() < theme.fonts.body.size());
+    CHECK(theme.fonts.smallText.size() < theme.fonts.body.size());
     CHECK_EQ(theme.fonts.mono.family(), std::string("Cascadia Mono"));
 }
 

@@ -69,7 +69,7 @@ ui::Panel& makeCard(ui::Panel& grid, const std::string& title, int index) {
 
     for (int row = 0; row < 2; ++row) {
         auto& label = card.emplaceChild<ui::Label>("The quick brown fox jumps over the lazy dog");
-        label.setFont(label.theme().fonts.small);
+        label.setFont(label.theme().fonts.smallText);
         label.setColorRole(ui::ColorRole::TextSecondary);
     }
 
@@ -127,7 +127,7 @@ std::unique_ptr<ui::Widget> buildScene() {
     sidebar.setLayout<ui::BoxLayout>(ui::Orientation::Vertical, 6.0f);
 
     auto& nav = sidebar.emplaceChild<ui::Label>("NAVIGATION");
-    nav.setFont(nav.theme().fonts.small.withWeight(ui::FontWeight::SemiBold));
+    nav.setFont(nav.theme().fonts.smallText.withWeight(ui::FontWeight::SemiBold));
     for (int index = 0; index < 10; ++index) {
         auto& item = sidebar.emplaceChild<ui::Button>("Navigation item " + std::to_string(index + 1));
         item.setVariant(ui::ButtonVariant::Ghost);

@@ -159,7 +159,7 @@ ui::Panel& GalleryRoot::addCard(ui::Widget& parent) {
 
 void GalleryRoot::addEyebrow(ui::Widget& card, std::string text) {
     auto& label = card.emplaceChild<ui::Label>(std::move(text));
-    label.setFont(label.theme().fonts.small.withWeight(ui::FontWeight::SemiBold));
+    label.setFont(label.theme().fonts.smallText.withWeight(ui::FontWeight::SemiBold));
     label.setColorRole(ui::ColorRole::Accent);
 }
 
@@ -193,7 +193,7 @@ void GalleryRoot::build() {
     auto& title = title_column.emplaceChild<ui::Label>("Aurora UI");
     title.setFont(title.theme().fonts.title);
     auto& subtitle = title_column.emplaceChild<ui::Label>("C++23 · Win32 · GDI+ · no external dependencies");
-    subtitle.setFont(subtitle.theme().fonts.small);
+    subtitle.setFont(subtitle.theme().fonts.smallText);
     subtitle.setColorRole(ui::ColorRole::TextSecondary);
 
     auto& header_spacer = header.emplaceChild<ui::Spacer>();
@@ -277,7 +277,7 @@ void GalleryRoot::buildSidebar(ui::Panel& body) {
     sidebar.setLayout<ui::BoxLayout>(ui::Orientation::Vertical, 10.0f);
 
     auto& nav_label = sidebar.emplaceChild<ui::Label>("NAVIGATION");
-    nav_label.setFont(nav_label.theme().fonts.small.withWeight(ui::FontWeight::SemiBold));
+    nav_label.setFont(nav_label.theme().fonts.smallText.withWeight(ui::FontWeight::SemiBold));
     nav_label.setColorRole(ui::ColorRole::TextSecondary);
 
     const char* nav_titles[] = {"Overview", "Inputs", "Data & scrolling"};
@@ -295,7 +295,7 @@ void GalleryRoot::buildSidebar(ui::Panel& body) {
     sidebar.emplaceChild<ui::Separator>();
 
     auto& appearance_label = sidebar.emplaceChild<ui::Label>("APPEARANCE");
-    appearance_label.setFont(appearance_label.theme().fonts.small.withWeight(ui::FontWeight::SemiBold));
+    appearance_label.setFont(appearance_label.theme().fonts.smallText.withWeight(ui::FontWeight::SemiBold));
     appearance_label.setColorRole(ui::ColorRole::TextSecondary);
 
     dark_check_ = &sidebar.emplaceChild<ui::CheckBox>("Dark appearance");
@@ -307,7 +307,7 @@ void GalleryRoot::buildSidebar(ui::Panel& body) {
     });
 
     auto& accent_label = sidebar.emplaceChild<ui::Label>("Accent color");
-    accent_label.setFont(accent_label.theme().fonts.small);
+    accent_label.setFont(accent_label.theme().fonts.smallText);
     accent_label.setColorRole(ui::ColorRole::TextSecondary);
 
     accent_combo_ = &sidebar.emplaceChild<ui::ComboBox>();
@@ -331,12 +331,12 @@ void GalleryRoot::buildSidebar(ui::Panel& body) {
     tips.setPadding(ui::Insets::all(12.0f));
     tips.setLayout<ui::BoxLayout>(ui::Orientation::Vertical, 5.0f);
     auto& tips_title = tips.emplaceChild<ui::Label>("QUICK TIPS");
-    tips_title.setFont(tips_title.theme().fonts.small.withWeight(ui::FontWeight::SemiBold));
+    tips_title.setFont(tips_title.theme().fonts.smallText.withWeight(ui::FontWeight::SemiBold));
     tips_title.setColorRole(ui::ColorRole::TextSecondary);
     for (const char* tip : {"Tab / Shift+Tab: focus", "Space: activate control", "Ctrl+Tab: switch page",
                             "Menus open with a click"}) {
         auto& line = tips.emplaceChild<ui::Label>(std::format("• {}", tip));
-        line.setFont(line.theme().fonts.small);
+        line.setFont(line.theme().fonts.smallText);
         line.setColorRole(ui::ColorRole::TextSecondary);
     }
 
@@ -347,11 +347,11 @@ void GalleryRoot::buildSidebar(ui::Panel& body) {
     const int dpi = window_.dpi();
     auto& dpi_label = sidebar.emplaceChild<ui::Label>(
         std::format("{} DPI · {:.0f}% scaling", dpi, scale * 100.0f));
-    dpi_label.setFont(dpi_label.theme().fonts.small);
+    dpi_label.setFont(dpi_label.theme().fonts.smallText);
     dpi_label.setColorRole(ui::ColorRole::TextSecondary);
 
     auto& version_label = sidebar.emplaceChild<ui::Label>("Aurora UI 0.1.0 · MIT");
-    version_label.setFont(version_label.theme().fonts.small);
+    version_label.setFont(version_label.theme().fonts.smallText);
     version_label.setColorRole(ui::ColorRole::TextDisabled);
 }
 
@@ -422,7 +422,7 @@ void GalleryRoot::buildMain(ui::Panel& body) {
     });
 
     auto& stats = hero_left.emplaceChild<ui::Label>("20 controls   ·   3 layouts   ·   zero dependencies");
-    stats.setFont(stats.theme().fonts.small);
+    stats.setFont(stats.theme().fonts.smallText);
     stats.setColorRole(ui::ColorRole::TextSecondary);
 
     auto& art = hero.emplaceChild<HeroArt>();
@@ -466,10 +466,10 @@ void GalleryRoot::buildOverviewPage(ui::TabView& tabs) {
         });
     }
     counter_label_ = &buttons_card.emplaceChild<ui::Label>("Clicks: 0");
-    counter_label_->setFont(counter_label_->theme().fonts.small);
+    counter_label_->setFont(counter_label_->theme().fonts.smallText);
     counter_label_->setColorRole(ui::ColorRole::TextSecondary);
     auto& buttons_hint = buttons_card.emplaceChild<ui::Label>("Space / Enter activate");
-    buttons_hint.setFont(buttons_hint.theme().fonts.small);
+    buttons_hint.setFont(buttons_hint.theme().fonts.smallText);
     buttons_hint.setColorRole(ui::ColorRole::TextDisabled);
 
     auto& selection_card = addCard(*page_ptr);
@@ -483,7 +483,7 @@ void GalleryRoot::buildOverviewPage(ui::TabView& tabs) {
     });
     selection_card.emplaceChild<ui::CheckBox>("Compact");
     auto& plan_label = selection_card.emplaceChild<ui::Label>("Plan");
-    plan_label.setFont(plan_label.theme().fonts.small);
+    plan_label.setFont(plan_label.theme().fonts.smallText);
     plan_label.setColorRole(ui::ColorRole::TextSecondary);
     auto& free = selection_card.emplaceChild<ui::RadioButton>("Free");
     auto& pro = selection_card.emplaceChild<ui::RadioButton>("Pro");
@@ -497,7 +497,7 @@ void GalleryRoot::buildOverviewPage(ui::TabView& tabs) {
         });
     }
     auto& selection_hint = selection_card.emplaceChild<ui::Label>("Radio group is exclusive");
-    selection_hint.setFont(selection_hint.theme().fonts.small);
+    selection_hint.setFont(selection_hint.theme().fonts.smallText);
     selection_hint.setColorRole(ui::ColorRole::TextDisabled);
 
     auto& inputs_card = addCard(*page_ptr);
@@ -508,7 +508,7 @@ void GalleryRoot::buildOverviewPage(ui::TabView& tabs) {
     name_box_->setPlaceholder("Your name…");
     name_box_->setText("Ada");
     echo_label_ = &inputs_card.emplaceChild<ui::Label>("Hello, Ada");
-    echo_label_->setFont(echo_label_->theme().fonts.small);
+    echo_label_->setFont(echo_label_->theme().fonts.smallText);
     echo_label_->setColorRole(ui::ColorRole::Accent);
     name_box_->textChanged.connect([this] {
         echo_label_->setText(std::format("Hello, {}", name_box_->text()));
@@ -525,7 +525,7 @@ void GalleryRoot::buildOverviewPage(ui::TabView& tabs) {
         setStatus(checked ? "Password field enabled" : "Password field disabled");
     });
     auto& input_hint = inputs_card.emplaceChild<ui::Label>("Caret, selection & clipboard");
-    input_hint.setFont(input_hint.theme().fonts.small);
+    input_hint.setFont(input_hint.theme().fonts.smallText);
     input_hint.setColorRole(ui::ColorRole::TextDisabled);
 
     auto& feedback_card = addCard(*page_ptr);
@@ -537,7 +537,7 @@ void GalleryRoot::buildOverviewPage(ui::TabView& tabs) {
     slider_->setValue(64.0f);
     slider_->setStep(1.0f);
     slider_label_ = &feedback_card.emplaceChild<ui::Label>("64%");
-    slider_label_->setFont(slider_label_->theme().fonts.small);
+    slider_label_->setFont(slider_label_->theme().fonts.smallText);
     slider_label_->setColorRole(ui::ColorRole::TextSecondary);
     progress_ = &feedback_card.emplaceChild<ui::ProgressBar>();
     progress_->setShowText(true);
@@ -548,7 +548,7 @@ void GalleryRoot::buildOverviewPage(ui::TabView& tabs) {
         setStatus(std::format("Slider value {:.0f}", value));
     });
     auto& feedback_hint = feedback_card.emplaceChild<ui::Label>("Drag or use arrow keys");
-    feedback_hint.setFont(feedback_hint.theme().fonts.small);
+    feedback_hint.setFont(feedback_hint.theme().fonts.smallText);
     feedback_hint.setColorRole(ui::ColorRole::TextDisabled);
 }
 
@@ -656,11 +656,11 @@ void GalleryRoot::buildDataPage(ui::TabView& tabs) {
     for (int index = 0; index < 10; ++index) {
         auto& line = content_ptr->emplaceChild<ui::Label>(std::format(
             "0.1.{}  —  Widget #{:02d} is part of the initial Aurora UI preview build.", index, index + 1));
-        line.setFont(line.theme().fonts.small);
+        line.setFont(line.theme().fonts.smallText);
         line.setColorRole(index % 2 == 0 ? ui::ColorRole::Text : ui::ColorRole::TextSecondary);
     }
     auto& footer = content_ptr->emplaceChild<ui::Label>("EOF · thank you for scrolling");
-    footer.setFont(footer.theme().fonts.small);
+    footer.setFont(footer.theme().fonts.smallText);
     footer.setColorRole(ui::ColorRole::TextDisabled);
     scroll.setContent(std::move(content));
 }
@@ -726,7 +726,7 @@ void GalleryRoot::showAboutDialog() {
     auto& title = body->emplaceChild<ui::Label>("Aurora UI");
     title.setFont(title.theme().fonts.heading);
     auto& version = body->emplaceChild<ui::Label>("Version 0.1.0 · MIT licensed");
-    version.setFont(version.theme().fonts.small);
+    version.setFont(version.theme().fonts.smallText);
     version.setColorRole(ui::ColorRole::TextSecondary);
     auto& description = body->emplaceChild<ui::Label>(
         "A C++23 Windows UI toolkit written from scratch: widget tree, layout engine, "
@@ -750,7 +750,7 @@ void GalleryRoot::renderDialogScreenshot(const std::filesystem::path& file) {
     auto& title = body->emplaceChild<ui::Label>("Aurora UI");
     title.setFont(title.theme().fonts.heading);
     auto& version = body->emplaceChild<ui::Label>("Version 0.1.0 · MIT licensed");
-    version.setFont(version.theme().fonts.small);
+    version.setFont(version.theme().fonts.smallText);
     version.setColorRole(ui::ColorRole::TextSecondary);
     auto& description = body->emplaceChild<ui::Label>(
         "A C++23 Windows UI toolkit written from scratch: widget tree, layout engine, "

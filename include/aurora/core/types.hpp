@@ -30,7 +30,9 @@ inline constexpr float kEpsilon = 1.0e-4f;
 }
 
 [[nodiscard]] constexpr bool nearlyEqual(float a, float b, float eps = kEpsilon) {
-    return std::abs(a - b) <= eps;
+    // Avoid std::abs(): MSVC's floating-point overload is not constexpr yet.
+    const float difference = a >= b ? a - b : b - a;
+    return difference <= eps;
 }
 
 // ---------------------------------------------------------------------------

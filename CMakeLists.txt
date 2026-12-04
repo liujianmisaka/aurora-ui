@@ -13,13 +13,19 @@ if(NOT WIN32)
     message(FATAL_ERROR "Aurora UI is a Windows-only toolkit (Win32 + GDI+).")
 endif()
 
-if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    message(FATAL_ERROR "Aurora UI requires MinGW-w64 GCC 16+ (C++ modules + import std). "
-                        "Found ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}.")
-endif()
-if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16.0)
-    message(FATAL_ERROR "Aurora UI requires GCC 16+ for `import std` and module support; "
-                        "found ${CMAKE_CXX_COMPILER_VERSION}.")
+if(MSVC)
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 19.40)
+        message(FATAL_ERROR "Aurora UI requires MSVC 19.40+ / VS 2022 17.10+; found "
+                            "${CMAKE_CXX_COMPILER_VERSION}.")
+    endif()
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16.0)
+        message(FATAL_ERROR "Aurora UI requires GCC 16+ for C++ modules; found "
+                            "${CMAKE_CXX_COMPILER_VERSION}.")
+    endif()
+else()
+    message(FATAL_ERROR "Aurora UI requires MSVC or MinGW-w64 GCC 16+; found "
+                        "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}.")
 endif()
 
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -27,6 +33,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES ON)
 get_filename_component(AURORA_COMPILER_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
 set(CMAKE_CXX_MODULE_STD ON)
+
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    add_compile_options(/utf-8 /Zc:__cplusplus /permissive-)
+endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(AuroraHelpers)

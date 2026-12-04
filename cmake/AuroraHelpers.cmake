@@ -2,6 +2,9 @@ include_guard(GLOBAL)
 
 # Shared warning/flag policy for every Aurora-owned target.
 function(aurora_copy_runtime_dlls target)
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        return()
+    endif()
     if(DEFINED AURORA_COMPILER_BIN_DIR)
         foreach(dll libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll)
             if(EXISTS "${AURORA_COMPILER_BIN_DIR}/${dll}")
@@ -55,6 +58,8 @@ function(aurora_add_gui_example name)
     if(MINGW)
         # WIN32_EXECUTABLE already implies -mwindows; -municode selects wWinMain.
         target_link_options(${name} PRIVATE -municode)
+    elseif(MSVC)
+        target_link_options(${name} PRIVATE /ENTRY:wWinMainCRTStartup)
     endif()
 endfunction()
 

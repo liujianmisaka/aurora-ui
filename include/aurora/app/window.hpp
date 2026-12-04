@@ -15,7 +15,7 @@ namespace aurora {
 
 class Application;
 class Painter;
-class Theme;
+struct Theme;
 class Widget;
 
 namespace detail {

@@ -41,7 +41,7 @@ void StatusBar::setRightText(std::string text) {
 
 Size StatusBar::sizeHint() const {
     const Theme& theme_ref = theme();
-    const Font& small_font = theme_ref.fonts.small;
+    const Font& small_font = theme_ref.fonts.smallText;
     const float left_width = measureText(text_, small_font).width;
     const float right_width = measureText(right_text_, small_font).width;
     const float width =
@@ -59,7 +59,7 @@ void StatusBar::paintEvent(PaintEvent& event) {
     painter.fillRect(area, theme_ref.palette.surface);
     painter.fillRect(Rect{area.x, area.y, area.width, kSeparatorHeight}, theme_ref.palette.separator);
 
-    const Font& small_font = theme_ref.fonts.small;
+    const Font& small_font = theme_ref.fonts.smallText;
     const Rect text_area = area.deflated(Insets::symmetric(kHorizontalPadding, 0.0f));
     const TextAlignment left_alignment{TextHAlign::Left, TextVAlign::Middle};
     const TextAlignment right_alignment{TextHAlign::Right, TextVAlign::Middle};

@@ -115,7 +115,7 @@ public:
                          current_theme.metrics.borderWidth);
         ensureMetrics();
         const Font& body_font = current_theme.fonts.body;
-        const Font& small_font = current_theme.fonts.small;
+        const Font& small_font = current_theme.fonts.smallText;
         const TextAlignment left_alignment{TextHAlign::Left, TextVAlign::Middle};
         const TextAlignment right_alignment{TextHAlign::Right, TextVAlign::Middle};
         for (std::size_t index = 0; index < rows_.size() && index < row_tops_.size(); ++index) {
@@ -199,7 +199,7 @@ private:
         metrics_dirty_ = false;
         const Theme& current_theme = theme();
         const Font& body_font = current_theme.fonts.body;
-        const Font& small_font = current_theme.fonts.small;
+        const Font& small_font = current_theme.fonts.smallText;
         row_tops_.assign(rows_.size(), 0.0f);
         row_heights_.assign(rows_.size(), 0.0f);
         float widest = 0.0f;

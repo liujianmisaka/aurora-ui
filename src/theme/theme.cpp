@@ -8,7 +8,7 @@ Typography makeTypography() {
     return Typography{
         .body = Font("Segoe UI", 14.0f, FontWeight::Normal),
         .bodyStrong = Font("Segoe UI", 14.0f, FontWeight::SemiBold),
-        .small = Font("Segoe UI", 12.0f, FontWeight::Normal),
+        .smallText = Font("Segoe UI", 12.0f, FontWeight::Normal),
         .title = Font("Segoe UI", 18.0f, FontWeight::SemiBold),
         .heading = Font("Segoe UI", 24.0f, FontWeight::Bold),
         .mono = Font("Cascadia Mono", 13.0f, FontWeight::Normal),

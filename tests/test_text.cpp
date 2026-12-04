@@ -27,7 +27,7 @@ TEST_CASE("text.line_height") {
     const float body_height = aurora::textLineHeight(bodyFont());
     CHECK(body_height > 0.0f);
     CHECK(aurora::textLineHeight(aurora::defaultTheme().fonts.heading) > body_height);
-    CHECK(aurora::textLineHeight(aurora::defaultTheme().fonts.small) < body_height);
+    CHECK(aurora::textLineHeight(aurora::defaultTheme().fonts.smallText) < body_height);
 
     // textLineHeight() is defined as the measured height of a reference line.
     CHECK_NEAR(aurora::textLineHeight(bodyFont()), aurora::measureText("Ag", bodyFont()).height, 1.0e-3f);
