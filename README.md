@@ -5,7 +5,7 @@
 Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt**（Widget 树、布局、信号槽、主题、DPI）与 **MFC**（Win32 消息驱动），但**全部自绘**，不依赖 Qt / MFC / .NET / Direct2D。
 
 - **纯 C++23 + Modules**：公共 API 以 `import aurora;` 提供（module facade + 显式导出 101 个 API 名称），内部仍用 C++23 `std::expected`、`std::format`、`std::move_only_function`、deducing this、`std::ranges`、concepts，无 moc、无反射、无代码生成。
-- **模块化内核**：公共 API 由 `modules/aurora.cppm` module facade 暴露（`import aurora;`），名称由 `tools/gen_module_facade.py` 从 AST 生成；`aurora_module_layers` CTest 检查 facade，`aurora_module_smoke` 纯 module 消费。GCC 16.2 的 MinGW 工具链无法把 Win32 实现单元全 module 化（`import std` 与 `<windows.h>` 冲突，见 `docs/06`），实现层保留传统 TU。
+- **模块化内核**：公共 API 由 `src/aurora.cppm` module facade 暴露（`import aurora;`），名称由 `tools/gen_module_facade.py` 从 AST 生成；`aurora_module_layers` CTest 检查 facade，`aurora_module_smoke` 纯 module 消费。GCC 16.2 的 MinGW 工具链无法把 Win32 实现单元全 module 化（`import std` 与 `<windows.h>` 冲突，见 `docs/06`），实现层保留传统 TU。
 - **性能可测量**：内置 `aurora_benchmarks`（构造/布局/绘制/事件/文本/主题/局部重绘）；GDI+ 双缓冲、脏矩形 blit、文本测量/圆角路径/StringFormat 缓存。详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
 - **Win32 + GDI+**：窗口、消息、DPI、DWM 暗色标题栏走 Win32；绘制走 GDI+（抗锯齿、圆角、渐变、PNG 编解码）。公共头文件**不包含** `<windows.h>`。
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
@@ -415,7 +415,7 @@ if (!image.isNull()) {
 aurora-ui/
 ├─ CMakeLists.txt / CMakePresets.json
 ├─ cmake/AuroraHelpers.cmake           # 警告策略、示例/测试辅助函数、运行时 DLL 复制
-├─ modules/aurora.cppm                 # 公共 module facade（由 tools/gen_module_facade.py 生成）
+├─ src/aurora.cppm                 # 公共 module facade（由 tools/gen_module_facade.py 生成）
 ├─ include/aurora/                     # 公共头（实现与 Win32-aware TU 使用；不包含 <windows.h>）
 │  ├─ core.hpp / paint.hpp / ...       # 六个 umbrella 头
 │  ├─ core/                            # types, constraints, event, signal, error, strings

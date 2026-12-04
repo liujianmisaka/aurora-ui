@@ -63,7 +63,7 @@ target_compile_definitions(aurora_build_options INTERFACE
 # <windows.h> in one TU yet; this keeps system headers out of the module API.
 # ---------------------------------------------------------------------------
 set(AURORA_MODULE_FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/modules/aurora.cppm")
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/aurora.cppm")
 
 file(GLOB_RECURSE AURORA_IMPLEMENTATION_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/*.cpp"
@@ -135,5 +135,6 @@ message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERS
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
 
 

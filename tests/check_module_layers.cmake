@@ -14,7 +14,7 @@ if(NOT DEFINED AURORA_SOURCE_DIR)
     message(FATAL_ERROR "AURORA_SOURCE_DIR is required")
 endif()
 
-set(module_file "${AURORA_SOURCE_DIR}/modules/aurora.cppm")
+set(module_file "${AURORA_SOURCE_DIR}/src/aurora.cppm")
 if(NOT EXISTS "${module_file}")
     message(FATAL_ERROR "missing public module: ${module_file}")
 endif()
@@ -51,3 +51,4 @@ foreach(source IN LISTS module_sources)
 endforeach()
 
 message(STATUS "public module facade ok: import aurora")
+
