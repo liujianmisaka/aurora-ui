@@ -24,6 +24,21 @@ Size Image::size() const noexcept {
     return {static_cast<float>(data_->bitmap->GetWidth()), static_cast<float>(data_->bitmap->GetHeight())};
 }
 
+Color Image::pixelAt(int x, int y) const {
+    if (!data_ || !data_->bitmap) {
+        return Color::transparent();
+    }
+    if (x < 0 || y < 0 || x >= static_cast<int>(data_->bitmap->GetWidth()) ||
+        y >= static_cast<int>(data_->bitmap->GetHeight())) {
+        return Color::transparent();
+    }
+    Gdiplus::Color pixel;
+    if (data_->bitmap->GetPixel(x, y, &pixel) != Gdiplus::Ok) {
+        return Color::transparent();
+    }
+    return Color{pixel.GetR(), pixel.GetG(), pixel.GetB(), pixel.GetA()};
+}
+
 Status Image::savePng(const std::filesystem::path& file) const {
     if (!data_ || !data_->bitmap) {
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "cannot save an empty image"));

@@ -12,8 +12,10 @@ namespace {
 // Thread timers are identified by the SetTimer return value. UI code is single
 // threaded, so a plain map is sufficient.
 std::unordered_map<std::uintptr_t, Timer*>& timerRegistry() {
-    static std::unordered_map<std::uintptr_t, Timer*> registry;
-    return registry;
+    // Intentionally leaked: a static Timer may be destroyed after function-local
+    // statics during process teardown, and stop() must still reach the map.
+    static auto* registry = new std::unordered_map<std::uintptr_t, Timer*>();
+    return *registry;
 }
 
 void CALLBACK timerProc(HWND /*window*/, UINT /*message*/, UINT_PTR timer_id, DWORD /*system_time*/) {

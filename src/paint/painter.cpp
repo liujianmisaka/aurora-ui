@@ -14,8 +14,8 @@ namespace {
 constexpr float kClipInfinity = 1.0e7f;
 
 void appendRoundedRect(Gdiplus::GraphicsPath& path, Rect rect, float radius) {
-    const float max_radius = std::min(rect.width, rect.height) * 0.5f;
-    radius = std::clamp(radius, 0.0f, max_radius);
+    const float max_radius = std::max(0.0f, std::min(rect.width, rect.height) * 0.5f);
+    radius = std::max(0.0f, std::min(radius, max_radius));
     if (radius <= 0.0f) {
         path.AddRectangle(detail::toRectF(rect));
         return;
@@ -66,7 +66,49 @@ void appendRoundedRect(Gdiplus::GraphicsPath& path, Rect rect, float radius) {
     return pen;
 }
 
+// Measurement does not depend on the target Graphics transform (GDI+ ignores
+// world transforms in MeasureString), so one process-wide scratch surface is
+// enough. Leaked intentionally: it must outlive GdiplusShutdown.
+[[nodiscard]] Gdiplus::Graphics* measurementGraphics() {
+    static Gdiplus::Graphics* graphics = [] {
+        auto* bitmap = new Gdiplus::Bitmap(2, 2, PixelFormat32bppPARGB);
+        auto* gdi_graphics = new Gdiplus::Graphics(bitmap);
+        gdi_graphics->SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+        return gdi_graphics;
+    }();
+    return graphics;
+}
+
 }  // namespace
+
+Size measureText(std::string_view text, const Font& font, std::optional<float> max_width) {
+    Gdiplus::Font* native = static_cast<Gdiplus::Font*>(font.nativeFontHandle());
+    if (native == nullptr) {
+        return {};
+    }
+    if (text.empty()) {
+        return {0.0f, textLineHeight(font)};
+    }
+    const std::wstring wide = detail::toWide(text);
+    Gdiplus::StringFormat format;
+    format.SetHotkeyPrefix(Gdiplus::HotkeyPrefixNone);
+    Gdiplus::RectF box;
+    if (max_width.has_value()) {
+        format.SetTrimming(Gdiplus::StringTrimmingNone);
+        const Gdiplus::RectF layout(0.0f, 0.0f, std::max(*max_width, 1.0f), 1.0e7f);
+        measurementGraphics()->MeasureString(wide.c_str(), static_cast<INT>(wide.size()), native, layout, &format,
+                                             &box);
+    } else {
+        format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsNoClip);
+        measurementGraphics()->MeasureString(wide.c_str(), static_cast<INT>(wide.size()), native,
+                                             Gdiplus::PointF(0.0f, 0.0f), &format, &box);
+    }
+    return {box.Width, box.Height};
+}
+
+float textLineHeight(const Font& font) {
+    return measureText("Ag", font).height;
+}
 
 struct Path::Impl {
     Gdiplus::GraphicsPath path;
@@ -181,9 +223,10 @@ void Painter::translate(Point offset) {
 }
 
 void Painter::translate(float dx, float dy) {
-    // Append so that translation happens in DIP space before the DPI scale,
-    // matching how widget positions are accumulated.
-    impl_->graphics->TranslateTransform(dx, dy, Gdiplus::MatrixOrderAppend);
+    // Prepend so translation happens in DIP space *before* the DPI scale:
+    // GDI+ uses row vectors, so appending would translate in device pixels and
+    // child widget positions would not scale on high-DPI monitors.
+    impl_->graphics->TranslateTransform(dx, dy, Gdiplus::MatrixOrderPrepend);
 }
 
 void Painter::clipRect(Rect rect) {

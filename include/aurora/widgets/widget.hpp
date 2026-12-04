@@ -37,6 +37,10 @@ public:
     Widget(Widget&&) = delete;
     Widget& operator=(Widget&&) = delete;
 
+    // C++23 deducing-this helper: preserves constness/value category of the
+    // concrete widget type (e.g. `button.self()` in generic helpers).
+    [[nodiscard]] auto&& self(this auto&& self) noexcept { return self; }
+
     // -- Identity -----------------------------------------------------------
     [[nodiscard]] std::string_view className() const noexcept { return type_name_; }
     // User assigned name, or className() when no name was set.
@@ -163,6 +167,9 @@ public:
     }
 
     void invalidateLayout();
+    // Invalidates sizeHint caches for this widget and every descendant, then
+    // requests one relayout. Used for theme swaps (font/metrics changes).
+    void invalidateLayoutTree();
 
     // -- Window / theme -----------------------------------------------------
     [[nodiscard]] Window* window() const noexcept { return window_; }
@@ -200,6 +207,17 @@ protected:
     // Performs layout of this widget's own children. Called by the window's
     // layout pass and on resize. Containers with padding override it.
     virtual void layoutEvent();
+
+    // Controls maintaining their own pressed state (buttons, check boxes, ...)
+    // call this instead of touching the private flag directly.
+    void setPressed(bool pressed);
+
+    // Applies an event-driven repaint without changing geometry.
+    void scheduleRepaint();
+
+    // Called when mouse capture is lost (focus switch, widget hidden/disabled)
+    // so that controls can reset drag/selection state. Default: no-op.
+    virtual void cancelInteraction();
 
 private:
     friend class Window;

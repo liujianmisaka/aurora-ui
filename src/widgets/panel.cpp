@@ -10,6 +10,8 @@ namespace aurora {
 
 Panel::Panel() : Widget("Panel") {}
 
+Panel::Panel(std::string_view type_name) : Widget(type_name) {}
+
 void Panel::setPadding(Insets padding) {
     if (padding_.left == padding.left && padding_.top == padding.top && padding_.right == padding.right &&
         padding_.bottom == padding.bottom) {
@@ -40,6 +42,16 @@ void Panel::clearBorderColor() {
     update();
 }
 
+void Panel::setBackgroundRole(std::optional<ColorRole> role) {
+    background_role_ = role;
+    update();
+}
+
+void Panel::setBorderRole(std::optional<ColorRole> role) {
+    border_role_ = role;
+    update();
+}
+
 void Panel::setCornerRadius(float radius) {
     if (corner_radius_ == radius) {
         return;
@@ -59,18 +71,22 @@ Size Panel::sizeHint() const {
 void Panel::paintEvent(PaintEvent& event) {
     Painter& painter = event.painter();
     const Rect local_rect = rect();
-    if (background_.has_value() && background_->a > 0) {
+    const Theme& theme_ref = theme();
+    const auto background = background_role_.has_value() ? std::optional<Color>(theme_ref.color(*background_role_))
+                                                         : background_;
+    const auto border = border_role_.has_value() ? std::optional<Color>(theme_ref.color(*border_role_)) : border_;
+    if (background.has_value() && background->a > 0) {
         if (corner_radius_ > 0.0f) {
-            painter.fillRoundedRect(local_rect, corner_radius_, *background_);
+            painter.fillRoundedRect(local_rect, corner_radius_, *background);
         } else {
-            painter.fillRect(local_rect, *background_);
+            painter.fillRect(local_rect, *background);
         }
     }
-    if (border_.has_value() && border_->a > 0) {
-        const float border_width = theme().metrics.borderWidth;
+    if (border.has_value() && border->a > 0) {
+        const float border_width = theme_ref.metrics.borderWidth;
         const Rect border_rect = local_rect.deflated(Insets::all(border_width * 0.5f));
         const float radius = std::max(0.0f, corner_radius_ - border_width * 0.5f);
-        painter.drawRoundedRect(border_rect, radius, *border_, border_width);
+        painter.drawRoundedRect(border_rect, radius, *border, border_width);
     }
 }
 

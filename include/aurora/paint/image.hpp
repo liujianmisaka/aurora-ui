@@ -21,6 +21,8 @@ public:
 
     [[nodiscard]] bool isNull() const noexcept { return !data_; }
     [[nodiscard]] Size size() const noexcept;
+    // Pixel access for tests/inspection. Coordinates are in image pixels.
+    [[nodiscard]] Color pixelAt(int x, int y) const;
 
     [[nodiscard]] Status savePng(const std::filesystem::path& file) const;
 

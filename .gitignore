@@ -14,5 +14,4 @@ compile_commands.json
 .vs/
 .idea/
 .vscode/
-docs/screenshots/*.png
-!docs/screenshots/.gitkeep
+

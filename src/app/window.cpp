@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <ranges>
 #include <stdexcept>
 #include <utility>
 
@@ -128,6 +129,7 @@ struct Window::Impl {
     bool registered = false;
     bool modal = false;
     bool modal_running = false;
+    bool force_close = false;
     bool layout_requested = true;
     bool layout_busy = false;
     bool dirty_full = true;
@@ -187,6 +189,9 @@ Window::Window(WindowOptions options) : impl_(std::make_unique<Impl>()) {
         }
         if (impl_->options.toolWindow) {
             ex_style = WS_EX_TOOLWINDOW;
+        }
+        if (impl_->options.topMost) {
+            ex_style |= WS_EX_TOPMOST;
         }
     }
 
@@ -260,6 +265,14 @@ void Window::setContent(std::unique_ptr<Widget> new_content) {
         throw std::invalid_argument("aurora::Window::setContent: content widget must be a root widget");
     }
     if (impl_->content) {
+        // Drop all references into the old tree before it is detached and
+        // destroyed, otherwise hover/focus/capture pointers would dangle.
+        impl_->hover_widget = nullptr;
+        impl_->focus_widget = nullptr;
+        impl_->capture_widget = nullptr;
+        if (impl_->hwnd != nullptr && ::GetCapture() == impl_->hwnd) {
+            ::ReleaseCapture();
+        }
         impl_->content->detachFromWindow();
     }
     impl_->content = std::move(new_content);
@@ -350,6 +363,30 @@ Point Window::position() const {
     return {static_cast<float>(rect.left) / impl_->scale, static_cast<float>(rect.top) / impl_->scale};
 }
 
+Point Window::contentToScreen(Point content_point) const {
+    if (impl_->hwnd == nullptr) {
+        return content_point;
+    }
+    POINT point{static_cast<LONG>(std::lround(content_point.x * impl_->scale)),
+                static_cast<LONG>(std::lround(content_point.y * impl_->scale))};
+    if (!::ClientToScreen(impl_->hwnd, &point)) {
+        return content_point;
+    }
+    return {static_cast<float>(point.x) / impl_->scale, static_cast<float>(point.y) / impl_->scale};
+}
+
+Point Window::screenToContent(Point screen_point) const {
+    if (impl_->hwnd == nullptr) {
+        return screen_point;
+    }
+    POINT point{static_cast<LONG>(std::lround(screen_point.x * impl_->scale)),
+                static_cast<LONG>(std::lround(screen_point.y * impl_->scale))};
+    if (!::ScreenToClient(impl_->hwnd, &point)) {
+        return screen_point;
+    }
+    return {static_cast<float>(point.x) / impl_->scale, static_cast<float>(point.y) / impl_->scale};
+}
+
 int Window::dpi() const noexcept {
     return impl_->dpi;
 }
@@ -367,7 +404,9 @@ const Theme& Window::theme() const {
 void Window::applyTheme() {
     updateDarkTitleBar();
     if (impl_->content) {
-        impl_->content->invalidateLayout();
+        // Theme changes may alter font sizes / control metrics, so every
+        // descendant sizeHint cache has to be invalidated, not just the root's.
+        impl_->content->invalidateLayoutTree();
     }
     impl_->layout_requested = true;
     impl_->dirty_full = true;
@@ -386,6 +425,9 @@ void Window::show() {
     impl_->options.startMaximized = false;
     ::ShowWindow(impl_->hwnd, command);
     ::UpdateWindow(impl_->hwnd);
+    if (impl_->options.frame == WindowFrame::Borderless) {
+        ::SetForegroundWindow(impl_->hwnd);
+    }
     impl_->shown = true;
 }
 
@@ -395,6 +437,8 @@ void Window::hide() {
     }
     clearHovered();
     if (impl_->capture_widget != nullptr) {
+        impl_->capture_widget->cancelInteraction();
+        impl_->capture_widget->setPressed(false);
         impl_->capture_widget = nullptr;
         if (::GetCapture() == impl_->hwnd) {
             ::ReleaseCapture();
@@ -412,6 +456,10 @@ void Window::close() {
 
 bool Window::isVisible() const noexcept {
     return impl_->hwnd != nullptr && ::IsWindowVisible(impl_->hwnd) != FALSE;
+}
+
+bool Window::isPopupWindow() const noexcept {
+    return impl_->options.frame == WindowFrame::Borderless;
 }
 
 void* Window::nativeHandle() const noexcept {
@@ -443,7 +491,7 @@ DialogResult Window::showModal(Window* owner) {
         throw std::runtime_error("aurora::Window::showModal: window has been destroyed");
     }
     HWND owner_hwnd = nullptr;
-    if (owner != nullptr && owner->impl_->hwnd != nullptr) {
+    if (owner != nullptr && owner != this && owner->impl_->hwnd != nullptr) {
         owner_hwnd = owner->impl_->hwnd;
     }
     if (owner_hwnd == nullptr) {
@@ -457,9 +505,13 @@ DialogResult Window::showModal(Window* owner) {
             }
         }
     }
+    if (owner_hwnd == impl_->hwnd) {
+        owner_hwnd = nullptr;
+    }
     const bool disable_owner = owner_hwnd != nullptr && ::IsWindow(owner_hwnd) != FALSE;
 
     impl_->dialog_result = DialogResult::Rejected;
+    impl_->force_close = false;
     impl_->modal = true;
     impl_->modal_running = true;
     if (disable_owner) {
@@ -478,10 +530,15 @@ DialogResult Window::showModal(Window* owner) {
         if (result == -1) {
             break;
         }
+        if (message.hwnd == nullptr && message.message == WM_APP + 1) {
+            application->processPostedTasks();
+            continue;
+        }
         ::TranslateMessage(&message);
         ::DispatchMessageW(&message);
     }
     impl_->modal = false;
+    impl_->force_close = false;
     if (disable_owner && ::IsWindow(owner_hwnd) != FALSE) {
         ::EnableWindow(owner_hwnd, TRUE);
         ::SetActiveWindow(owner_hwnd);
@@ -492,11 +549,13 @@ DialogResult Window::showModal(Window* owner) {
 
 void Window::accept() {
     impl_->dialog_result = DialogResult::Accepted;
+    impl_->force_close = true;
     close();
 }
 
 void Window::reject() {
     impl_->dialog_result = DialogResult::Rejected;
+    impl_->force_close = true;
     close();
 }
 
@@ -812,6 +871,8 @@ void Window::widgetHidden(Widget& widget) {
     }
     if (impl_->capture_widget != nullptr &&
         (&widget == impl_->capture_widget || widget.isAncestorOf(*impl_->capture_widget))) {
+        impl_->capture_widget->cancelInteraction();
+        impl_->capture_widget->setPressed(false);
         impl_->capture_widget = nullptr;
         if (impl_->hwnd != nullptr && ::GetCapture() == impl_->hwnd) {
             ::ReleaseCapture();
@@ -821,6 +882,24 @@ void Window::widgetHidden(Widget& widget) {
 
 void Window::widgetDisabled(Widget& widget) {
     widgetHidden(widget);
+}
+
+void Window::widgetBeingDestroyed(Widget& widget) {
+    const auto refers_to_widget = [&widget](const Widget* candidate) {
+        return candidate != nullptr && (candidate == &widget || widget.isAncestorOf(*candidate));
+    };
+    if (refers_to_widget(impl_->hover_widget)) {
+        impl_->hover_widget = nullptr;
+    }
+    if (refers_to_widget(impl_->capture_widget)) {
+        impl_->capture_widget = nullptr;
+        if (impl_->hwnd != nullptr && ::GetCapture() == impl_->hwnd) {
+            ::ReleaseCapture();
+        }
+    }
+    if (refers_to_widget(impl_->focus_widget)) {
+        impl_->focus_widget = nullptr;
+    }
 }
 
 void Window::requestFocusTraversal(bool backwards) {
@@ -837,11 +916,8 @@ void Window::requestFocusTraversal(bool backwards) {
         return;
     }
     int index = -1;
-    for (std::size_t position = 0; position < chain.size(); ++position) {
-        if (chain[position] == impl_->focus_widget) {
-            index = static_cast<int>(position);
-            break;
-        }
+    if (const auto iterator = std::ranges::find(chain, impl_->focus_widget); iterator != chain.end()) {
+        index = static_cast<int>(std::distance(chain.begin(), iterator));
     }
     int next = 0;
     if (backwards) {
@@ -1049,7 +1125,7 @@ void Window::updateDarkTitleBar() {
     if (impl_->hwnd == nullptr) {
         return;
     }
-    const BOOL dark = theme().isDark() ? TRUE : FALSE;
+    const BOOL dark = (impl_->options.darkTitleBar && theme().isDark()) ? TRUE : FALSE;
     if (FAILED(::DwmSetWindowAttribute(impl_->hwnd, kDarkModeAttribute, &dark, sizeof(dark)))) {
         ::DwmSetWindowAttribute(impl_->hwnd, kDarkModeAttributeLegacy, &dark, sizeof(dark));
     }
@@ -1212,23 +1288,37 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
             }
             return 0;
         }
-        case WM_KEYDOWN:
-        case WM_SYSKEYDOWN: {
+        case WM_KEYDOWN: {
             const Key key = detail::keyFromVirtualKey(wparam);
             const bool auto_repeat = (lparam & (1LL << 30)) != 0;
             keyPress(key, currentModifiers(), auto_repeat);
             return 0;
         }
-        case WM_KEYUP:
-        case WM_SYSKEYUP: {
+        case WM_SYSKEYDOWN: {
+            // Let DefWindowProc handle system keys (Alt+F4 => SC_CLOSE,
+            // Alt+Space => system menu) after app-level dispatch.
+            const Key key = detail::keyFromVirtualKey(wparam);
+            const bool auto_repeat = (lparam & (1LL << 30)) != 0;
+            keyPress(key, currentModifiers(), auto_repeat);
+            return ::DefWindowProcW(hwnd, message, wparam, lparam);
+        }
+        case WM_KEYUP: {
             keyRelease(detail::keyFromVirtualKey(wparam), currentModifiers());
             return 0;
         }
-        case WM_CHAR:
-        case WM_SYSCHAR: {
+        case WM_SYSKEYUP: {
+            keyRelease(detail::keyFromVirtualKey(wparam), currentModifiers());
+            return ::DefWindowProcW(hwnd, message, wparam, lparam);
+        }
+        case WM_SYSCHAR:
+            // Alt+key combinations must not be inserted as text.
+            return 0;
+        case WM_CHAR: {
             const wchar_t character = static_cast<wchar_t>(wparam);
-            if (character == L'\r' || character == L'\n' || character == L'\t' || character == L'\b' ||
-                character == 0x1B || character == 0x7F) {
+            // Filter C0 control characters. TranslateMessage turns Ctrl+A,
+            // Ctrl+C, Ctrl+V, ... into WM_CHAR with control codes; those must
+            // be handled by keyPressEvent, never inserted into an editor.
+            if (character < 0x20 || character == 0x7F) {
                 return 0;
             }
             std::wstring wide;
@@ -1298,7 +1388,8 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
         case WM_CLOSE: {
             CloseEvent event;
             closeEvent(event);
-            if (event.isAccepted()) {
+            if (event.isAccepted() || impl_->force_close) {
+                impl_->force_close = false;
                 ::DestroyWindow(hwnd);
             }
             return 0;
@@ -1326,7 +1417,8 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
             if (impl_->capture_widget != nullptr && reinterpret_cast<HWND>(lparam) != hwnd) {
                 Widget* target = impl_->capture_widget;
                 impl_->capture_widget = nullptr;
-                target->pressed_ = false;
+                target->cancelInteraction();
+                target->setPressed(false);
                 target->update();
             }
             return 0;
@@ -1338,4 +1430,7 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+
+
+
 

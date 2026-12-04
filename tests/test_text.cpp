@@ -1,0 +1,102 @@
+// Tests for the global text measurement helpers (GDI+ backed). These run under
+// the Application instance created in main; without GDI+ initialized the native
+// font could not be created and every measurement would be zero.
+#include "aurora_test.hpp"
+
+#include <optional>
+#include <string_view>
+
+#include "aurora/paint/font.hpp"
+#include "aurora/paint/painter.hpp"
+#include "aurora/theme/theme.hpp"
+
+namespace {
+
+using aurora::Font;
+using aurora::Size;
+
+constexpr std::string_view kCjk = "\xE4\xBD\xA0\xE5\xA5\xBD\xE4\xB8\x96\xE7\x95\x8C";  // "ni hao shi jie"
+
+const Font& bodyFont() {
+    return aurora::defaultTheme().fonts.body;
+}
+
+}  // namespace
+
+TEST_CASE("text.line_height") {
+    const float body_height = aurora::textLineHeight(bodyFont());
+    CHECK(body_height > 0.0f);
+    CHECK(aurora::textLineHeight(aurora::defaultTheme().fonts.heading) > body_height);
+    CHECK(aurora::textLineHeight(aurora::defaultTheme().fonts.small) < body_height);
+
+    // textLineHeight() is defined as the measured height of a reference line.
+    CHECK_NEAR(aurora::textLineHeight(bodyFont()), aurora::measureText("Ag", bodyFont()).height, 1.0e-3f);
+}
+
+TEST_CASE("text.measure_empty") {
+    const Size empty = aurora::measureText("", bodyFont());
+    CHECK_EQ(empty.width, 0.0f);
+    CHECK(empty.height > 0.0f);
+    CHECK_NEAR(empty.height, aurora::textLineHeight(bodyFont()), 1.0e-3f);
+}
+
+TEST_CASE("text.measure_ascii") {
+    const Size hello = aurora::measureText("Hello", bodyFont());
+    CHECK(hello.width > 0.0f);
+    CHECK(hello.height > 0.0f);
+    CHECK(hello.height <= aurora::textLineHeight(bodyFont()) + 1.0f);
+
+    // Longer text must be wider; a single line keeps the line height.
+    const Size longer = aurora::measureText("Hello, Aurora UI", bodyFont());
+    CHECK(longer.width > hello.width);
+    CHECK_NEAR(longer.height, hello.height, 1.0f);
+
+    const Size heading = aurora::measureText("Hello", aurora::defaultTheme().fonts.heading);
+    CHECK(heading.width > hello.width);
+    CHECK(heading.height > hello.height);
+}
+
+TEST_CASE("text.measure_cjk") {
+    const Size cjk = aurora::measureText(kCjk, bodyFont());
+    CHECK(cjk.width > 0.0f);
+    CHECK(cjk.height > 0.0f);
+
+    // Two CJK characters occupy more horizontal space than one ASCII letter.
+    const Size single_ascii = aurora::measureText("i", bodyFont());
+    CHECK(cjk.width > single_ascii.width);
+    CHECK_NEAR(cjk.height, single_ascii.height, aurora::textLineHeight(bodyFont()));
+}
+
+TEST_CASE("text.measure_wrapping") {
+    const std::string_view sentence =
+        "The quick brown fox jumps over the lazy dog and keeps running far away from home";
+    const Size natural = aurora::measureText(sentence, bodyFont());
+    CHECK(natural.width > 0.0f);
+    const float line_height = aurora::textLineHeight(bodyFont());
+
+    const Size wrapped = aurora::measureText(sentence, bodyFont(), 120.0f);
+    CHECK(wrapped.width > 0.0f);
+    // Wrapping must produce more than one line: strictly taller than natural and
+    // taller than a single line.
+    CHECK(wrapped.height > natural.height);
+    CHECK(wrapped.height > line_height * 1.5f);
+    CHECK(wrapped.width <= natural.width + 1.0f);
+
+    // A very small width wraps more than a medium width.
+    const Size narrow = aurora::measureText(sentence, bodyFont(), 60.0f);
+    CHECK(narrow.height > wrapped.height);
+
+    // A generous width behaves like no wrapping at all.
+    const Size unwrapped = aurora::measureText(sentence, bodyFont(), 10000.0f);
+    CHECK_NEAR(unwrapped.height, natural.height, 1.0f);
+}
+
+TEST_CASE("text.system_font_matches_theme_body") {
+    const Font system = Font::systemUi();
+    CHECK_EQ(system, bodyFont());
+
+    const Size from_theme = aurora::measureText("Aurora", bodyFont());
+    const Size from_system = aurora::measureText("Aurora", system);
+    CHECK_NEAR(from_system.width, from_theme.width, 1.0e-3f);
+    CHECK_NEAR(from_system.height, from_theme.height, 1.0e-3f);
+}

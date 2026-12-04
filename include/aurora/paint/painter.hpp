@@ -10,6 +10,13 @@
 
 namespace aurora {
 
+// Measures text in DIPs without requiring a Painter. Useful for sizeHint().
+// `max_width` triggers word wrapping and returns the wrapped size.
+[[nodiscard]] Size measureText(std::string_view text, const Font& font,
+                               std::optional<float> max_width = std::nullopt);
+// Height of a single text line for the font, in DIPs.
+[[nodiscard]] float textLineHeight(const Font& font);
+
 // Vector path used for icons and custom shapes. Coordinates are in DIPs.
 class Path {
 public:

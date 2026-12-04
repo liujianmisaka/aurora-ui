@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -50,6 +51,11 @@ public:
     // of messages dispatched. Also drives Timer callbacks.
     int processEvents();
 
+    // Queues a callback to run from the event loop, after the current event
+    // has been fully dispatched. Use this for deferred widget/tree deletion
+    // (deleting a widget from inside its own signal handler is unsupported).
+    void post(std::move_only_function<void()> task);
+
     Signal<void()> aboutToQuit;
     Signal<void()> themeChanged;
 
@@ -64,6 +70,7 @@ private:
     void unregisterWindow(Window& window);
     void onLastWindowClosed();
     void applyThemeToAllWindows();
+    void processPostedTasks();
 };
 
 }  // namespace aurora

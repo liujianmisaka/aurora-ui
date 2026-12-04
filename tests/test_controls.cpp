@@ -1,0 +1,356 @@
+// Control-level integration tests for the basic interactive widgets:
+// Button, CheckBox, RadioButton, Slider and ProgressBar.
+//
+// Every test creates a hidden window (the single Application instance is owned
+// by test_main.cpp) and drives the widgets through the synthetic input
+// dispatchers, exactly like test_window.cpp does. Controls are positioned with
+// fixed geometry inside the window content, so no layout run is required before
+// hit testing; mapToWindow() translates local coordinates for the dispatcher.
+#include "aurora_test.hpp"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "aurora/app/window.hpp"
+#include "aurora/core/signal.hpp"
+#include "aurora/paint/image.hpp"
+#include "aurora/widgets/button.hpp"
+#include "aurora/widgets/checkbox.hpp"
+#include "aurora/widgets/panel.hpp"
+#include "aurora/widgets/progress_bar.hpp"
+#include "aurora/widgets/radio_button.hpp"
+#include "aurora/widgets/slider.hpp"
+
+namespace {
+
+namespace ui = aurora;
+
+constexpr float kWindowWidth = 320.0f;
+constexpr float kWindowHeight = 240.0f;
+
+ui::WindowOptions makeOptions() {
+    return ui::WindowOptions{
+        .title = "Aurora UI control test window",
+        .size = {kWindowWidth, kWindowHeight},
+        .minimumSize = {160.0f, 120.0f},
+        .resizable = false,
+        .centered = false,  // never touch the desktop / monitor configuration
+        .startMaximized = false,
+        .darkTitleBar = false,
+        .frame = ui::WindowFrame::Standard,
+        .topMost = false,
+        .toolWindow = true,
+    };
+}
+
+// Center of a widget in window (content) coordinates.
+ui::Point centerInWindow(const ui::Widget& widget) {
+    return widget.mapToWindow(widget.rect().center());
+}
+
+// One full left-button click at a window-space position: press then release.
+void clickAt(ui::Window& window, ui::Point position) {
+    window.dispatchMousePress(position);
+    window.dispatchMouseRelease(position);
+}
+
+}  // namespace
+
+TEST_CASE("controls.button_mouse_click") {
+    ui::Window window(makeOptions());
+    auto& button = window.content().emplaceChild<ui::Button>("OK");
+    button.setGeometry({40.0f, 40.0f, 120.0f, 36.0f});
+
+    int clicks = 0;
+    ui::Connection connection = button.clicked.connect([&clicks] { ++clicks; });
+    CHECK(connection.connected());
+
+    const ui::Point center = centerInWindow(button);
+    CHECK(window.widgetAt(center) == &button);
+
+    // Press inside, release outside: the press is cancelled, no click.
+    window.dispatchMousePress(center);
+    CHECK(button.isPressed());
+    window.dispatchMouseRelease({250.0f, 210.0f});
+    CHECK(!button.isPressed());
+    CHECK_EQ(clicks, 0);
+
+    // Press + release inside: exactly one click.
+    clickAt(window, center);
+    CHECK_EQ(clicks, 1);
+
+    // Keyboard activation while focused: Space and Enter both click.
+    button.setFocus();
+    CHECK(button.hasFocus());
+    window.dispatchKeyPress(ui::Key::Space);
+    CHECK_EQ(clicks, 2);
+    window.dispatchKeyPress(ui::Key::Enter);
+    CHECK_EQ(clicks, 3);
+    window.dispatchKeyRelease(ui::Key::Enter);
+    CHECK_EQ(clicks, 3);
+
+    // Disabled buttons are not hit-tested, do not take focus and never click.
+    button.setEnabled(false);
+    CHECK(!button.isEnabled());
+    CHECK(!button.hasFocus());
+    CHECK(window.widgetAt(center) != &button);
+    clickAt(window, center);
+    window.dispatchKeyPress(ui::Key::Space);
+    window.dispatchKeyPress(ui::Key::Enter);
+    CHECK_EQ(clicks, 3);
+
+    button.setEnabled(true);
+    CHECK(window.widgetAt(center) == &button);
+    clickAt(window, center);
+    CHECK_EQ(clicks, 4);
+}
+
+TEST_CASE("controls.button_properties_and_painting") {
+    ui::Window window(makeOptions());
+    auto& button = window.content().emplaceChild<ui::Button>("Save");
+    CHECK_EQ(button.text(), std::string("Save"));
+    button.setText("Cancel");
+    CHECK_EQ(button.text(), std::string("Cancel"));
+    CHECK_EQ(button.variant(), ui::ButtonVariant::Default);
+
+    button.setVariant(ui::ButtonVariant::Primary);
+    CHECK_EQ(button.variant(), ui::ButtonVariant::Primary);
+    CHECK(!button.isDefault());
+    button.setDefault(true);
+    CHECK(button.isDefault());
+
+    // Height follows the theme's control metric; the width never goes below
+    // the hard minimum so short captions stay clickable.
+    CHECK_NEAR(button.sizeHint().height, window.theme().metrics.controlHeight, 0.01f);
+    CHECK(button.sizeHint().width >= 76.0f);
+
+    button.setGeometry({20.0f, 20.0f, 120.0f, 36.0f});
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    CHECK_EQ(aurora::roundToInt(image.size().width), aurora::roundToInt(window.size().width));
+    // A primary button paints its accent fill, so the button area differs from
+    // the window background.
+    CHECK(image.pixelAt(30, 30) != window.theme().palette.window);
+}
+
+TEST_CASE("controls.checkbox_toggle_and_signals") {
+    ui::Window window(makeOptions());
+    auto& check = window.content().emplaceChild<ui::CheckBox>("Enable animations");
+    check.setGeometry({20.0f, 20.0f, 180.0f, 24.0f});
+
+    std::vector<bool> toggles;
+    int clicks = 0;
+    ui::Connection toggled_connection =
+        check.toggled.connect([&toggles](bool state) { toggles.push_back(state); });
+    ui::Connection clicked_connection = check.clicked.connect([&clicks] { ++clicks; });
+    CHECK(toggled_connection.connected());
+    CHECK(clicked_connection.connected());
+    CHECK(!check.isChecked());
+
+    const ui::Point center = centerInWindow(check);
+    clickAt(window, center);
+    CHECK(check.isChecked());
+    CHECK_EQ(clicks, 1);
+    REQUIRE(toggles.size() == 1);
+    CHECK(toggles[0]);
+
+    // The click moved focus to the check box; Space toggles it back.
+    CHECK(check.hasFocus());
+    window.dispatchKeyPress(ui::Key::Space);
+    CHECK(!check.isChecked());
+    REQUIRE(toggles.size() == 2);
+    CHECK(!toggles[1]);
+
+    // Programmatic changes emit, identical values are a no-op.
+    check.setChecked(true);
+    CHECK_EQ(toggles.size(), 3);
+    check.toggle();
+    CHECK_EQ(toggles.size(), 4);
+
+    // Press inside + release outside is a cancel: state and signals unchanged.
+    window.dispatchMousePress(center);
+    window.dispatchMouseRelease({250.0f, 210.0f});
+    CHECK_EQ(toggles.size(), 4);
+
+    // Disabled check boxes ignore mouse and keyboard input.
+    check.setEnabled(false);
+    clickAt(window, center);
+    window.dispatchKeyPress(ui::Key::Space);
+    CHECK_EQ(toggles.size(), 4);
+    CHECK(!check.hasFocus());
+}
+
+TEST_CASE("controls.radio_button_group_exclusive") {
+    ui::Window window(makeOptions());
+    auto& first = window.content().emplaceChild<ui::RadioButton>("Free");
+    auto& second = window.content().emplaceChild<ui::RadioButton>("Pro");
+    first.setGeometry({20.0f, 20.0f, 140.0f, 24.0f});
+    second.setGeometry({20.0f, 60.0f, 140.0f, 24.0f});
+
+    using Toggle = std::pair<std::string, bool>;
+    std::vector<Toggle> events;
+    first.toggled.connect([&events](bool state) { events.emplace_back("first", state); });
+    second.toggled.connect([&events](bool state) { events.emplace_back("second", state); });
+
+    CHECK(!first.isChecked());
+    CHECK(!second.isChecked());
+
+    clickAt(window, centerInWindow(first));
+    CHECK(first.isChecked());
+    CHECK(!second.isChecked());
+    REQUIRE(events.size() == 1);
+    CHECK_EQ(events[0].first, std::string("first"));
+    CHECK(events[0].second);
+
+    // Checking the second radio unchecks its sibling first: the sibling emits
+    // toggled(false) before the newly checked radio emits toggled(true).
+    clickAt(window, centerInWindow(second));
+    CHECK(second.isChecked());
+    CHECK(!first.isChecked());
+    REQUIRE(events.size() == 3);
+    CHECK_EQ(events[1].first, std::string("first"));
+    CHECK(!events[1].second);
+    CHECK_EQ(events[2].first, std::string("second"));
+    CHECK(events[2].second);
+
+    // Re-checking the already checked radio emits nothing.
+    second.setFocus();
+    CHECK(second.hasFocus());
+    window.dispatchKeyPress(ui::Key::Space);
+    CHECK_EQ(events.size(), 3);
+
+    // Space on another focused radio moves the selection.
+    first.setFocus();
+    window.dispatchKeyPress(ui::Key::Space);
+    CHECK(first.isChecked());
+    CHECK(!second.isChecked());
+    REQUIRE(events.size() == 5);
+    CHECK_EQ(events[3].first, std::string("second"));
+    CHECK(!events[3].second);
+    CHECK_EQ(events[4].first, std::string("first"));
+    CHECK(events[4].second);
+
+    // Radios under different parents belong to independent groups.
+    auto& left = window.content().emplaceChild<ui::Panel>();
+    auto& right = window.content().emplaceChild<ui::Panel>();
+    left.setGeometry({20.0f, 100.0f, 120.0f, 80.0f});
+    right.setGeometry({160.0f, 100.0f, 120.0f, 80.0f});
+    auto& left_radio = left.emplaceChild<ui::RadioButton>("A");
+    auto& right_radio = right.emplaceChild<ui::RadioButton>("B");
+    left_radio.setGeometry({0.0f, 0.0f, 110.0f, 24.0f});
+    right_radio.setGeometry({0.0f, 0.0f, 110.0f, 24.0f});
+    left_radio.setChecked(true);
+    right_radio.setChecked(true);
+    CHECK(left_radio.isChecked());
+    CHECK(right_radio.isChecked());
+}
+
+TEST_CASE("controls.slider_mouse_drag_keyboard") {
+    ui::Window window(makeOptions());
+    auto& slider = window.content().emplaceChild<ui::Slider>();
+    slider.setGeometry({20.0f, 40.0f, 200.0f, 28.0f});
+    slider.setRange(0.0f, 100.0f);
+    slider.setStep(1.0f);
+    slider.setValue(0.0f);
+
+    std::vector<float> values;
+    ui::Connection connection = slider.valueChanged.connect([&values](float value) { values.push_back(value); });
+    CHECK(connection.connected());
+
+    // The horizontal track is inset by the thumb radius (8 DIP each side), so
+    // the middle of the track sits at local x = 8 + 184 * 0.5 = 100.
+    const ui::Point middle = slider.mapToWindow({100.0f, 14.0f});
+    clickAt(window, middle);
+    CHECK_NEAR(slider.value(), 50.0f, 1.0f);
+    REQUIRE(!values.empty());
+    CHECK_NEAR(values.back(), slider.value(), 1.0e-4f);
+
+    // Press and drag past both ends: the value clamps to [minimum, maximum].
+    window.dispatchMousePress(middle);
+    window.dispatchMouseMove(slider.mapToWindow({-60.0f, 14.0f}));
+    CHECK_EQ(slider.value(), 0.0f);
+    window.dispatchMouseMove(slider.mapToWindow({300.0f, 14.0f}));
+    CHECK_EQ(slider.value(), 100.0f);
+    window.dispatchMouseRelease(slider.mapToWindow({300.0f, 14.0f}));
+    CHECK_EQ(slider.value(), 100.0f);
+
+    // Keyboard stepping uses setStep().
+    slider.setValue(50.0f);
+    slider.setFocus();
+    CHECK(slider.hasFocus());
+    window.dispatchKeyPress(ui::Key::Right);
+    CHECK_NEAR(slider.value(), 51.0f, 1.0e-3f);
+    window.dispatchKeyPress(ui::Key::Left);
+    CHECK_NEAR(slider.value(), 50.0f, 1.0e-3f);
+    window.dispatchKeyPress(ui::Key::Up);
+    CHECK_NEAR(slider.value(), 51.0f, 1.0e-3f);
+    window.dispatchKeyPress(ui::Key::Down);
+    CHECK_NEAR(slider.value(), 50.0f, 1.0e-3f);
+    window.dispatchKeyPress(ui::Key::Home);
+    CHECK_EQ(slider.value(), 0.0f);
+    window.dispatchKeyPress(ui::Key::End);
+    CHECK_EQ(slider.value(), 100.0f);
+    window.dispatchKeyPress(ui::Key::PageDown);
+    CHECK_EQ(slider.value(), 90.0f);
+    window.dispatchKeyPress(ui::Key::PageUp);
+    CHECK_EQ(slider.value(), 100.0f);
+
+    // setValue() clamps but does not snap to the step.
+    slider.setValue(-25.0f);
+    CHECK_EQ(slider.value(), 0.0f);
+    slider.setValue(250.0f);
+    CHECK_EQ(slider.value(), 100.0f);
+    slider.setValue(42.5f);
+    CHECK_NEAR(slider.value(), 42.5f, 1.0e-4f);
+
+    // A reversed range is normalized by swapping the bounds.
+    slider.setRange(80.0f, 20.0f);
+    CHECK_EQ(slider.minimum(), 20.0f);
+    CHECK_EQ(slider.maximum(), 80.0f);
+    CHECK_NEAR(slider.value(), 42.5f, 1.0e-4f);
+}
+
+TEST_CASE("controls.slider_vertical_orientation") {
+    ui::Window window(makeOptions());
+    auto& slider = window.content().emplaceChild<ui::Slider>(ui::Orientation::Vertical);
+    slider.setGeometry({40.0f, 20.0f, 28.0f, 200.0f});
+    slider.setRange(0.0f, 100.0f);
+    slider.setStep(1.0f);
+    slider.setValue(50.0f);
+
+    // Vertical sliders grow upwards: minimum at the bottom, maximum at the top.
+    clickAt(window, slider.mapToWindow({14.0f, 4.0f}));
+    CHECK_NEAR(slider.value(), 100.0f, 1.0f);
+    clickAt(window, slider.mapToWindow({14.0f, 196.0f}));
+    CHECK_EQ(slider.value(), 0.0f);
+    clickAt(window, slider.mapToWindow({14.0f, 100.0f}));
+    CHECK_NEAR(slider.value(), 50.0f, 1.0f);
+}
+
+TEST_CASE("controls.progress_bar_clamps") {
+    ui::Window window(makeOptions());
+    auto& bar = window.content().emplaceChild<ui::ProgressBar>();
+    bar.setGeometry({20.0f, 20.0f, 200.0f, 8.0f});
+
+    CHECK_EQ(bar.value(), 0.0f);
+    bar.setValue(-1.0f);
+    CHECK_EQ(bar.value(), 0.0f);
+    bar.setValue(2.0f);
+    CHECK_EQ(bar.value(), 1.0f);
+    bar.setValue(0.25f);
+    CHECK_NEAR(bar.value(), 0.25f, 1.0e-6f);
+    bar.setValue(0.25f);
+    CHECK_NEAR(bar.value(), 0.25f, 1.0e-6f);
+
+    CHECK(!bar.showText());
+    CHECK_NEAR(bar.sizeHint().height, 8.0f, 0.01f);
+    bar.setShowText(true);
+    CHECK(bar.showText());
+    CHECK_NEAR(bar.sizeHint().height, 20.0f, 0.01f);
+
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    // Outside the bar the window background is untouched.
+    CHECK_EQ(image.pixelAt(10, 10), window.theme().palette.window);
+}

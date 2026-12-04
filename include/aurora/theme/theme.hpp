@@ -64,6 +64,35 @@ struct Typography {
     Font mono;
 };
 
+// Stable names for theme colors, so controls (and applications) can store a
+// role instead of a resolved color and follow light/dark switches at paint time.
+enum class ColorRole : std::uint8_t {
+    Window,
+    Surface,
+    SurfaceAlt,
+    SurfaceHover,
+    Border,
+    BorderStrong,
+    Text,
+    TextSecondary,
+    TextDisabled,
+    Accent,
+    AccentHover,
+    AccentPressed,
+    OnAccent,
+    Danger,
+    DangerHover,
+    Success,
+    Warning,
+    HoverOverlay,
+    PressedOverlay,
+    Selection,
+    FocusRing,
+    ScrollbarThumb,
+    ScrollbarThumbHover,
+    Separator,
+};
+
 // Theme is a plain value type; Application::setTheme() swaps it at runtime.
 struct Theme {
     std::string name = "light";
@@ -75,6 +104,7 @@ struct Theme {
     [[nodiscard]] static Theme light();
     [[nodiscard]] static Theme dark();
 
+    [[nodiscard]] Color color(ColorRole role) const noexcept;
     [[nodiscard]] bool isDark() const noexcept { return dark_mode; }
 };
 

@@ -39,12 +39,12 @@ Theme Theme::light() {
         .dangerHover = Color::fromHex("#D33A3F").value_or(Color{}),
         .success = Color::fromHex("#2FA36B").value_or(Color{}),
         .warning = Color::fromHex("#D98A0B").value_or(Color{}),
-        .hoverOverlay = Color::fromHex("#0000000F").value_or(Color{}),
-        .pressedOverlay = Color::fromHex("#0000001F").value_or(Color{}),
-        .selection = Color::fromHex("#2F6BFF40").value_or(Color{}),
-        .focusRing = Color::fromHex("#2F6BFF66").value_or(Color{}),
-        .scrollbarThumb = Color::fromHex("#00000026").value_or(Color{}),
-        .scrollbarThumbHover = Color::fromHex("#00000040").value_or(Color{}),
+        .hoverOverlay = Color::fromHex("#0F000000").value_or(Color{}),
+        .pressedOverlay = Color::fromHex("#1F000000").value_or(Color{}),
+        .selection = Color::fromHex("#402F6BFF").value_or(Color{}),
+        .focusRing = Color::fromHex("#662F6BFF").value_or(Color{}),
+        .scrollbarThumb = Color::fromHex("#26000000").value_or(Color{}),
+        .scrollbarThumbHover = Color::fromHex("#40000000").value_or(Color{}),
         .separator = Color::fromHex("#E8EBEF").value_or(Color{}),
     };
     theme.fonts = makeTypography();
@@ -73,12 +73,12 @@ Theme Theme::dark() {
         .dangerHover = Color::fromHex("#FF8589").value_or(Color{}),
         .success = Color::fromHex("#4ED18B").value_or(Color{}),
         .warning = Color::fromHex("#F0B232").value_or(Color{}),
-        .hoverOverlay = Color::fromHex("#FFFFFF0F").value_or(Color{}),
-        .pressedOverlay = Color::fromHex("#FFFFFF1F").value_or(Color{}),
-        .selection = Color::fromHex("#5B8CFF40").value_or(Color{}),
-        .focusRing = Color::fromHex("#5B8CFF66").value_or(Color{}),
-        .scrollbarThumb = Color::fromHex("#FFFFFF26").value_or(Color{}),
-        .scrollbarThumbHover = Color::fromHex("#FFFFFF40").value_or(Color{}),
+        .hoverOverlay = Color::fromHex("#0FFFFFFF").value_or(Color{}),
+        .pressedOverlay = Color::fromHex("#1FFFFFFF").value_or(Color{}),
+        .selection = Color::fromHex("#405B8CFF").value_or(Color{}),
+        .focusRing = Color::fromHex("#665B8CFF").value_or(Color{}),
+        .scrollbarThumb = Color::fromHex("#26FFFFFF").value_or(Color{}),
+        .scrollbarThumbHover = Color::fromHex("#40FFFFFF").value_or(Color{}),
         .separator = Color::fromHex("#262B33").value_or(Color{}),
     };
     theme.fonts = makeTypography();
@@ -91,5 +91,60 @@ const Theme& defaultTheme() {
     return *theme;
 }
 
+Color Theme::color(ColorRole role) const noexcept {
+    switch (role) {
+        case ColorRole::Window:
+            return palette.window;
+        case ColorRole::Surface:
+            return palette.surface;
+        case ColorRole::SurfaceAlt:
+            return palette.surfaceAlt;
+        case ColorRole::SurfaceHover:
+            return palette.surfaceHover;
+        case ColorRole::Border:
+            return palette.border;
+        case ColorRole::BorderStrong:
+            return palette.borderStrong;
+        case ColorRole::Text:
+            return palette.text;
+        case ColorRole::TextSecondary:
+            return palette.textSecondary;
+        case ColorRole::TextDisabled:
+            return palette.textDisabled;
+        case ColorRole::Accent:
+            return palette.accent;
+        case ColorRole::AccentHover:
+            return palette.accentHover;
+        case ColorRole::AccentPressed:
+            return palette.accentPressed;
+        case ColorRole::OnAccent:
+            return palette.onAccent;
+        case ColorRole::Danger:
+            return palette.danger;
+        case ColorRole::DangerHover:
+            return palette.dangerHover;
+        case ColorRole::Success:
+            return palette.success;
+        case ColorRole::Warning:
+            return palette.warning;
+        case ColorRole::HoverOverlay:
+            return palette.hoverOverlay;
+        case ColorRole::PressedOverlay:
+            return palette.pressedOverlay;
+        case ColorRole::Selection:
+            return palette.selection;
+        case ColorRole::FocusRing:
+            return palette.focusRing;
+        case ColorRole::ScrollbarThumb:
+            return palette.scrollbarThumb;
+        case ColorRole::ScrollbarThumbHover:
+            return palette.scrollbarThumbHover;
+        case ColorRole::Separator:
+            return palette.separator;
+    }
+    return palette.text;
+}
+
 }  // namespace aurora
+
 

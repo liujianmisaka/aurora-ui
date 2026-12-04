@@ -57,6 +57,9 @@ public:
     void hide();
     void close();
     [[nodiscard]] bool isVisible() const noexcept;
+    // True for tool/popup windows (borderless combo/menu popups). Used by
+    // Application to decide when the last "real" window has been closed.
+    [[nodiscard]] bool isPopupWindow() const noexcept;
     // Win32 HWND. The public API is platform neutral; this is an escape hatch.
     [[nodiscard]] void* nativeHandle() const noexcept;
 
@@ -79,6 +82,9 @@ public:
     // client origin). Used to place popups / menus.
     void setPosition(Point screen_position);
     [[nodiscard]] Point position() const;
+    // Content (DIP) <-> screen (DIP) coordinate conversion.
+    [[nodiscard]] Point contentToScreen(Point content_point) const;
+    [[nodiscard]] Point screenToContent(Point screen_point) const;
 
     [[nodiscard]] int dpi() const noexcept;
     [[nodiscard]] float scale() const noexcept;
@@ -156,6 +162,9 @@ private:
     void clearFocusWidget();
     void widgetHidden(Widget& widget);
     void widgetDisabled(Widget& widget);
+    // Clears hover/capture/focus references when a widget is being destroyed
+    // (no virtual calls / repaints on the dying widget).
+    void widgetBeingDestroyed(Widget& widget);
 
     // Painting / layout.
     void ensureLayout();

@@ -1,5 +1,7 @@
 #include "detail/native.hpp"
 
+#include <algorithm>
+#include <deque>
 #include <format>
 #include <stdexcept>
 #include <string>
@@ -15,6 +17,7 @@ namespace aurora {
 
 namespace {
 Application* g_instance = nullptr;
+constexpr UINT kPostedTaskMessage = WM_APP + 1;
 }
 
 struct Application::Impl {
@@ -24,6 +27,7 @@ struct Application::Impl {
     bool quit_on_last_window_closed = true;
     Theme theme = Theme::light();
     std::vector<Window*> windows;
+    std::deque<std::move_only_function<void()>> posted_tasks;
     ULONG_PTR gdiplus_token = 0;
     bool gdiplus_started = false;
     bool com_initialized = false;
@@ -125,12 +129,37 @@ int Application::run() {
         if (result == -1) {
             break;
         }
+        if (message.hwnd == nullptr && message.message == kPostedTaskMessage) {
+            processPostedTasks();
+            continue;
+        }
         ::TranslateMessage(&message);
         ::DispatchMessageW(&message);
     }
     impl_->running = false;
+    processPostedTasks();
     aboutToQuit.emit();
     return impl_->exit_code;
+}
+
+void Application::post(std::move_only_function<void()> task) {
+    if (!task) {
+        return;
+    }
+    impl_->posted_tasks.push_back(std::move(task));
+    ::PostThreadMessageW(::GetCurrentThreadId(), kPostedTaskMessage, 0, 0);
+}
+
+void Application::processPostedTasks() {
+    // Swap the queue out: a task may post further tasks (processed next round)
+    // and may destroy widgets/windows safely because we are not in their stack.
+    std::deque<std::move_only_function<void()>> tasks;
+    tasks.swap(impl_->posted_tasks);
+    for (auto& task : tasks) {
+        if (task) {
+            task();
+        }
+    }
 }
 
 void Application::quit(int exit_code) {
@@ -180,6 +209,11 @@ int Application::processEvents() {
             impl_->exit_code = static_cast<int>(message.wParam);
             break;
         }
+        if (message.hwnd == nullptr && message.message == kPostedTaskMessage) {
+            processPostedTasks();
+            ++count;
+            continue;
+        }
         ::TranslateMessage(&message);
         ::DispatchMessageW(&message);
         ++count;
@@ -201,7 +235,13 @@ void Application::unregisterWindow(Window& window) {
 }
 
 void Application::onLastWindowClosed() {
-    if (impl_->windows.empty() && impl_->running && impl_->quit_on_last_window_closed) {
+    // Popup/tool windows (combo boxes, menus) must not keep the application
+    // alive after the last real window is gone.
+    const bool has_primary_window =
+        std::any_of(impl_->windows.begin(), impl_->windows.end(), [](const Window* window) {
+            return window != nullptr && !window->isPopupWindow();
+        });
+    if (!has_primary_window && impl_->running && impl_->quit_on_last_window_closed) {
         quit(impl_->exit_code);
     }
 }

@@ -16,6 +16,9 @@ Widget::Widget() : type_name_("Widget") {}
 Widget::Widget(std::string_view type_name) : type_name_(type_name) {}
 
 Widget::~Widget() {
+    if (window_ != nullptr) {
+        window_->widgetBeingDestroyed(*this);
+    }
     destroyed.emit();
     for (auto& child : children_) {
         child->detachFromWindow();
@@ -79,6 +82,11 @@ std::unique_ptr<Widget> Widget::takeChild(Widget& child) {
                                        });
     if (iterator == children_.end()) {
         return nullptr;
+    }
+    // The child is about to leave the window tree; clear Window references to
+    // it before window_ is detached, otherwise hover/focus/capture dangle.
+    if (window_ != nullptr) {
+        window_->widgetBeingDestroyed(child);
     }
     child.detachFromWindow();
     child.parent_ = nullptr;
@@ -438,6 +446,16 @@ void Widget::invalidateLayout() {
     }
 }
 
+void Widget::invalidateLayoutTree() {
+    for (Widget& widget : preorder()) {
+        widget.size_hint_dirty_ = true;
+    }
+    if (window_ != nullptr) {
+        window_->requestLayout();
+    }
+    update();
+}
+
 const Theme& Widget::theme() const {
     if (window_ != nullptr) {
         return window_->theme();
@@ -514,7 +532,23 @@ void Widget::layoutEvent() {
     }
 }
 
+void Widget::setPressed(bool pressed) {
+    if (pressed_ == pressed) {
+        return;
+    }
+    pressed_ = pressed;
+    update();
+}
+
+void Widget::scheduleRepaint() {
+    update();
+}
+
+void Widget::cancelInteraction() {}
+
 void Widget::contextMenuEvent(ContextMenuEvent& /*event*/) {}
 
 }  // namespace aurora
+
+
 

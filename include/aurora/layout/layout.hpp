@@ -28,7 +28,11 @@ struct Constraints {
     }
 
     [[nodiscard]] constexpr Size constrain(Size size) const {
-        return {std::clamp(size.width, min.width, max.width), std::clamp(size.height, min.height, max.height)};
+        // std::clamp is UB when min > max; normalize by applying max first.
+        const auto bound = [](float value, float low, float high) {
+            return std::max(low, std::min(value, high));
+        };
+        return {bound(size.width, min.width, max.width), bound(size.height, min.height, max.height)};
     }
     [[nodiscard]] constexpr bool hasBoundedWidth() const { return max.width < unbounded(); }
     [[nodiscard]] constexpr bool hasBoundedHeight() const { return max.height < unbounded(); }
