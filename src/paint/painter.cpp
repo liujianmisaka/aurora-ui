@@ -1,18 +1,11 @@
-#include "aurora/paint/painter.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdint>
-#include <cstdlib>
-#include <functional>
-#include <string>
-#include <unordered_map>
-#include <unordered_set>
-#include <utility>
-#include <vector>
+#include "internal/platform_prelude.hpp"
 
-#include "detail/gdi_resources.hpp"
+module aurora;
+
+#include "internal/gdi_resources.hpp"
 
 namespace aurora {
 
@@ -271,7 +264,14 @@ TextFormatCache*& textFormatCacheSlot() {
 // Benchmark/debug escape hatch: set AURORA_NO_PAINT_CACHES=1 to measure the
 // uncached code paths with the same binary.
 [[nodiscard]] bool paintCachesEnabled() {
-    static const bool enabled = std::getenv("AURORA_NO_PAINT_CACHES") == nullptr;
+    static const bool enabled = [] {
+        char* value = nullptr;
+        size_t length = 0;
+        const bool present =
+            _dupenv_s(&value, &length, "AURORA_NO_PAINT_CACHES") == 0 && value != nullptr;
+        std::free(value);
+        return !present;
+    }();
     return enabled;
 }
 

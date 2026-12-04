@@ -1,9 +1,11 @@
-#include "aurora/paint/image.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <format>
-#include <utility>
+#include "internal/platform_prelude.hpp"
 
-#include "detail/gdi_resources.hpp"
+module aurora;
+
+#include "internal/gdi_resources.hpp"
 
 namespace aurora {
 

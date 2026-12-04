@@ -1,18 +1,14 @@
+#include "aurora_test.hpp"
+#include <memory>
+
+import aurora;
+
 // Render-target tests: Image::create + Window::renderInto, including partial
 // (dirty-region) rendering that backs animated repaints and the native dirty
 // blit path. A full render and a dirty-region render of the same state must
 // agree pixel-for-pixel inside the dirty rectangle and leave the rest intact.
-#include "aurora_test.hpp"
 
-#include <memory>
 
-#include "aurora/app/window.hpp"
-#include "aurora/core/error.hpp"
-#include "aurora/paint/image.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
-#include "aurora/widgets/panel.hpp"
-#include "aurora/widgets/widget.hpp"
 
 namespace {
 
@@ -143,5 +139,3 @@ TEST_CASE("render.dirty_region_matches_full_render") {
     CHECK_EQ(mismatches_inside, 0);
     CHECK_EQ(mismatches_outside, 0);
 }
-
-

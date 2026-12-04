@@ -1,10 +1,9 @@
-#include "aurora/layout/flow_layout.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <algorithm>
-#include <cstddef>
-#include <vector>
+#include "internal/platform_prelude.hpp"
 
-#include "aurora/widgets/widget.hpp"
+module aurora;
 
 namespace aurora {
 namespace {

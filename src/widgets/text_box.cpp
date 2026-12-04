@@ -1,19 +1,11 @@
-#include "aurora/widgets/text_box.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <string>
-#include <string_view>
-#include <utility>
-#include <vector>
+#include "internal/platform_prelude.hpp"
 
-#include "aurora/app/clipboard.hpp"
-#include "aurora/core/event.hpp"
-#include "aurora/core/strings.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
-#include "detail/control_style.hpp"
+module aurora;
+
+#include "internal/control_style.hpp"
 
 namespace aurora {
 

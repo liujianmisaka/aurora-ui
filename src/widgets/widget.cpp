@@ -1,14 +1,9 @@
-#include "aurora/widgets/widget.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <algorithm>
-#include <format>
-#include <stdexcept>
-#include <utility>
+#include "internal/platform_prelude.hpp"
 
-#include "aurora/app/window.hpp"
-#include "aurora/layout/layout.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
+module aurora;
 
 namespace aurora {
 
@@ -533,6 +528,3 @@ void Widget::cancelInteraction() {}
 void Widget::contextMenuEvent(ContextMenuEvent& /*event*/) {}
 
 }  // namespace aurora
-
-
-

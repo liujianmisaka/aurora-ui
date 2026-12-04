@@ -1,9 +1,9 @@
-#include "aurora/core/signal.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <memory>
+#include "internal/platform_prelude.hpp"
 
-#include "aurora/layout/layout.hpp"
-#include "aurora/widgets/widget.hpp"
+module aurora;
 
 namespace aurora {
 

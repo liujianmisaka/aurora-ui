@@ -9,14 +9,13 @@
     {
       "name": "base",
       "hidden": true,
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/${presetName}",
-      "environment": {
-        "PATH": "D:/Tools/gcc/bin;$penv{PATH}"
+      "generator": "Visual Studio 18 2026",
+      "architecture": {
+        "value": "x64",
+        "strategy": "set"
       },
+      "binaryDir": "${sourceDir}/build/${presetName}",
       "cacheVariables": {
-        "CMAKE_CXX_COMPILER": "D:/Tools/gcc/bin/g++.exe",
-        "CMAKE_CXX_STDLIB_MODULES_JSON": "D:/Tools/gcc/lib/libstdc++.modules.json",
         "AURORA_BUILD_EXAMPLES": "ON",
         "AURORA_BUILD_TESTS": "ON",
         "AURORA_BUILD_BENCHMARKS": "ON",
@@ -25,35 +24,32 @@
     },
     {
       "name": "debug",
-      "displayName": "Debug (GCC 16.2 modules)",
-      "inherits": "base",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug"
-      }
+      "displayName": "Debug (MSVC x64 modules)",
+      "inherits": "base"
     },
     {
       "name": "release",
-      "displayName": "Release (GCC 16.2 modules)",
-      "inherits": "base",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
-      }
+      "displayName": "Release (MSVC x64 modules)",
+      "inherits": "base"
     }
   ],
   "buildPresets": [
     {
       "name": "debug",
-      "configurePreset": "debug"
+      "configurePreset": "debug",
+      "configuration": "Debug"
     },
     {
       "name": "release",
-      "configurePreset": "release"
+      "configurePreset": "release",
+      "configuration": "Release"
     }
   ],
   "testPresets": [
     {
       "name": "debug",
       "configurePreset": "debug",
+      "configuration": "Debug",
       "output": {
         "outputOnFailure": true
       }
@@ -61,6 +57,7 @@
     {
       "name": "release",
       "configurePreset": "release",
+      "configuration": "Release",
       "output": {
         "outputOnFailure": true
       }

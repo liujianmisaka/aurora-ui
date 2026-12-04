@@ -1,12 +1,9 @@
-#include "aurora/app/clipboard.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <windows.h>
+#include "internal/platform_prelude.hpp"
 
-#include <cstring>
-#include <format>
-#include <string>
-
-#include "aurora/core/strings.hpp"
+module aurora;
 
 namespace aurora {
 
@@ -63,4 +60,3 @@ Status setClipboardText(std::string_view utf8_text) {
 }
 
 }  // namespace aurora
-

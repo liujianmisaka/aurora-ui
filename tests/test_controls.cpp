@@ -1,3 +1,10 @@
+#include "aurora_test.hpp"
+#include <string>
+#include <utility>
+#include <vector>
+
+import aurora;
+
 // Control-level integration tests for the basic interactive widgets:
 // Button, CheckBox, RadioButton, Slider and ProgressBar.
 //
@@ -6,22 +13,8 @@
 // dispatchers, exactly like test_window.cpp does. Controls are positioned with
 // fixed geometry inside the window content, so no layout run is required before
 // hit testing; mapToWindow() translates local coordinates for the dispatcher.
-#include "aurora_test.hpp"
 
-#include <string>
-#include <utility>
-#include <vector>
 
-#include "aurora/app/window.hpp"
-#include "aurora/core/signal.hpp"
-#include "aurora/paint/image.hpp"
-#include "aurora/theme/theme.hpp"
-#include "aurora/widgets/button.hpp"
-#include "aurora/widgets/checkbox.hpp"
-#include "aurora/widgets/panel.hpp"
-#include "aurora/widgets/progress_bar.hpp"
-#include "aurora/widgets/radio_button.hpp"
-#include "aurora/widgets/slider.hpp"
 
 namespace {
 

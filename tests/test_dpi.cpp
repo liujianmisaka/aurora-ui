@@ -1,3 +1,8 @@
+#include "aurora_test.hpp"
+#include <string>
+
+import aurora;
+
 // High-DPI rendering regression tests.
 //
 // These tests lock the Painter::translate() matrix-order fix: widget positions
@@ -8,15 +13,8 @@
 //
 // The block bounds are measured from the rendered image by scanning a row and a
 // column through its middle and allowing +/-2 pixels for antialiased edges.
-#include "aurora_test.hpp"
 
-#include <string>
 
-#include "aurora/app/window.hpp"
-#include "aurora/paint/image.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/widgets/panel.hpp"
-#include "aurora/widgets/widget.hpp"
 
 namespace {
 

@@ -1,21 +1,12 @@
-#include "detail/native.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <dwmapi.h>
+#include "internal/platform_prelude.hpp"
 
-#include <algorithm>
-#include <cmath>
-#include <format>
-#include <ranges>
-#include <stdexcept>
-#include <utility>
+module aurora;
 
-#include "aurora/app/application.hpp"
-#include "aurora/app/window.hpp"
-#include "aurora/core/strings.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
-#include "aurora/widgets/panel.hpp"
-#include "window_private.hpp"
+#include "internal/native.hpp"
+#include "internal/window_private.hpp"
 
 namespace aurora {
 

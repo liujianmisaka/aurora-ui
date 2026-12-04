@@ -1,17 +1,14 @@
+#include "aurora_test.hpp"
+#include <memory>
+
+import aurora;
+
 // Numeric tests for the layout implementations: BoxLayout, GridLayout and
 // FlowLayout. Only the public Widget/Layout API is used: widgets provide their
 // natural size through an overridden sizeHint(), the test calls
 // layout()->measure()/arrange() explicitly and asserts the resulting geometry.
-#include "aurora_test.hpp"
 
-#include <memory>
 
-#include "aurora/layout/box_layout.hpp"
-#include "aurora/layout/flow_layout.hpp"
-#include "aurora/layout/grid_layout.hpp"
-#include "aurora/layout/layout.hpp"
-#include "aurora/widgets/panel.hpp"
-#include "aurora/widgets/widget.hpp"
 
 namespace {
 

@@ -1,14 +1,14 @@
-// Tests for the global text measurement helpers (GDI+ backed). These run under
-// the Application instance created in main; without GDI+ initialized the native
-// font could not be created and every measurement would be zero.
 #include "aurora_test.hpp"
-
 #include <optional>
 #include <string_view>
 
-#include "aurora/paint/font.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
+import aurora;
+
+// Tests for the global text measurement helpers (GDI+ backed). These run under
+// the Application instance created in main; without GDI+ initialized the native
+// font could not be created and every measurement would be zero.
+
+
 
 namespace {
 

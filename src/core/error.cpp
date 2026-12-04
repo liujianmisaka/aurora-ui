@@ -1,11 +1,9 @@
-#include "aurora/core/error.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <windows.h>
+#include "internal/platform_prelude.hpp"
 
-#include "aurora/core/strings.hpp"
-
-#include <format>
-#include <string>
+module aurora;
 
 namespace aurora {
 
@@ -61,4 +59,3 @@ std::string win32ErrorMessage(unsigned long code) {
 }
 
 }  // namespace aurora
-

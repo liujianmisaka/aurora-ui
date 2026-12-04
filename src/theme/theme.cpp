@@ -1,4 +1,9 @@
-#include "aurora/theme/theme.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
+
+#include "internal/platform_prelude.hpp"
+
+module aurora;
 
 namespace aurora {
 
@@ -146,5 +151,3 @@ Color Theme::color(ColorRole role) const noexcept {
 }
 
 }  // namespace aurora
-
-

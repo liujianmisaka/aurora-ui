@@ -1,12 +1,9 @@
-#include "aurora/widgets/list_box.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <algorithm>
-#include <cmath>
-#include <utility>
+#include "internal/platform_prelude.hpp"
 
-#include "aurora/core/event.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
+module aurora;
 
 namespace aurora {
 

@@ -54,13 +54,11 @@ if (-not (Test-Path -LiteralPath (Join-Path -Path $repositoryRoot -ChildPath 'CM
     Exit-WithError "CMakePresets.json was not found under '$repositoryRoot'. Run the script from the repository checkout."
 }
 if (-not (Get-Command -Name 'cmake' -ErrorAction SilentlyContinue)) {
-    Exit-WithError 'cmake was not found in PATH. Install CMake >= 3.25 and open a new shell.'
+    Exit-WithError 'cmake was not found in PATH. Install CMake >= 4.2 and open a new shell.'
 }
-if (-not (Get-Command -Name 'ninja' -ErrorAction SilentlyContinue)) {
-    Write-Warning 'ninja was not found in PATH. The CMake presets use the Ninja generator; configure will probably fail.'
-}
-if (-not (Get-Command -Name 'g++' -ErrorAction SilentlyContinue)) {
-    Write-Warning 'g++ was not found in PATH. The CMake presets use MinGW-w64 GCC (>= 14) and set CMAKE_CXX_COMPILER to g++.'
+if (-not (Get-Command -Name 'cl' -ErrorAction SilentlyContinue) -and
+    -not (Test-Path 'C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Tools\MSVC')) {
+    Write-Warning 'MSVC / Visual Studio was not detected. Install the "Desktop development with C++" workload; CMakePresets uses the Visual Studio 18 2026 generator and locates MSVC automatically.'
 }
 
 Write-Step "Aurora UI build (preset: $Preset)"

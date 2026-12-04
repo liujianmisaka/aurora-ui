@@ -1,3 +1,9 @@
+#include "aurora_test.hpp"
+#include <memory>
+#include <string>
+
+import aurora;
+
 // Integration tests for container controls: TabView (tab switching, page
 // visibility, keyboard/mouse navigation) and Dialog (construction, body/button
 // layout, offscreen rendering). Also covers the Qt-style Connection lifetime
@@ -5,20 +11,8 @@
 //
 // Dialogs are never exec()'d here: the modal nested message loop would block the
 // test runner. renderToImage() exercises construction, layout and painting.
-#include "aurora_test.hpp"
 
-#include <memory>
-#include <string>
 
-#include "aurora/app/window.hpp"
-#include "aurora/core/signal.hpp"
-#include "aurora/paint/image.hpp"
-#include "aurora/theme/theme.hpp"
-#include "aurora/widgets/button.hpp"
-#include "aurora/widgets/dialog.hpp"
-#include "aurora/widgets/label.hpp"
-#include "aurora/widgets/panel.hpp"
-#include "aurora/widgets/tab_view.hpp"
 
 namespace {
 

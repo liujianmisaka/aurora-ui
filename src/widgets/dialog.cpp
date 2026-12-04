@@ -1,14 +1,9 @@
-#include "aurora/widgets/dialog.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <algorithm>
-#include <utility>
-#include <vector>
+#include "internal/platform_prelude.hpp"
 
-#include "aurora/app/application.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
-#include "aurora/widgets/button.hpp"
-#include "aurora/widgets/label.hpp"
+module aurora;
 
 namespace aurora::detail {
 
@@ -230,4 +225,3 @@ DialogResult MessageDialog::show(Window* owner, std::string title, std::string t
 }
 
 }  // namespace aurora
-

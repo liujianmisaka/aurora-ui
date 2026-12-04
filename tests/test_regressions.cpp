@@ -1,3 +1,14 @@
+#include "aurora_test.hpp"
+#include <chrono>
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+import aurora;
+
 // Regression tests for defects found by the independent R1 review.
 //
 // Each case locks one fix recorded in docs/04-审查与修正记录.md so that a future
@@ -21,33 +32,8 @@
 //
 // Like the other integration tests, everything runs on hidden windows: nothing is
 // shown on the desktop and all input is dispatched synthetically.
-#include "aurora_test.hpp"
 
-#include <chrono>
-#include <cstddef>
-#include <memory>
-#include <string>
-#include <thread>
-#include <utility>
-#include <vector>
 
-#include "aurora/app/application.hpp"
-#include "aurora/app/clipboard.hpp"
-#include "aurora/app/window.hpp"
-#include "aurora/core/event.hpp"
-#include "aurora/core/signal.hpp"
-#include "aurora/core/types.hpp"
-#include "aurora/layout/box_layout.hpp"
-#include "aurora/paint/font.hpp"
-#include "aurora/paint/image.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
-#include "aurora/widgets/button.hpp"
-#include "aurora/widgets/label.hpp"
-#include "aurora/widgets/list_box.hpp"
-#include "aurora/widgets/panel.hpp"
-#include "aurora/widgets/text_box.hpp"
-#include "aurora/widgets/widget.hpp"
 
 namespace {
 

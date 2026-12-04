@@ -1,10 +1,9 @@
-#include "aurora/widgets/status_bar.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <algorithm>
-#include <utility>
+#include "internal/platform_prelude.hpp"
 
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
+module aurora;
 
 namespace aurora {
 namespace {

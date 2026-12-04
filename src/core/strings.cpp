@@ -1,8 +1,9 @@
-#include "aurora/core/strings.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <windows.h>
+#include "internal/platform_prelude.hpp"
 
-#include <string>
+module aurora;
 
 namespace aurora {
 

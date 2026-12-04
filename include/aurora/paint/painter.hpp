@@ -20,7 +20,7 @@ namespace aurora {
 // Vector path used for icons and custom shapes. Coordinates are in DIPs.
 class Path {
 public:
-    class Impl;
+    struct Impl;
 
     Path();
     ~Path();
@@ -97,3 +97,4 @@ private:
 };
 
 }  // namespace aurora
+

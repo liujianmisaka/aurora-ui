@@ -1,4 +1,11 @@
-#include "detail/native.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
+
+#include "internal/platform_prelude.hpp"
+
+module aurora;
+
+#include "internal/native.hpp"
 
 namespace aurora::detail {
 

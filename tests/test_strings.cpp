@@ -1,10 +1,12 @@
-// Unit tests for UTF-8 <-> UTF-16 conversion and ASCII string helpers.
 #include "aurora_test.hpp"
-
 #include <string>
 #include <string_view>
 
-#include "aurora/core/strings.hpp"
+import aurora;
+
+// Unit tests for UTF-8 <-> UTF-16 conversion and ASCII string helpers.
+
+
 
 namespace {
 

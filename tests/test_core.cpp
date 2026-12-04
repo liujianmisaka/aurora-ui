@@ -1,13 +1,14 @@
-// Unit tests for core value types: geometry, colors, insets, modifiers and
-// layout constraints. No Application/GDI+ dependency.
 #include "aurora_test.hpp"
-
 #include <cstdint>
 #include <optional>
 #include <string>
 
-#include "aurora/core/types.hpp"
-#include "aurora/layout/layout.hpp"
+import aurora;
+
+// Unit tests for core value types: geometry, colors, insets, modifiers and
+// layout constraints. No Application/GDI+ dependency.
+
+
 
 namespace {
 

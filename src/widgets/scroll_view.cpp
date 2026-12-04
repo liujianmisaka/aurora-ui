@@ -1,14 +1,9 @@
-#include "aurora/widgets/scroll_view.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <algorithm>
-#include <stdexcept>
-#include <utility>
+#include "internal/platform_prelude.hpp"
 
-#include "aurora/core/event.hpp"
-#include "aurora/layout/layout.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
-#include "aurora/widgets/scroll_bar.hpp"
+module aurora;
 
 namespace aurora {
 

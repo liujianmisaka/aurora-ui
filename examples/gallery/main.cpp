@@ -1,12 +1,5 @@
-// Aurora UI gallery: showcase application used for visual review + screenshots.
-//
-// Interactive:  gallery.exe
-// Headless:     gallery.exe --screenshot <directory>
-//               Renders light/dark, 1x/1.5x and interaction-state PNGs without
-//               showing a window (works on CI / headless agents).
 #include <windows.h>
 #include <shellapi.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -17,7 +10,16 @@
 #include <string_view>
 #include <vector>
 
-#include "aurora/aurora.hpp"
+import aurora;
+
+// Aurora UI gallery: showcase application used for visual review + screenshots.
+//
+// Interactive:  gallery.exe
+// Headless:     gallery.exe --screenshot <directory>
+//               Renders light/dark, 1x/1.5x and interaction-state PNGs without
+//               showing a window (works on CI / headless agents).
+
+
 
 namespace ui = aurora;
 
@@ -881,5 +883,3 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
         return 1;
     }
 }
-
-

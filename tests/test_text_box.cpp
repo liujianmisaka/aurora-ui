@@ -1,17 +1,16 @@
+#include "aurora_test.hpp"
+#include <string>
+#include <string_view>
+
+import aurora;
+
 // Control-level integration tests for aurora::TextBox.
 //
 // The editor keeps its caret/selection state private, so every test drives it
 // through the same synthetic input path a real user takes: click to focus, then
 // dispatchKeyPress()/dispatchTextInput() and observe text() / textChanged.
-#include "aurora_test.hpp"
 
-#include <string>
-#include <string_view>
 
-#include "aurora/app/window.hpp"
-#include "aurora/core/signal.hpp"
-#include "aurora/paint/image.hpp"
-#include "aurora/widgets/text_box.hpp"
 
 namespace {
 

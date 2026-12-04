@@ -1,18 +1,13 @@
-#include "detail/native.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <algorithm>
-#include <deque>
-#include <format>
-#include <stdexcept>
-#include <string>
-#include <utility>
-#include <vector>
+#include "internal/platform_prelude.hpp"
 
-#include "aurora/app/application.hpp"
-#include "aurora/app/window.hpp"
-#include "aurora/theme/theme.hpp"
-#include "detail/gdi_resources.hpp"
-#include "window_private.hpp"
+module aurora;
+
+#include "internal/native.hpp"
+#include "internal/gdi_resources.hpp"
+#include "internal/window_private.hpp"
 
 namespace aurora {
 

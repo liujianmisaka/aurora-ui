@@ -1,3 +1,14 @@
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+import aurora;
+
 // Aurora UI micro-benchmarks.
 //
 // These are deliberately synthetic but exercise the same code paths as real
@@ -9,16 +20,7 @@
 // The output is intentionally plain text so it can be pasted into
 // docs/05-性能与模块化.md and diffed between revisions.
 
-#include "aurora/aurora.hpp"
 
-#include <algorithm>
-#include <chrono>
-#include <cmath>
-#include <cstdio>
-#include <memory>
-#include <string>
-#include <utility>
-#include <vector>
 
 namespace ui = aurora;
 using Clock = std::chrono::steady_clock;
@@ -371,6 +373,3 @@ int main() {
     window.applyTheme();
     return 0;
 }
-
-
-

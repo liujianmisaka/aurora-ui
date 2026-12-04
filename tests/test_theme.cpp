@@ -1,12 +1,13 @@
-// Unit tests for the built-in light/dark themes: palette roles, alpha values,
-// defaultTheme() and typography/metrics sanity.
 #include "aurora_test.hpp"
-
 #include <cstdint>
 #include <string>
 
-#include "aurora/paint/font.hpp"
-#include "aurora/theme/theme.hpp"
+import aurora;
+
+// Unit tests for the built-in light/dark themes: palette roles, alpha values,
+// defaultTheme() and typography/metrics sanity.
+
+
 
 namespace {
 

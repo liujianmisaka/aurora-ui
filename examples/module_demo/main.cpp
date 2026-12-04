@@ -1,7 +1,10 @@
+#include <memory>
+#include <string>
+
+import aurora;
+
 // Aurora UI module consumer example: no textual aurora includes and no
 // <windows.h>, only C++ modules.
-import std;
-import aurora;
 
 int main() {
     aurora::Application application;

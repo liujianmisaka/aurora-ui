@@ -1,22 +1,17 @@
-// Integration tests for aurora::Window using a hidden (never shown) window and
-// programmatic input dispatch. A single aurora::Application instance is created
-// by main() before the test runner starts (see test_main.cpp); Windows are
-// created and destroyed freely inside individual test cases.
 #include "aurora_test.hpp"
-
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
 
-#include "aurora/app/application.hpp"
-#include "aurora/app/window.hpp"
-#include "aurora/core/event.hpp"
-#include "aurora/core/signal.hpp"
-#include "aurora/paint/image.hpp"
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
-#include "aurora/widgets/widget.hpp"
+import aurora;
+
+// Integration tests for aurora::Window using a hidden (never shown) window and
+// programmatic input dispatch. A single aurora::Application instance is created
+// by main() before the test runner starts (see test_main.cpp); Windows are
+// created and destroyed freely inside individual test cases.
+
+
 
 namespace {
 

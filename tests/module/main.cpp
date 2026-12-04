@@ -1,11 +1,13 @@
-// Standalone module smoke test: this executable only uses `import aurora;`
-// (plus standard headers, because the module facade deliberately does not
-// import/export std: GCC 16.2 MinGW cannot mix std module with win32 headers).
 #include <iostream>
 #include <memory>
 #include <string>
 
 import aurora;
+
+// Standalone module smoke test: this executable only uses `import aurora;`
+// (plus standard headers; the module uses textual standard headers rather than
+// `import std`, so the Visual Studio CMake generator can build it).
+
 
 namespace {
 

@@ -1,10 +1,13 @@
-// Aurora UI "hello" example: minimal window with a custom painted widget.
 #include <windows.h>
-
 #include <cstdio>
+#include <memory>
 #include <string>
 
-#include "aurora/aurora.hpp"
+import aurora;
+
+// Aurora UI "hello" example: minimal window with a custom painted widget.
+
+
 
 namespace {
 
@@ -60,3 +63,4 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
         return 1;
     }
 }
+

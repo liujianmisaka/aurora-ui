@@ -1,7 +1,9 @@
-#include "aurora/widgets/separator.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include "aurora/paint/painter.hpp"
-#include "aurora/theme/theme.hpp"
+#include "internal/platform_prelude.hpp"
+
+module aurora;
 
 namespace aurora {
 namespace {

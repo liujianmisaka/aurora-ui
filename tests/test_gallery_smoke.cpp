@@ -1,3 +1,16 @@
+#include "aurora_test.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <iostream>
+#include <iterator>
+#include <string>
+#include <vector>
+#include <windows.h>
+
+import aurora;
+
 // Gallery screenshot smoke test.
 //
 // Builds on examples/gallery: in `--screenshot <dir>` mode the gallery renders
@@ -9,16 +22,7 @@
 // The screenshots are written inside this build tree (next to the test binary)
 // rather than the system temp directory, so the test also works in sandboxed CI
 // environments that only permit writes below the workspace.
-#include "aurora_test.hpp"
 
-#include <cstddef>
-#include <cstdint>
-#include <filesystem>
-#include <format>
-#include <iostream>
-#include <iterator>
-#include <string>
-#include <vector>
 
 // windows.h must come after the standard/aurora headers: NOMINMAX keeps the
 // min/max macros out of the C++ standard library headers.
@@ -28,7 +32,6 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>
 
 namespace {
 

@@ -1,3 +1,10 @@
+#include "aurora_test.hpp"
+#include <memory>
+#include <string>
+#include <vector>
+
+import aurora;
+
 // Unit tests for the moc-free Signal/Connection implementation.
 //
 // Semantics under test:
@@ -5,13 +12,8 @@
 //    disconnect the slot; disconnect() is explicit.
 //  - ScopedConnection is the RAII wrapper that disconnects on destruction.
 //  - Emit uses a snapshot, so slots may connect/disconnect while emitting.
-#include "aurora_test.hpp"
 
-#include <memory>
-#include <string>
-#include <vector>
 
-#include "aurora/core/signal.hpp"
 
 namespace {
 

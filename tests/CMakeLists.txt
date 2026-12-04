@@ -9,21 +9,16 @@ add_executable(aurora_tests ${AURORA_TEST_SOURCES})
 target_link_libraries(aurora_tests PRIVATE Aurora::aurora)
 target_compile_features(aurora_tests PRIVATE cxx_std_23)
 aurora_apply_default_flags(aurora_tests)
-if(AURORA_WARNINGS_AS_ERRORS)
-    target_compile_options(aurora_tests PRIVATE -Werror)
-endif()
-set_target_properties(aurora_tests PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set_target_properties(aurora_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set_target_properties(aurora_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/bin")
+endforeach()
 add_test(NAME aurora_tests COMMAND aurora_tests)
-set_tests_properties(aurora_tests PROPERTIES ENVIRONMENT "PATH=${AURORA_COMPILER_BIN_DIR};$ENV{PATH}")
 
-# Dependency-direction gate for the public module facade.
+# Real module architecture gate.
 add_test(NAME aurora_module_layers
     COMMAND ${CMAKE_COMMAND}
         "-DAURORA_SOURCE_DIR=${CMAKE_SOURCE_DIR}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/check_module_layers.cmake")
 add_subdirectory(module)
-
-
-
 

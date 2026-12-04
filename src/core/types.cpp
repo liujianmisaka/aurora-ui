@@ -1,7 +1,9 @@
-#include "aurora/core/types.hpp"
+// Aurora module implementation unit: defines exported entities of module aurora.
+module;
 
-#include <cctype>
-#include <format>
+#include "internal/platform_prelude.hpp"
+
+module aurora;
 
 namespace aurora {
 

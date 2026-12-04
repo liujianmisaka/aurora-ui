@@ -1,14 +1,16 @@
-# Public module facade check.
+# Real C++ module architecture gate (MSVC + Visual Studio generator).
 #
-# GCC 16.2 MinGW cannot compile Win32 implementation units as module units
-# (`import std;` conflicts with <windows.h>), so the implementation stays in
-# traditional TUs and the public module re-exports the global-module API. That
-# is still a real, importable C++ module for consumers; these checks keep it
-# honest:
-#   - the umbrella module must exist;
-#   - it must include the public umbrella header in the global module fragment;
-#   - it must re-export the API through `using` declarations (module facade);
-#   - module sources must never include <windows.h>.
+# The library is one exported module `aurora`:
+#   - src/aurora.cppm       module interface: all public declarations
+#   - src/**/*.cpp          module implementation units (`module aurora;`)
+# Consumers use `import aurora;`. Standard headers are textual (no `import std`)
+# so the Visual Studio CMake generator can build the project.
+#
+# Checks:
+#   - interface has the std prelude in the GMF, `export module aurora;`, and no
+#     textual aurora/windows includes;
+#   - every implementation unit declares `module aurora;`, keeps platform
+#     includes in the GMF, and never includes textual aurora headers.
 
 if(NOT DEFINED AURORA_SOURCE_DIR)
     message(FATAL_ERROR "AURORA_SOURCE_DIR is required")
@@ -16,39 +18,47 @@ endif()
 
 set(module_file "${AURORA_SOURCE_DIR}/src/aurora.cppm")
 if(NOT EXISTS "${module_file}")
-    message(FATAL_ERROR "missing public module: ${module_file}")
+    message(FATAL_ERROR "missing module interface: ${module_file}")
 endif()
-file(READ "${module_file}" text)
+file(READ "${module_file}" iface)
 
-if(NOT text MATCHES "#include \"aurora/aurora.hpp\"")
-    message(FATAL_ERROR "aurora.cppm must include the public umbrella in its global module fragment")
+if(NOT iface MATCHES "#include \"internal/std_prelude.hpp\"")
+    message(FATAL_ERROR "src/aurora.cppm must include the textual standard prelude")
 endif()
-if(NOT text MATCHES "export module aurora;")
-    message(FATAL_ERROR "aurora.cppm must declare `export module aurora;`")
+if(NOT iface MATCHES "export module aurora;")
+    message(FATAL_ERROR "src/aurora.cppm must declare `export module aurora;`")
 endif()
-if(NOT text MATCHES "export namespace aurora")
-    message(FATAL_ERROR "aurora.cppm must export the aurora namespace facade")
+if(NOT iface MATCHES "export \\{")
+    message(FATAL_ERROR "src/aurora.cppm must contain an export block")
 endif()
-if(NOT text MATCHES "using ::aurora::Widget;")
-    message(FATAL_ERROR "aurora.cppm is missing the Widget export")
+if(iface MATCHES "import std;")
+    message(FATAL_ERROR "std module is not supported by the Visual Studio generator")
 endif()
-if(text MATCHES "#[ \t]*include[ \t]*<windows")
-    message(FATAL_ERROR "public module must not include <windows.h>")
+if(iface MATCHES "#[ \t]*include[ \t]*[<\"](aurora/|include/aurora/)")
+    message(FATAL_ERROR "module interface must not include textual aurora headers")
+endif()
+if(iface MATCHES "#[ \t]*include[ \t]*<windows")
+    message(FATAL_ERROR "module interface must not include <windows.h>")
 endif()
 
-# Implementation may legitimately include the public headers, but no module
-# interface may include a textual aurora header outside the GMF umbrella.
-file(GLOB module_sources "${AURORA_SOURCE_DIR}/modules/*.cppm")
-foreach(source IN LISTS module_sources)
+file(GLOB_RECURSE impls "${AURORA_SOURCE_DIR}/src/*.cpp")
+list(LENGTH impls impl_count)
+if(impl_count LESS 30)
+    message(FATAL_ERROR "expected at least 30 module implementation units, found ${impl_count}")
+endif()
+foreach(source IN LISTS impls)
     file(READ "${source}" body)
-    string(REGEX MATCHALL "#[ \t]*include[ \t]*\"aurora/[^\"]+\"" includes "${body}")
-    if(includes)
-        list(LENGTH includes count)
-        if(count GREATER 1)
-            message(FATAL_ERROR "module ${source} includes too many textual aurora headers: ${includes}")
-        endif()
+    if(NOT body MATCHES "(^|\n)module aurora;")
+        message(FATAL_ERROR "not a module implementation unit: ${source}")
+    endif()
+    if(body MATCHES "#[ \t]*include[ \t]*[<\"](aurora/|include/aurora/)")
+        message(FATAL_ERROR "implementation unit includes textual aurora headers: ${source}")
+    endif()
+    string(FIND "${body}" "module aurora;" module_pos)
+    string(SUBSTRING "${body}" 0 ${module_pos} gmf)
+    if(body MATCHES "#[ \t]*include[ \t]*<windows" AND NOT gmf MATCHES "windows")
+        message(FATAL_ERROR "platform include after module declaration: ${source}")
     endif()
 endforeach()
 
-message(STATUS "public module facade ok: import aurora")
-
+message(STATUS "module gate ok: 1 interface, ${impl_count} implementation units")

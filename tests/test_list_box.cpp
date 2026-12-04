@@ -1,19 +1,17 @@
+#include "aurora_test.hpp"
+#include <string>
+#include <vector>
+
+import aurora;
+
 // Control-level integration tests for aurora::ListBox.
 //
 // Selection is verified through the public API and through synthetic clicks /
 // key presses. Clicks need real geometry: the widget is positioned with a fixed
 // rectangle and renderToImage() runs a layout pass first, mirroring what a shown
 // window does before the user can click anything.
-#include "aurora_test.hpp"
 
-#include <string>
-#include <vector>
 
-#include "aurora/app/window.hpp"
-#include "aurora/core/signal.hpp"
-#include "aurora/paint/image.hpp"
-#include "aurora/theme/theme.hpp"
-#include "aurora/widgets/list_box.hpp"
 
 namespace {
 

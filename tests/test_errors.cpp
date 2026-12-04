@@ -1,12 +1,14 @@
-// Tests for Error / ErrorCode / win32ErrorMessage and the std::expected based
-// Result/Status aliases.
 #include "aurora_test.hpp"
-
 #include <cstdint>
 #include <string>
 #include <string_view>
 
-#include "aurora/core/error.hpp"
+import aurora;
+
+// Tests for Error / ErrorCode / win32ErrorMessage and the std::expected based
+// Result/Status aliases.
+
+
 
 namespace {
 
