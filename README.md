@@ -61,10 +61,10 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 | 文本与滚动控件（C 组） | ✅ 已实现 | `ScrollBar` / `TextBox` / `ListBox` / `ScrollView` / `ComboBox` |
 | 复杂控件（D 组） | ✅ 已实现 | `TabView` / `MenuBar` / `Dialog` / `MessageDialog`（见 [docs/03](docs/03-控件与实现约定.md) 契约） |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
-| 测试套件 | ✅ 已建立 | 自研框架 + **108 用例 / 1201 checks**：core/strings/signal/theme/text/errors/window/layout + 控件交互 + 高 DPI 像素回归 + gallery 截图冒烟；`ctest --preset debug` 全绿 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **117 用例 / 1275 checks**：core/strings/signal/theme/text/errors/window/layout + 控件交互 + 高 DPI 像素回归 + gallery 截图冒烟；`ctest --preset debug` 全绿 |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `include/aurora/`、`src/` 与 `tests/` 的实际内容为准；最近一次全量构建 `-Werror` 零警告，`ctest` 108 用例全绿，gallery 截图人工审查通过。
+> 功能状态以 `include/aurora/`、`src/` 与 `tests/` 的实际内容为准；最近一次全量构建 `-Werror` 零警告，`ctest` 117 用例全绿，gallery 截图人工审查通过。
 
 ## 环境要求
 
@@ -384,7 +384,7 @@ aurora-ui/
 | concepts | ✅ 已使用 | `WidgetT`、`emplaceChild` / `setLayout` 的派生类约束 |
 | `std::span` / `std::string_view` / `std::optional` | ✅ 已使用 | `children()`、`windows()`、零拷贝字符串参数、可选颜色等 |
 | `[[nodiscard]]` / `constexpr` 几何 | ✅ 已使用 | 全库静态检查；`Point/Size/Rect/Insets` 为 `constexpr` 值类型 |
-| `std::flat_map` | 🚧 规划 | 设计文档中列为主题/测量缓存优化点，当前实现尚未使用 |
+| `std::flat_map` | ❌ 未采用 | 评估后认为主题/测量缓存收益不足，未列入实现（设计文档已同步） |
 | `std::print` / `std::println` | ❌ 禁用 | MinGW-w64 GCC 15.2 的 `<print>` 链接缺少 `std::__open_terminal`（实测失败）；统一使用 `std::format` + `std::fprintf` / `OutputDebugString` |
 
 其他约定：不启用 C++ modules（MinGW + CMake 的 std 模块支持仍不稳定）；`CMAKE_CXX_EXTENSIONS OFF`，严格 `-std=c++23`。
@@ -441,7 +441,7 @@ aurora-ui/
 | M2 | 基础控件（Label/Button/CheckBox/RadioButton/ProgressBar/Slider/GroupBox/Separator/Spacer/StatusBar）+ Box/Grid/Flow 布局 | ✅ |
 | M3 | 文本与滚动控件（TextBox/ListBox/ScrollBar/ScrollView/ComboBox） | ✅ |
 | M4 | 复杂控件（TabView/MenuBar/Dialog/MessageDialog）+ `gallery` + `--screenshot` 视觉审查 | ✅ |
-| M5 | 测试套件（108 用例 / 1201 checks，含控件交互、高 DPI 像素回归、gallery 冒烟）、完整文档、R1 审查修复 | ✅ |
+| M5 | 测试套件（117 用例 / 1275 checks，含控件交互、高 DPI 像素回归、gallery 冒烟）、完整文档、R1 审查修复 | ✅ |
 | 后续 | IME、可访问性、高对比度、Direct2D/DirectWrite 后端、动画/合成器、延迟销毁机制、图表等高级控件、安装包与 CMake 导出 | ⏳ |
 
 ## 文档
@@ -481,6 +481,7 @@ aurora-ui/
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 
