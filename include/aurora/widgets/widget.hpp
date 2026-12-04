@@ -1,22 +1,24 @@
 #pragma once
 
 #include <concepts>
-#include <generator>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "aurora/core/constraints.hpp"
 #include "aurora/core/event.hpp"
 #include "aurora/core/signal.hpp"
 #include "aurora/core/types.hpp"
-#include "aurora/layout/layout.hpp"
 #include "aurora/paint/font.hpp"
 
 namespace aurora {
 
+class Layout;
 class Painter;
 class Theme;
 class Window;
@@ -78,8 +80,22 @@ public:
     [[nodiscard]] int indexOfChild(const Widget& child) const;
 
     [[nodiscard]] bool isAncestorOf(const Widget& other) const noexcept;
-    [[nodiscard]] std::generator<Widget&> preorder();  // includes *this
-    [[nodiscard]] std::generator<Widget&> descendants();  // excludes *this
+    // Depth-first (pre-order) traversal including *this. Callback receives
+    // Widget& (or const Widget& for a const tree). No coroutine allocation.
+    template <typename Function>
+    void forEachPreorder(Function&& function) {
+        std::invoke(function, *this);
+        for (Widget* child : children()) {
+            child->forEachPreorder(function);
+        }
+    }
+    template <typename Function>
+    void forEachPreorder(Function&& function) const {
+        std::invoke(function, *this);
+        for (Widget* child : children()) {
+            std::as_const(*child).forEachPreorder(function);
+        }
+    }
     [[nodiscard]] Widget* findByName(std::string_view name);
 
     // -- Geometry (DIP) -----------------------------------------------------
@@ -138,6 +154,9 @@ public:
     [[nodiscard]] virtual Size sizeHint() const;
     // Height required at the given width; widgets with wrapping text override.
     [[nodiscard]] virtual float heightForWidth(float width) const;
+    // True only for widgets whose height depends on the assigned width.
+    // Layouts use this to avoid calling sizeHint() again for every child.
+    [[nodiscard]] virtual bool hasHeightForWidth() const noexcept { return false; }
     // Framework API: cached sizeHint() clamped to min/max and constraints.
     [[nodiscard]] Size measure(Constraints constraints) const;
 
@@ -256,6 +275,9 @@ private:
 
     mutable bool size_hint_dirty_ = true;
     mutable Size cached_size_hint_{0.0f, 0.0f};
+    // Set when an ancestor/descendant needs arrange; the window layout pass
+    // only invokes layoutEvent() on dirty containers.
+    bool layout_dirty_ = true;
 };
 
 template <typename T>

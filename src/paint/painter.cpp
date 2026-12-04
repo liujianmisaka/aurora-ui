@@ -1,7 +1,14 @@
 #include "aurora/paint/painter.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <functional>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -56,27 +63,270 @@ void appendRoundedRect(Gdiplus::GraphicsPath& path, Rect rect, float radius) {
     return Gdiplus::StringAlignmentCenter;
 }
 
-[[nodiscard]] std::unique_ptr<Gdiplus::SolidBrush> solidBrush(Color color) {
-    return std::make_unique<Gdiplus::SolidBrush>(detail::toGdiColor(color));
+// ---------------------------------------------------------------------------
+// Process/thread caches. They are heap allocated and intentionally never
+// destroyed by static/thread-local destructors: GDI+ objects must be released
+// before GdiplusShutdown, otherwise process teardown is undefined. Application
+// calls detail::clearPainterCaches() before shutting GDI+ down.
+// ---------------------------------------------------------------------------
+
+struct MeasurementSurface {
+    std::unique_ptr<Gdiplus::Bitmap> bitmap;
+    std::unique_ptr<Gdiplus::Graphics> graphics;
+};
+
+MeasurementSurface*& measurementSurfaceSlot() {
+    static MeasurementSurface* surface = nullptr;
+    return surface;
 }
 
-[[nodiscard]] std::unique_ptr<Gdiplus::Pen> makePen(Color color, float width) {
-    auto pen = std::make_unique<Gdiplus::Pen>(detail::toGdiColor(color), std::max(width, 0.01f));
-    pen->SetLineJoin(Gdiplus::LineJoinRound);
-    return pen;
-}
-
-// Measurement does not depend on the target Graphics transform (GDI+ ignores
-// world transforms in MeasureString), so one process-wide scratch surface is
-// enough. Leaked intentionally: it must outlive GdiplusShutdown.
 [[nodiscard]] Gdiplus::Graphics* measurementGraphics() {
-    static Gdiplus::Graphics* graphics = [] {
-        auto* bitmap = new Gdiplus::Bitmap(2, 2, PixelFormat32bppPARGB);
-        auto* gdi_graphics = new Gdiplus::Graphics(bitmap);
-        gdi_graphics->SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-        return gdi_graphics;
-    }();
-    return graphics;
+    MeasurementSurface*& surface = measurementSurfaceSlot();
+    if (surface == nullptr) {
+        surface = new MeasurementSurface();
+        surface->bitmap = std::make_unique<Gdiplus::Bitmap>(2, 2, PixelFormat32bppPARGB);
+        surface->graphics = std::make_unique<Gdiplus::Graphics>(surface->bitmap.get());
+        surface->graphics->SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+    }
+    return surface->graphics.get();
+}
+
+void rawMeasureText(Gdiplus::Graphics& graphics, std::wstring_view wide, Gdiplus::Font& native,
+                    std::optional<float> max_width, Gdiplus::RectF& box) {
+    Gdiplus::StringFormat format;
+    format.SetHotkeyPrefix(Gdiplus::HotkeyPrefixNone);
+    if (max_width.has_value()) {
+        format.SetTrimming(Gdiplus::StringTrimmingNone);
+        const Gdiplus::RectF layout(0.0f, 0.0f, std::max(*max_width, 1.0f), 1.0e7f);
+        graphics.MeasureString(wide.data(), static_cast<INT>(wide.size()), &native, layout, &format, &box);
+    } else {
+        format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsNoClip);
+        graphics.MeasureString(wide.data(), static_cast<INT>(wide.size()), &native, Gdiplus::PointF(0.0f, 0.0f),
+                               &format, &box);
+    }
+}
+
+struct TextMeasureKey {
+    std::string family;
+    float size = 0.0f;
+    int weight = 0;
+    bool italic = false;
+    std::string text;
+    bool constrained = false;
+    float max_width = 0.0f;
+
+    [[nodiscard]] bool operator==(const TextMeasureKey& other) const noexcept {
+        return size == other.size && weight == other.weight && italic == other.italic &&
+               constrained == other.constrained && max_width == other.max_width && family == other.family &&
+               text == other.text;
+    }
+};
+
+struct TextMeasureHash {
+    [[nodiscard]] std::size_t operator()(const TextMeasureKey& key) const noexcept {
+        std::size_t seed = std::hash<std::string>{}(key.family);
+        auto combine = [&seed](std::size_t value) {
+            seed ^= value + 0x9e3779b97f4a7c15ULL + (seed << 6U) + (seed >> 2U);
+        };
+        combine(std::hash<float>{}(key.size));
+        combine(std::hash<int>{}(key.weight));
+        combine(std::hash<bool>{}(key.italic));
+        combine(std::hash<std::string>{}(key.text));
+        combine(std::hash<bool>{}(key.constrained));
+        combine(std::hash<float>{}(key.max_width));
+        return seed;
+    }
+};
+
+struct MeasureCache {
+    std::unordered_map<TextMeasureKey, Size, TextMeasureHash> entries;
+    // Cheap admission filter: a text must be measured at least twice before a
+    // full key is stored. One-shot strings (the common case for layout passes)
+    // therefore pay no key construction/copy cost.
+    std::unordered_set<std::size_t> seen;
+};
+
+// Hash without constructing the full key (no string copies).
+[[nodiscard]] std::size_t quickMeasureHash(const Font& font, std::string_view text,
+                                           std::optional<float> max_width) noexcept {
+    std::size_t seed = std::hash<std::string_view>{}(font.family());
+    auto combine = [&seed](std::size_t value) {
+        seed ^= value + 0x9e3779b97f4a7c15ULL + (seed << 6U) + (seed >> 2U);
+    };
+    combine(std::hash<float>{}(font.size()));
+    combine(std::hash<int>{}(static_cast<int>(font.weight())));
+    combine(std::hash<bool>{}(font.italic()));
+    combine(std::hash<std::string_view>{}(text));
+    combine(std::hash<bool>{}(max_width.has_value()));
+    combine(std::hash<float>{}(max_width.value_or(0.0f)));
+    return seed;
+}
+
+MeasureCache*& measureCacheSlot() {
+    static thread_local MeasureCache* cache = nullptr;
+    return cache;
+}
+
+[[nodiscard]] MeasureCache& measureCache() {
+    MeasureCache*& cache = measureCacheSlot();
+    if (cache == nullptr) {
+        cache = new MeasureCache();
+    }
+    return *cache;
+}
+
+[[nodiscard]] std::optional<TextMeasureKey> makeMeasureKey(const Font& font, std::string_view text,
+                                                          std::optional<float> max_width) {
+    if (text.size() > 128) {
+        return std::nullopt;
+    }
+    TextMeasureKey key;
+    key.family = font.family();
+    key.size = font.size();
+    key.weight = static_cast<int>(font.weight());
+    key.italic = font.italic();
+    key.text.assign(text);
+    key.constrained = max_width.has_value();
+    key.max_width = max_width.value_or(0.0f);
+    return key;
+}
+
+[[nodiscard]] std::optional<Size> findMeasureCache(const TextMeasureKey& key) {
+    const auto& entries = measureCache().entries;
+    const auto iterator = entries.find(key);
+    if (iterator == entries.end()) {
+        return std::nullopt;
+    }
+    return iterator->second;
+}
+
+void insertMeasureCache(TextMeasureKey key, Size size) {
+    MeasureCache& cache = measureCache();
+    if (cache.entries.size() > 2048) {
+        cache.entries.clear();
+    }
+    cache.entries.emplace(std::move(key), size);
+}
+
+struct RoundedRectKey {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t width = 0;
+    std::int32_t height = 0;
+    std::int32_t radius = 0;
+
+    [[nodiscard]] bool operator==(const RoundedRectKey&) const noexcept = default;
+};
+
+struct RoundedRectHash {
+    [[nodiscard]] std::size_t operator()(const RoundedRectKey& key) const noexcept {
+        std::size_t seed = static_cast<std::size_t>(key.x);
+        auto combine = [&seed](std::size_t value) {
+            seed ^= value + 0x9e3779b97f4a7c15ULL + (seed << 6U) + (seed >> 2U);
+        };
+        combine(static_cast<std::size_t>(key.y));
+        combine(static_cast<std::size_t>(key.width));
+        combine(static_cast<std::size_t>(key.height));
+        combine(static_cast<std::size_t>(key.radius));
+        return seed;
+    }
+};
+
+struct RoundedPathCache {
+    std::unordered_map<RoundedRectKey, Gdiplus::GraphicsPath, RoundedRectHash> paths;
+};
+
+RoundedPathCache*& roundedPathCacheSlot() {
+    static thread_local RoundedPathCache* cache = nullptr;
+    return cache;
+}
+
+// Reused scratch buffer for UTF-8 -> UTF-16 conversion on the paint hot path.
+// The returned view is valid until the next call on the same thread.
+[[nodiscard]] const std::wstring& toWideScratch(std::string_view text) {
+    static thread_local std::wstring buffer;
+    if (text.empty()) {
+        buffer.clear();
+        return buffer;
+    }
+    const int length = ::MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+    buffer.resize(static_cast<std::size_t>(std::max(length, 0)));
+    if (length > 0) {
+        ::MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), buffer.data(), length);
+    }
+    return buffer;
+}
+
+// drawText() is called for every label/button each frame; caching the small
+// set of StringFormat configurations avoids a GDI+ object creation per call.
+struct TextFormatCache {
+    std::array<std::unique_ptr<Gdiplus::StringFormat>, 3 * 3 * 2 * 2> formats;
+};
+
+TextFormatCache*& textFormatCacheSlot() {
+    static TextFormatCache* cache = nullptr;
+    return cache;
+}
+
+// Benchmark/debug escape hatch: set AURORA_NO_PAINT_CACHES=1 to measure the
+// uncached code paths with the same binary.
+[[nodiscard]] bool paintCachesEnabled() {
+    static const bool enabled = std::getenv("AURORA_NO_PAINT_CACHES") == nullptr;
+    return enabled;
+}
+
+void configureTextFormat(Gdiplus::StringFormat& format, TextAlignment alignment, bool wrap, bool ellipsis) {
+    format.SetAlignment(horizontalAlignment(alignment.horizontal));
+    format.SetLineAlignment(verticalAlignment(alignment.vertical));
+    format.SetHotkeyPrefix(Gdiplus::HotkeyPrefixNone);
+    if (!wrap) {
+        format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+        format.SetTrimming(ellipsis ? Gdiplus::StringTrimmingEllipsisCharacter : Gdiplus::StringTrimmingNone);
+    } else {
+        format.SetTrimming(Gdiplus::StringTrimmingNone);
+    }
+}
+
+[[nodiscard]] const Gdiplus::StringFormat& cachedTextFormat(TextAlignment alignment, bool wrap, bool ellipsis) {
+    const auto h = static_cast<std::size_t>(alignment.horizontal);
+    const auto v = static_cast<std::size_t>(alignment.vertical);
+    const std::size_t index = (((h * 3U) + v) * 2U + (wrap ? 1U : 0U)) * 2U + (ellipsis ? 1U : 0U);
+    TextFormatCache*& slot = textFormatCacheSlot();
+    if (slot == nullptr) {
+        slot = new TextFormatCache();
+    }
+    std::unique_ptr<Gdiplus::StringFormat>& format = slot->formats[index];
+    if (!format) {
+        format = std::make_unique<Gdiplus::StringFormat>();
+        configureTextFormat(*format, alignment, wrap, ellipsis);
+    }
+    return *format;
+}
+
+[[nodiscard]] const Gdiplus::GraphicsPath& cachedRoundedRect(Rect rect, float radius) {
+    const auto snap = [](float value) { return static_cast<std::int32_t>(std::lround(value * 16.0f)); };
+    RoundedRectKey key;
+    key.x = snap(rect.x);
+    key.y = snap(rect.y);
+    key.width = snap(rect.width);
+    key.height = snap(rect.height);
+    key.radius = snap(radius);
+
+    RoundedPathCache*& slot = roundedPathCacheSlot();
+    if (slot == nullptr) {
+        slot = new RoundedPathCache();
+    }
+    RoundedPathCache& cache = *slot;
+    if (cache.paths.size() > 2048) {
+        cache.paths.clear();
+    }
+    const auto [iterator, inserted] = cache.paths.try_emplace(key);
+    if (inserted) {
+        const Rect snapped{static_cast<float>(key.x) / 16.0f, static_cast<float>(key.y) / 16.0f,
+                           static_cast<float>(key.width) / 16.0f, static_cast<float>(key.height) / 16.0f};
+        appendRoundedRect(iterator->second, snapped, static_cast<float>(key.radius) / 16.0f);
+    }
+    return iterator->second;
 }
 
 }  // namespace
@@ -89,25 +339,72 @@ Size measureText(std::string_view text, const Font& font, std::optional<float> m
     if (text.empty()) {
         return {0.0f, textLineHeight(font)};
     }
-    const std::wstring wide = detail::toWide(text);
-    Gdiplus::StringFormat format;
-    format.SetHotkeyPrefix(Gdiplus::HotkeyPrefixNone);
-    Gdiplus::RectF box;
-    if (max_width.has_value()) {
-        format.SetTrimming(Gdiplus::StringTrimmingNone);
-        const Gdiplus::RectF layout(0.0f, 0.0f, std::max(*max_width, 1.0f), 1.0e7f);
-        measurementGraphics()->MeasureString(wide.c_str(), static_cast<INT>(wide.size()), native, layout, &format,
-                                             &box);
-    } else {
-        format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsNoClip);
-        measurementGraphics()->MeasureString(wide.c_str(), static_cast<INT>(wide.size()), native,
-                                             Gdiplus::PointF(0.0f, 0.0f), &format, &box);
+    std::optional<TextMeasureKey> key;
+    if (paintCachesEnabled() && text.size() <= 128) {
+        MeasureCache& cache = measureCache();
+        const std::size_t probe = quickMeasureHash(font, text, max_width);
+        if (!cache.seen.contains(probe)) {
+            if (cache.seen.size() > 4096) {
+                cache.seen.clear();
+            }
+            cache.seen.insert(probe);
+            const std::wstring& wide = toWideScratch(text);
+            Gdiplus::RectF box;
+            rawMeasureText(*measurementGraphics(), wide, *native, max_width, box);
+            return {box.Width, box.Height};
+        }
+        key = makeMeasureKey(font, text, max_width);
+        if (key.has_value()) {
+            if (const std::optional<Size> cached = findMeasureCache(*key); cached.has_value()) {
+                return *cached;
+            }
+        }
     }
-    return {box.Width, box.Height};
+    const std::wstring& wide = toWideScratch(text);
+    Gdiplus::RectF box;
+    rawMeasureText(*measurementGraphics(), wide, *native, max_width, box);
+    const Size measured{box.Width, box.Height};
+    if (key.has_value()) {
+        insertMeasureCache(std::move(*key), measured);
+    }
+    return measured;
 }
 
+struct LineHeightKey {
+    std::string family;
+    float size = 0.0f;
+    int weight = 0;
+    bool italic = false;
+
+    [[nodiscard]] bool operator==(const LineHeightKey& other) const noexcept {
+        return size == other.size && weight == other.weight && italic == other.italic && family == other.family;
+    }
+};
+
+struct LineHeightHash {
+    [[nodiscard]] std::size_t operator()(const LineHeightKey& key) const noexcept {
+        std::size_t seed = std::hash<std::string>{}(key.family);
+        seed ^= std::hash<float>{}(key.size) + 0x9e3779b97f4a7c15ULL + (seed << 6U) + (seed >> 2U);
+        seed ^= std::hash<int>{}(key.weight) + 0x9e3779b97f4a7c15ULL + (seed << 6U) + (seed >> 2U);
+        seed ^= std::hash<bool>{}(key.italic) + 0x9e3779b97f4a7c15ULL + (seed << 6U) + (seed >> 2U);
+        return seed;
+    }
+};
+
+thread_local std::unordered_map<LineHeightKey, float, LineHeightHash>* line_height_cache = nullptr;
+
 float textLineHeight(const Font& font) {
-    return measureText("Ag", font).height;
+    if (line_height_cache == nullptr) {
+        line_height_cache = new std::unordered_map<LineHeightKey, float, LineHeightHash>();
+    }
+    LineHeightKey key{font.family(), font.size(), static_cast<int>(font.weight()), font.italic()};
+    const auto iterator = line_height_cache->find(key);
+    if (iterator != line_height_cache->end()) {
+        return iterator->second;
+    }
+    const Size measured = measureText("Ag", font);
+    line_height_cache->emplace(std::move(key), measured.height);
+    return measured.height;
 }
 
 struct Path::Impl {
@@ -190,10 +487,15 @@ struct Painter::Impl {
         Rect clip;
     };
 
+    Impl() { pen.SetLineJoin(Gdiplus::LineJoinRound); }
+
     Gdiplus::Graphics* graphics = nullptr;
     float scale = 1.0f;
     Rect clip{-kClipInfinity, -kClipInfinity, kClipInfinity * 2.0f, kClipInfinity * 2.0f};
     std::vector<SavedState> stack;
+    // Reused by every primitive draw; avoids a GDI+ object allocation per call.
+    Gdiplus::SolidBrush brush{Gdiplus::Color(0, 0, 0, 0)};
+    Gdiplus::Pen pen{Gdiplus::Color(0, 0, 0, 0), 1.0f};
 };
 
 Painter::Painter(void* native_graphics, float scale)
@@ -246,8 +548,8 @@ void Painter::fillRect(Rect rect, Color color) {
     if (rect.isEmpty() || color.a == 0) {
         return;
     }
-    const auto brush = solidBrush(color);
-    impl_->graphics->FillRectangle(brush.get(), detail::toRectF(rect));
+    impl_->brush.SetColor(detail::toGdiColor(color));
+    impl_->graphics->FillRectangle(&impl_->brush, detail::toRectF(rect));
 }
 
 void Painter::fillRoundedRect(Rect rect, float radius, Color color) {
@@ -258,10 +560,14 @@ void Painter::fillRoundedRect(Rect rect, float radius, Color color) {
         fillRect(rect, color);
         return;
     }
-    Gdiplus::GraphicsPath path;
-    appendRoundedRect(path, rect, radius);
-    const auto brush = solidBrush(color);
-    impl_->graphics->FillPath(brush.get(), &path);
+    impl_->brush.SetColor(detail::toGdiColor(color));
+    if (paintCachesEnabled()) {
+        impl_->graphics->FillPath(&impl_->brush, &cachedRoundedRect(rect, radius));
+    } else {
+        Gdiplus::GraphicsPath path;
+        appendRoundedRect(path, rect, radius);
+        impl_->graphics->FillPath(&impl_->brush, &path);
+    }
 }
 
 void Painter::fillLinearGradient(Rect rect, Color from, Color to, Orientation orientation, float radius) {
@@ -275,75 +581,88 @@ void Painter::fillLinearGradient(Rect rect, Color from, Color to, Orientation or
         impl_->graphics->FillRectangle(&brush, detail::toRectF(rect));
         return;
     }
-    Gdiplus::GraphicsPath path;
-    appendRoundedRect(path, rect, radius);
-    impl_->graphics->FillPath(&brush, &path);
+    if (paintCachesEnabled()) {
+        impl_->graphics->FillPath(&brush, &cachedRoundedRect(rect, radius));
+    } else {
+        Gdiplus::GraphicsPath path;
+        appendRoundedRect(path, rect, radius);
+        impl_->graphics->FillPath(&brush, &path);
+    }
 }
 
 void Painter::drawRect(Rect rect, Color color, float width) {
     if (rect.isEmpty() || color.a == 0) {
         return;
     }
-    const auto pen = makePen(color, width);
-    impl_->graphics->DrawRectangle(pen.get(), detail::toRectF(rect));
+    impl_->pen.SetColor(detail::toGdiColor(color));
+    impl_->pen.SetWidth(std::max(width, 0.01f));
+    impl_->graphics->DrawRectangle(&impl_->pen, detail::toRectF(rect));
 }
 
 void Painter::drawRoundedRect(Rect rect, float radius, Color color, float width) {
     if (rect.isEmpty() || color.a == 0) {
         return;
     }
-    Gdiplus::GraphicsPath path;
-    appendRoundedRect(path, rect, radius);
-    const auto pen = makePen(color, width);
-    impl_->graphics->DrawPath(pen.get(), &path);
+    impl_->pen.SetColor(detail::toGdiColor(color));
+    impl_->pen.SetWidth(std::max(width, 0.01f));
+    if (paintCachesEnabled()) {
+        impl_->graphics->DrawPath(&impl_->pen, &cachedRoundedRect(rect, radius));
+    } else {
+        Gdiplus::GraphicsPath path;
+        appendRoundedRect(path, rect, radius);
+        impl_->graphics->DrawPath(&impl_->pen, &path);
+    }
 }
 
 void Painter::drawLine(Point from, Point to, Color color, float width) {
     if (color.a == 0) {
         return;
     }
-    const auto pen = makePen(color, width);
-    impl_->graphics->DrawLine(pen.get(), detail::toPointF(from), detail::toPointF(to));
+    impl_->pen.SetColor(detail::toGdiColor(color));
+    impl_->pen.SetWidth(std::max(width, 0.01f));
+    impl_->graphics->DrawLine(&impl_->pen, detail::toPointF(from), detail::toPointF(to));
 }
 
 void Painter::fillCircle(Point center, float radius, Color color) {
     if (radius <= 0.0f || color.a == 0) {
         return;
     }
-    const auto brush = solidBrush(color);
-    impl_->graphics->FillEllipse(brush.get(), center.x - radius, center.y - radius, radius * 2.0f, radius * 2.0f);
+    impl_->brush.SetColor(detail::toGdiColor(color));
+    impl_->graphics->FillEllipse(&impl_->brush, center.x - radius, center.y - radius, radius * 2.0f, radius * 2.0f);
 }
 
 void Painter::fillEllipse(Rect rect, Color color) {
     if (rect.isEmpty() || color.a == 0) {
         return;
     }
-    const auto brush = solidBrush(color);
-    impl_->graphics->FillEllipse(brush.get(), detail::toRectF(rect));
+    impl_->brush.SetColor(detail::toGdiColor(color));
+    impl_->graphics->FillEllipse(&impl_->brush, detail::toRectF(rect));
 }
 
 void Painter::drawEllipse(Rect rect, Color color, float width) {
     if (rect.isEmpty() || color.a == 0) {
         return;
     }
-    const auto pen = makePen(color, width);
-    impl_->graphics->DrawEllipse(pen.get(), detail::toRectF(rect));
+    impl_->pen.SetColor(detail::toGdiColor(color));
+    impl_->pen.SetWidth(std::max(width, 0.01f));
+    impl_->graphics->DrawEllipse(&impl_->pen, detail::toRectF(rect));
 }
 
 void Painter::fillPath(const Path& path, Color color) {
     if (color.a == 0) {
         return;
     }
-    const auto brush = solidBrush(color);
-    impl_->graphics->FillPath(brush.get(), &path.impl_->path);
+    impl_->brush.SetColor(detail::toGdiColor(color));
+    impl_->graphics->FillPath(&impl_->brush, &path.impl_->path);
 }
 
 void Painter::drawPath(const Path& path, Color color, float width) {
     if (color.a == 0) {
         return;
     }
-    const auto pen = makePen(color, width);
-    impl_->graphics->DrawPath(pen.get(), &path.impl_->path);
+    impl_->pen.SetColor(detail::toGdiColor(color));
+    impl_->pen.SetWidth(std::max(width, 0.01f));
+    impl_->graphics->DrawPath(&impl_->pen, &path.impl_->path);
 }
 
 void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Color color, TextAlignment alignment,
@@ -355,49 +674,26 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
     if (native == nullptr) {
         return;
     }
-    const std::wstring wide = detail::toWide(text);
-    Gdiplus::StringFormat format;
-    format.SetAlignment(horizontalAlignment(alignment.horizontal));
-    format.SetLineAlignment(verticalAlignment(alignment.vertical));
-    format.SetHotkeyPrefix(Gdiplus::HotkeyPrefixNone);
-    if (!wrap) {
-        format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
-        format.SetTrimming(ellipsis ? Gdiplus::StringTrimmingEllipsisCharacter : Gdiplus::StringTrimmingNone);
+    const std::wstring& wide = toWideScratch(text);
+    Gdiplus::StringFormat local_format;
+    const Gdiplus::StringFormat* format = nullptr;
+    if (paintCachesEnabled()) {
+        format = &cachedTextFormat(alignment, wrap, ellipsis);
     } else {
-        format.SetTrimming(Gdiplus::StringTrimmingNone);
+        configureTextFormat(local_format, alignment, wrap, ellipsis);
+        format = &local_format;
     }
-    const auto brush = solidBrush(color);
-    impl_->graphics->DrawString(wide.c_str(), static_cast<INT>(wide.size()), native, detail::toRectF(bounds), &format,
-                                brush.get());
+    impl_->brush.SetColor(detail::toGdiColor(color));
+    impl_->graphics->DrawString(wide.c_str(), static_cast<INT>(wide.size()), native, detail::toRectF(bounds), format,
+                                &impl_->brush);
 }
 
 Size Painter::measureText(std::string_view text, const Font& font, std::optional<float> max_width) const {
-    Gdiplus::Font* native = nativeFontOf(font);
-    if (native == nullptr) {
-        return {};
-    }
-    if (text.empty()) {
-        return {0.0f, lineHeight(font)};
-    }
-    const std::wstring wide = detail::toWide(text);
-    Gdiplus::StringFormat format;
-    format.SetHotkeyPrefix(Gdiplus::HotkeyPrefixNone);
-    Gdiplus::RectF box;
-    if (max_width.has_value()) {
-        format.SetTrimming(Gdiplus::StringTrimmingNone);
-        const Gdiplus::RectF layout(0.0f, 0.0f, std::max(*max_width, 1.0f), 1.0e7f);
-        impl_->graphics->MeasureString(wide.c_str(), static_cast<INT>(wide.size()), native, layout, &format, &box);
-    } else {
-        format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap | Gdiplus::StringFormatFlagsNoClip);
-        impl_->graphics->MeasureString(wide.c_str(), static_cast<INT>(wide.size()), native, Gdiplus::PointF(0.0f, 0.0f),
-                                       &format, &box);
-    }
-    return {box.Width, box.Height};
+    return aurora::measureText(text, font, max_width);
 }
 
 float Painter::lineHeight(const Font& font) const {
-    const Size measured = measureText("Ag", font);
-    return measured.height;
+    return aurora::textLineHeight(font);
 }
 
 void Painter::drawImage(Rect bounds, const Image& image, bool smooth) {
@@ -422,4 +718,29 @@ void Painter::drawImage(Rect bounds, const Image& image, Rect source, bool smoot
 }
 
 }  // namespace aurora
+
+namespace aurora::detail {
+
+void clearPainterCaches() noexcept {
+    // Must run before GdiplusShutdown: every object below owns GDI+ resources.
+    if (MeasurementSurface*& surface = measurementSurfaceSlot(); surface != nullptr) {
+        delete surface;
+        surface = nullptr;
+    }
+    if (MeasureCache*& cache = measureCacheSlot(); cache != nullptr) {
+        cache->entries.clear();
+        cache->seen.clear();
+    }
+    if (RoundedPathCache*& cache = roundedPathCacheSlot(); cache != nullptr) {
+        cache->paths.clear();
+    }
+    if (TextFormatCache*& cache = textFormatCacheSlot(); cache != nullptr) {
+        cache->formats = {};
+    }
+    if (aurora::line_height_cache != nullptr) {
+        aurora::line_height_cache->clear();
+    }
+}
+
+}  // namespace aurora::detail
 

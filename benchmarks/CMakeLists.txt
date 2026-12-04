@@ -1,0 +1,1 @@
+aurora_add_console_example(aurora_benchmarks main.cpp)

@@ -4,7 +4,9 @@
 
 Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt**（Widget 树、布局、信号槽、主题、DPI）与 **MFC**（Win32 消息驱动），但**全部自绘**，不依赖 Qt / MFC / .NET / Direct2D。
 
-- **纯 C++23**：`std::expected`、`std::format`、`std::generator`、`std::move_only_function`、deducing this、`std::ranges`、concepts，无 moc、无反射、无代码生成。
+- **纯 C++23**：`std::expected`、`std::format`、`std::move_only_function`、deducing this、`std::ranges`、concepts，无 moc、无反射、无代码生成。
+- **模块化内核**：`core / paint / theme / layout / app / widgets` 六层公共模块头；CMake 内部拆 `aurora_foundation` 与 `aurora_ui` 两个 OBJECT 库，并用 CTest 强制依赖方向与每头自包含编译。
+- **性能可测量**：内置 `aurora_benchmarks`（构造/布局/绘制/事件/文本/主题/局部重绘）；GDI+ 双缓冲、脏矩形 blit、文本测量/圆角路径/StringFormat 缓存。详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
 - **Win32 + GDI+**：窗口、消息、DPI、DWM 暗色标题栏走 Win32；绘制走 GDI+（抗锯齿、圆角、渐变、PNG 编解码）。公共头文件**不包含** `<windows.h>`。
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
@@ -14,6 +16,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 ## 目录
 
 - [截图](#截图)
+- [性能与模块化](#性能与模块化)
 - [功能状态](#功能状态)
 - [环境要求](#环境要求)
 - [快速开始](#快速开始)
@@ -44,6 +47,13 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 
 高 DPI 版本见 `docs/screenshots/gallery-light@1.5x.png` / `gallery-dark@1.5x.png`（1.5 倍像素密度，用于验证 DPI 缩放）。
 
+## 性能与模块化
+
+- **基准可复现**：`aurora_benchmarks` 覆盖构造/布局/绘制/事件/文本测量/主题切换/局部重绘；详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
+- **Release 关键数字**（1180×820 DIP 场景，约 90 控件）：鼠标事件 ~0.1 µs、Tab 焦点链 ~0.1 µs、重复文本测量 ~0.1 µs、场景构造 ~22 µs；全窗绘制 ~3.4 ms，主要成本是 GDI+ 软件光栅（500 次 DrawString ≈ 11.6 ms）。
+- **已优化路径**：GDI+ 画刷/画笔/StringFormat/圆角路径/文本测量缓存、backbuffer `Graphics` 复用、只 blit 脏矩形、`renderInto(Image&, dirty)` 局部渲染、无协程的 `forEachPreorder`、布局 dirty 标记、hover 命中复用、DWM 暗色标题状态缓存。
+- **模块化**：公共层 `core/paint/theme/layout/app/widgets`；内部 `aurora_foundation` + `aurora_ui` OBJECT 库；`aurora_module_layers` CTest 强制依赖方向，45 个公共头逐个独立编译。头文件依赖树减小：`label.hpp` 预处理行数 **−13.9%**、语法检查时间 **−11.4%**。
+
 ## 功能状态
 
 | 模块 | 状态 | 说明 |
@@ -60,11 +70,13 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 | 基础控件（B 组） | ✅ 已实现 | `Label` / `Button` / `CheckBox` / `RadioButton` / `ProgressBar` / `Slider` / `GroupBox` / `Separator` / `Spacer` / `StatusBar` |
 | 文本与滚动控件（C 组） | ✅ 已实现 | `ScrollBar` / `TextBox` / `ListBox` / `ScrollView` / `ComboBox` |
 | 复杂控件（D 组） | ✅ 已实现 | `TabView` / `MenuBar` / `Dialog` / `MessageDialog`（见 [docs/03](docs/03-控件与实现约定.md) 契约） |
+| 模块化构建 | ✅ 已实现 | 公共模块头 `aurora/core.hpp`…`widgets.hpp`；内部 `aurora_foundation` + `aurora_ui` OBJECT 库；依赖方向 gate；45 个公共头逐个独立编译检查 |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
-| 测试套件 | ✅ 已建立 | 自研框架 + **117 用例 / 1275 checks**：core/strings/signal/theme/text/errors/window/layout + 控件交互 + 高 DPI 像素回归 + gallery 截图冒烟；`ctest --preset debug` 全绿 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **120 用例 / 1300 checks**：core/strings/signal/theme/text/errors/window/layout + 控件交互 + 高 DPI 像素回归 + 局部渲染一致性 + gallery 截图冒烟；CTest 另含模块分层 gate |
+| 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.1 µs、场景构造 ~22 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `include/aurora/`、`src/` 与 `tests/` 的实际内容为准；最近一次全量构建 `-Werror` 零警告，`ctest` 117 用例全绿，gallery 截图人工审查通过。
+> 功能状态以 `include/aurora/`、`src/` 与 `tests/` 的实际内容为准；最近一次全量构建 `-Werror` 零警告，`ctest` 120 用例 / 1300 checks 全绿，gallery 截图人工审查通过。
 
 ## 环境要求
 
@@ -99,8 +111,13 @@ cmake --build --preset debug
 # 5. 生成 gallery 离线截图（离屏渲染，无需可见窗口；输出到 docs/screenshots）
 .\build\debug\bin\gallery.exe --screenshot docs\screenshots
 
-# 6. 运行测试
+# 6. 运行测试（120 用例 + 模块分层 gate）
 ctest --preset debug
+
+# 7. 性能基准（推荐 release）
+cmake --preset release
+cmake --build --preset release --target aurora_benchmarks
+.\build\release\bin\aurora_benchmarks.exe
 ```
 
 Release 版本：把 `debug` 换成 `release`（`cmake --preset release`、`cmake --build --preset release`）。产物目录：
@@ -116,7 +133,23 @@ build/<preset>/
 ```powershell
 cmake --preset debug -DAURORA_BUILD_EXAMPLES=OFF    # 不构建示例
 cmake --preset debug -DAURORA_BUILD_TESTS=OFF       # 不构建测试
-cmake --preset debug -DAURORA_WARNINGS_AS_ERRORS=OFF  # 临时关闭 -Werror
+cmake --preset debug -DAURORA_BUILD_BENCHMARKS=OFF  # 不构建性能基准
+cmake --preset debug -DAURORA_BUILD_HEADER_CHECKS=OFF  # 跳过每头自包含编译
+cmake --preset debug -DAURORA_WARNINGS_AS_ERRORS=OFF   # 临时关闭 -Werror
+```
+
+### 模块化引入
+
+只使用需要的层，减少编译依赖：
+
+```cpp
+#include <aurora/core.hpp>       // types/error/strings/signal/event/constraints
+#include <aurora/paint.hpp>      // Painter/Font/Image
+#include <aurora/theme.hpp>      // Theme/Palette/Metrics/ColorRole
+#include <aurora/layout.hpp>     // Constraints/Layout/Box/Grid/Flow
+#include <aurora/app.hpp>        // Application/Window/Timer/clipboard
+#include <aurora/widgets.hpp>    // Widget + 全部控件
+// 或一次引入全部：#include <aurora/aurora.hpp>
 ```
 
 ### 用脚本（等价封装）
@@ -127,6 +160,7 @@ cmake --preset debug -DAURORA_WARNINGS_AS_ERRORS=OFF  # 临时关闭 -Werror
 .\scripts\test.ps1                           # 构建 + ctest --preset debug --output-on-failure
 .\scripts\test.ps1 -NoBuild -TestFilter aurora
 .\scripts\screenshot.ps1                     # gallery --screenshot 输出到 docs/screenshots/
+.\scripts\bench.ps1 -Preset release          # 构建并运行性能基准
 ```
 
 若提示脚本被禁止运行，可绕过执行策略：
@@ -352,21 +386,23 @@ aurora-ui/
 ├─ CMakeLists.txt / CMakePresets.json
 ├─ cmake/AuroraHelpers.cmake           # 警告策略、示例/测试辅助函数
 ├─ include/aurora/                     # 公共头（不包含 <windows.h>）
-│  ├─ core/                            # types, event, signal, error, strings
+│  ├─ core.hpp / paint.hpp / ...       # 六个模块 umbrella 头
+│  ├─ core/                            # types, constraints, event, signal, error, strings
 │  ├─ app/                             # application, window, timer, clipboard
 │  ├─ paint/                           # painter, font, image
 │  ├─ layout/                          # layout, box_layout, grid_layout, flow_layout
 │  ├─ theme/                           # theme（Palette / Metrics / Typography）
-│  └─ widgets/                         # widget, panel + 各控件（随里程碑增加）
-├─ src/                                # 实现（Win32/GDI+ 只出现在 app/ 与 detail/）
+│  └─ widgets/                         # widget, panel + 各控件
+├─ src/                                # 实现；foundation = core/paint/theme/detail，ui = layout/widgets/app
 │  ├─ core/ app/ paint/ layout/ widgets/
 │  └─ detail/                          # GDI+ 资源、控件绘制辅助等内部工具
+├─ benchmarks/                         # aurora_benchmarks：绘制/布局/事件/文本/主题/局部重绘
 ├─ examples/
 │  ├─ hello/                           # 最小窗口 + 自绘示例
 │  └─ gallery/                         # 控件画廊 + 离线截图模式
-├─ tests/                              # CTest：aurora_test.hpp 轻量框架 + 各模块测试
-├─ docs/                               # 架构、快速上手、控件约定
-└─ scripts/                            # build.ps1 / test.ps1 / screenshot.ps1 / capture-window.ps1
+├─ tests/                              # CTest：aurora_test.hpp 轻量框架 + 模块分层 gate
+├─ docs/                               # 架构、快速上手、控件约定、审查记录、性能与模块化
+└─ scripts/                            # build.ps1 / test.ps1 / screenshot.ps1 / bench.ps1 / capture-window.ps1
 ```
 
 编译产物在 `build/<preset>/{bin,lib}`（已被 `.gitignore` 忽略）。
@@ -377,7 +413,7 @@ aurora-ui/
 |---|---|---|
 | `std::expected` / `Result<T>` | ✅ 已使用 | `core/error.hpp`；`Image::loadFromFile`、`saveScreenshot`、剪贴板等可恢复错误 |
 | `std::format` | ✅ 已使用 | 错误消息、`Widget::debugString()`、字符串拼接 |
-| `std::generator` | ✅ 已使用 | `Widget::preorder()` / `Widget::descendants()` 前序遍历（ranges 友好） |
+| `std::generator` | ❌ 未采用 | 遍历曾用协程 generator，性能/编译实测后改为模板 `Widget::forEachPreorder`（无协程帧分配；Tab 焦点遍历 7.6→0.9 µs） |
 | `std::move_only_function` | ✅ 已使用 | `Signal::connect` 的槽类型（支持 move-only 捕获） |
 | deducing this | ✅ 已使用 | `Widget::self(this auto&&)`，在泛型辅助中保持 const / 值类别 |
 | `std::ranges` | ✅ 已使用 | 焦点链查找等遍历（`std::ranges::find`） |
@@ -427,7 +463,7 @@ aurora-ui/
 - **窗口坐标语义**：`MouseEvent/WheelEvent::globalPosition()` 当前是窗口内容区 DIP 坐标，`ContextMenuEvent` 是屏幕物理像素，统一语义留待 0.2。
 - **IME / 复杂文本**：无输入法候选窗接入、无 BiDi / 字形簇级光标；`TextBox` 编辑按 UTF-16 码元并跳过代理对，但未做复杂文本整形。
 - **可访问性**：未实现 UIA / MSAA，无高对比度主题。
-- **渲染后端**：仅 GDI+（CPU 光栅）；无 Direct2D / DirectWrite，无硬件加速动画与合成器。
+- **渲染后端**：仅 GDI+（CPU 光栅）；无 Direct2D / DirectWrite，无硬件加速动画与合成器。全窗绘制成本主要由 GDI+ 文本/AA 填充决定（基准见 [docs/05](docs/05-性能与模块化.md)），进一步优化需要字形/控件光栅缓存或新后端。
 - **其他非目标**：原生控件嵌入、多线程 UI、跨平台、可视化设计器、资源编译器、字符串国际化（预留位置，不实现）。
 - **工程化**：仓库未提供 `install` / `find_package` 导出，集成方式是 `add_subdirectory`；无 CI 配置。
 - **日志**：暂无统一日志设施；需要时用 `std::format` + `std::fprintf` / `OutputDebugStringW`。
@@ -441,8 +477,9 @@ aurora-ui/
 | M2 | 基础控件（Label/Button/CheckBox/RadioButton/ProgressBar/Slider/GroupBox/Separator/Spacer/StatusBar）+ Box/Grid/Flow 布局 | ✅ |
 | M3 | 文本与滚动控件（TextBox/ListBox/ScrollBar/ScrollView/ComboBox） | ✅ |
 | M4 | 复杂控件（TabView/MenuBar/Dialog/MessageDialog）+ `gallery` + `--screenshot` 视觉审查 | ✅ |
-| M5 | 测试套件（117 用例 / 1275 checks，含控件交互、高 DPI 像素回归、gallery 冒烟）、完整文档、R1 审查修复 | ✅ |
-| 后续 | IME、可访问性、高对比度、Direct2D/DirectWrite 后端、动画/合成器、延迟销毁机制、图表等高级控件、安装包与 CMake 导出 | ⏳ |
+| M5 | 测试套件（120 用例 / 1300 checks，含控件交互、高 DPI 像素回归、局部渲染一致性、gallery 冒烟）、完整文档、R1 审查修复 | ✅ |
+| M6 | 性能基准与优化、模块化拆分（foundation/ui OBJECT 库、模块头、分层 gate、头自包含检查） | ✅ |
+| 后续 | IME、可访问性、高对比度、Direct2D/DirectWrite 后端、文本/控件光栅缓存、延迟销毁机制、图表等高级控件、安装包与 CMake 导出 | ⏳ |
 
 ## 文档
 
@@ -450,7 +487,9 @@ aurora-ui/
 |---|---|
 | [docs/01-架构与设计.md](docs/01-架构与设计.md) | 目标与非目标、分层、对象模型、事件/布局/绘制/主题/DPI 设计、C++23 特性清单（**实现的事实来源**） |
 | [docs/02-快速上手.md](docs/02-快速上手.md) | 从环境到运行：Widget 树、布局、自绘、事件、信号槽、主题、DPI、截图、测试、排错 |
-| [docs/03-控件与实现约定.md](docs/03-控件与实现约定.md) | 控件 API 契约、实现约定、逐控件验收标准 |
+| [docs/03-控件与实现约定.md](docs/03-控件与实现约定.md) | 控件 API 契约、实现约定、逐控件验收标准、已知限制 |
+| [docs/04-审查与修正记录.md](docs/04-审查与修正记录.md) | 设计/实现/审查/修正循环记录，包括 R1 独立审查与回归验证 |
+| [docs/05-性能与模块化.md](docs/05-性能与模块化.md) | 基准方法、热点分解、优化前后数据、模块拆分、依赖方向与头文件编译门槛 |
 
 ## 脚本
 
@@ -459,6 +498,7 @@ aurora-ui/
 | [`scripts/build.ps1`](scripts/build.ps1) | 配置 + 构建指定 preset；`-Clean` 先删除 `build/<preset>`；失败返回非零退出码 |
 | [`scripts/test.ps1`](scripts/test.ps1) | 构建（可 `-NoBuild` 跳过）后运行 `ctest --preset <preset> --output-on-failure`；支持 `-TestFilter` |
 | [`scripts/screenshot.ps1`](scripts/screenshot.ps1) | 调用 `gallery --screenshot <dir>` 输出离线截图；默认输出到 `docs/screenshots/`，支持 `-Preset` / `-OutDir` / `-FailIfMissing` |
+| [`scripts/bench.ps1`](scripts/bench.ps1) | 构建并运行 `aurora_benchmarks`；默认 release，支持 `-Preset debug/release` / `-NoBuild` |
 | [`scripts/capture-window.ps1`](scripts/capture-window.ps1) | 开发期内用 `PrintWindow` 抓取 `hello.exe` 窗口的辅助脚本 |
 
 脚本均用 Windows PowerShell 5.1 / PowerShell 7 兼容语法编写，自动定位项目根，无硬编码绝对路径。截图模式：`gallery --screenshot <dir>` 在目录下生成 `gallery-light.png`、`gallery-light@1.5x.png`、`gallery-dark.png`、`gallery-dark@1.5x.png`，以及与交互态/对话框相关的 `gallery-light-hover.png`、`gallery-light-focus.png`、`gallery-dark-hover.png`、`gallery-dialog.png`；脚本会校验目录内确实产生了 PNG。

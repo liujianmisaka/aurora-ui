@@ -1,12 +1,16 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
-#include "aurora/theme/theme.hpp"
 #include "aurora/widgets/widget.hpp"
 
 namespace aurora {
+
+// Resolved at paint time against Theme::color(); declared here to keep the
+// theme header out of every label translation unit.
+enum class ColorRole : std::uint8_t;
 
 // Static text label. Optionally wraps at the width passed to heightForWidth();
 // an explicit color overrides the theme text color (disabled state included).
@@ -34,6 +38,7 @@ public:
 
     [[nodiscard]] Size sizeHint() const override;
     [[nodiscard]] float heightForWidth(float width) const override;
+    [[nodiscard]] bool hasHeightForWidth() const noexcept override { return wrap_; }
     void paintEvent(PaintEvent& event) override;
 
 private:

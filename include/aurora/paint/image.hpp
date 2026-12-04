@@ -18,6 +18,8 @@ public:
     Image() = default;
 
     [[nodiscard]] static Result<Image> loadFromFile(const std::filesystem::path& file);
+    // Blank transparent image; useful for render targets and tests.
+    [[nodiscard]] static Image create(int width, int height);
 
     [[nodiscard]] bool isNull() const noexcept { return !data_; }
     [[nodiscard]] Size size() const noexcept;

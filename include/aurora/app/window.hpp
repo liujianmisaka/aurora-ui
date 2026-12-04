@@ -96,6 +96,14 @@ public:
     // Renders the widget tree into an image. Works whether or not the window
     // is shown. `scale_override` <= 0 uses the window's current DPI scale.
     [[nodiscard]] Image renderToImage(float scale_override = 0.0f);
+    // Renders into an existing image. `target` must already have the exact
+    // pixel size implied by scale_override (or window scale when 0). This
+    // avoids per-frame bitmap allocation for benchmarks/recording.
+    [[nodiscard]] Status renderInto(Image& target, float scale_override = 0.0f);
+    // Renders only `dirty` (content DIP coordinates) into an existing image.
+    // Useful for incremental capture and for benchmarking partial repaints;
+    // the target size must match the full window at the given scale.
+    [[nodiscard]] Status renderInto(Image& target, Rect dirty, float scale_override = 0.0f);
     [[nodiscard]] Status saveScreenshot(const std::filesystem::path& file, float scale_override = 0.0f);
 
     // -- Programmatic input (automation, tests, deterministic screenshots) ---
@@ -155,6 +163,10 @@ private:
     std::intptr_t nativeMessage(void* native_window, unsigned int message, std::uintptr_t wparam,
                                 std::intptr_t lparam);
 
+    // Paints the widget tree into a Gdiplus::Graphics (passed as void*).
+    void paintScene(void* native_graphics, float render_scale, Rect dirty);
+    [[nodiscard]] Status renderIntoRegion(Image& target, Rect dirty, float scale_override);
+
     // Widget notifications.
     void requestLayout();
     void invalidateWidget(Rect content_rect);
@@ -175,6 +187,8 @@ private:
     void updateClientMetrics();
     void resizeWindowToClient(Size client_size);
     void updateHovered(Point position);
+    // Overload used by mouse dispatch when the hit-test result is already known.
+    void updateHovered(Point position, Widget* hovered);
     void clearHovered();
     void requestFocusTraversal(bool backwards);
 

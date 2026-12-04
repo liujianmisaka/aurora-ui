@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "aurora/layout/layout.hpp"
 #include "aurora/paint/painter.hpp"
 #include "aurora/theme/theme.hpp"
 

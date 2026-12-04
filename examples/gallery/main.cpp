@@ -686,8 +686,7 @@ void GalleryRoot::applyThemeNow() {
     }
     ui::Theme theme = dark_ ? ui::Theme::dark() : ui::Theme::light();
     applyAccentToTheme(theme);
-    application_->setTheme(std::move(theme));
-    window_.applyTheme();
+    application_->setTheme(std::move(theme));  // Applies to every live window.
     updateThemeWidgets();
     window_.update();
 }

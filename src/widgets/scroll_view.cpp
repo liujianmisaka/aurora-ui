@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "aurora/core/event.hpp"
+#include "aurora/layout/layout.hpp"
 #include "aurora/paint/painter.hpp"
 #include "aurora/theme/theme.hpp"
 #include "aurora/widgets/scroll_bar.hpp"

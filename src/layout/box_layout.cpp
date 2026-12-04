@@ -84,6 +84,9 @@ void BoxLayout::arrange(Widget& parent, Rect bounds) {
     if (!horizontal) {
         for (std::size_t index = 0; index < children.size(); ++index) {
             Widget& child = *children[index];
+            if (!child.hasHeightForWidth()) {
+                continue;
+            }
             const float width = child.layoutAlignment() == Align::Stretch
                                     ? content_cross
                                     : std::min(hints[index].width, content_cross);

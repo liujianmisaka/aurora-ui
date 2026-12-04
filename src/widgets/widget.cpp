@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "aurora/app/window.hpp"
+#include "aurora/layout/layout.hpp"
 #include "aurora/paint/painter.hpp"
 #include "aurora/theme/theme.hpp"
 
@@ -65,9 +66,7 @@ Widget& Widget::addChild(std::unique_ptr<Widget> child) {
     }
     child->parent_ = this;
     child->window_ = window_;
-    for (Widget& descendant : child->descendants()) {
-        descendant.window_ = window_;
-    }
+    child->forEachPreorder([this](Widget& descendant) { descendant.window_ = window_; });
     children_.push_back(std::move(child));
     rebuildChildPointers();
     invalidateLayout();
@@ -167,31 +166,14 @@ bool Widget::isAncestorOf(const Widget& other) const noexcept {
     return false;
 }
 
-std::generator<Widget&> Widget::preorder() {
-    co_yield *this;
-    for (const auto& child : children_) {
-        for (Widget& descendant : child->preorder()) {
-            co_yield descendant;
-        }
-    }
-}
-
-std::generator<Widget&> Widget::descendants() {
-    for (const auto& child : children_) {
-        co_yield *child;
-        for (Widget& descendant : child->descendants()) {
-            co_yield descendant;
-        }
-    }
-}
-
 Widget* Widget::findByName(std::string_view target_name) {
-    for (Widget& widget : preorder()) {
-        if (widget.name() == target_name) {
-            return &widget;
+    Widget* found = nullptr;
+    forEachPreorder([&](Widget& widget) {
+        if (found == nullptr && widget.name() == target_name) {
+            found = &widget;
         }
-    }
-    return nullptr;
+    });
+    return found;
 }
 
 void Widget::setPosition(Point position) {
@@ -211,6 +193,7 @@ void Widget::setGeometry(Rect geometry) {
     if (!nearlyEqual(old_size.width, geometry.width) || !nearlyEqual(old_size.height, geometry.height)) {
         ResizeEvent event(old_size, size());
         resizeEvent(event);
+        layout_dirty_ = false;  // resizeEvent() runs layoutEvent() for containers
     }
     update();
     if (parent_ != nullptr) {
@@ -363,12 +346,13 @@ void Widget::clearFocus() {
 }
 
 bool Widget::isFocusWithin() const {
-    for (const Widget& widget : const_cast<Widget*>(this)->preorder()) {
+    bool found = false;
+    forEachPreorder([&found](const Widget& widget) {
         if (widget.hasFocus()) {
-            return true;
+            found = true;
         }
-    }
-    return false;
+    });
+    return found;
 }
 
 Size Widget::sizeHint() const {
@@ -436,6 +420,7 @@ void Widget::setLayout(std::unique_ptr<Layout> layout) {
 void Widget::invalidateSizeHintChain() {
     for (Widget* current = this; current != nullptr; current = current->parent_) {
         current->size_hint_dirty_ = true;
+        current->layout_dirty_ = true;
     }
 }
 
@@ -447,9 +432,10 @@ void Widget::invalidateLayout() {
 }
 
 void Widget::invalidateLayoutTree() {
-    for (Widget& widget : preorder()) {
+    forEachPreorder([](Widget& widget) {
         widget.size_hint_dirty_ = true;
-    }
+        widget.layout_dirty_ = true;
+    });
     if (window_ != nullptr) {
         window_->requestLayout();
     }
@@ -482,9 +468,7 @@ void Widget::setFont(const Font& font) {
 
 void Widget::attachToWindow(Window* window) {
     window_ = window;
-    for (Widget& descendant : descendants()) {
-        descendant.window_ = window;
-    }
+    forEachPreorder([window](Widget& widget) { widget.window_ = window; });
 }
 
 void Widget::detachFromWindow() {

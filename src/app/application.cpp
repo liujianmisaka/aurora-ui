@@ -11,6 +11,7 @@
 #include "aurora/app/application.hpp"
 #include "aurora/app/window.hpp"
 #include "aurora/theme/theme.hpp"
+#include "detail/gdi_resources.hpp"
 #include "window_private.hpp"
 
 namespace aurora {
@@ -98,7 +99,9 @@ Application::~Application() {
     const ULONG_PTR gdiplus_token = impl_->gdiplus_token;
     const bool gdiplus_started = impl_->gdiplus_started;
     const bool com_initialized = impl_->com_initialized;
-    // Theme fonts / cached GDI+ resources inside impl_ must die before shutdown.
+    // Caches own GDI+ objects and must die before GdiplusShutdown, along with
+    // theme fonts / cached GDI+ resources inside impl_.
+    detail::clearPainterCaches();
     impl_.reset();
     if (gdiplus_started) {
         Gdiplus::GdiplusShutdown(gdiplus_token);

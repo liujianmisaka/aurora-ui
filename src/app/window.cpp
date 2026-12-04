@@ -134,12 +134,16 @@ struct Window::Impl {
     bool layout_busy = false;
     bool dirty_full = true;
     bool tracking_mouse_leave = false;
+    // Last dark-title-bar value pushed to DWM; avoids redundant frame changes.
+    std::optional<bool> applied_dark_title;
     DialogResult dialog_result = DialogResult::Rejected;
     int dpi = 96;
     float scale = 1.0f;
     Size client_dip{0.0f, 0.0f};
     std::unique_ptr<Widget> content;
     std::unique_ptr<Gdiplus::Bitmap> backbuffer;
+    // Bound to backbuffer; must be destroyed before the bitmap.
+    std::unique_ptr<Gdiplus::Graphics> backbuffer_graphics;
     int backbuffer_width = 0;
     int backbuffer_height = 0;
     Rect dirty{};
@@ -614,11 +618,12 @@ void Window::ensureLayout() {
     for (int iteration = 0; iteration < 8 && impl_->layout_requested; ++iteration) {
         impl_->layout_requested = false;
         impl_->content->setGeometry({0.0f, 0.0f, client_size.width, client_size.height});
-        for (Widget& widget : impl_->content->preorder()) {
-            if (widget.layout() != nullptr) {
+        impl_->content->forEachPreorder([](Widget& widget) {
+            if (widget.layout() != nullptr && widget.layout_dirty_) {
                 widget.layoutEvent();
+                widget.layout_dirty_ = false;
             }
-        }
+        });
     }
     impl_->layout_busy = false;
 }
@@ -676,9 +681,11 @@ void Window::ensureBackbuffer(int pixel_width, int pixel_height) {
     if (impl_->backbuffer && impl_->backbuffer_width == pixel_width && impl_->backbuffer_height == pixel_height) {
         return;
     }
+    impl_->backbuffer_graphics.reset();
     impl_->backbuffer = std::make_unique<Gdiplus::Bitmap>(pixel_width, pixel_height, PixelFormat32bppPARGB);
     impl_->backbuffer_width = pixel_width;
     impl_->backbuffer_height = pixel_height;
+    impl_->backbuffer_graphics = std::make_unique<Gdiplus::Graphics>(impl_->backbuffer.get());
 }
 
 void Window::paintNative(void* native_dc) {
@@ -694,27 +701,38 @@ void Window::paintNative(void* native_dc) {
     const int pixel_width = pixelSize(client_size.width, impl_->scale);
     const int pixel_height = pixelSize(client_size.height, impl_->scale);
     ensureBackbuffer(pixel_width, pixel_height);
-    if (!impl_->backbuffer || impl_->backbuffer->GetLastStatus() != Gdiplus::Ok) {
+    if (!impl_->backbuffer || !impl_->backbuffer_graphics ||
+        impl_->backbuffer->GetLastStatus() != Gdiplus::Ok) {
         return;
     }
 
-    Gdiplus::Graphics graphics(impl_->backbuffer.get());
-    configureGraphics(graphics);
-    graphics.ScaleTransform(impl_->scale, impl_->scale);
-    Painter painter(static_cast<void*>(&graphics), impl_->scale);
-    painter.clipRect({0.0f, 0.0f, client_size.width, client_size.height});
-
     const Rect full{0.0f, 0.0f, client_size.width, client_size.height};
-    const Rect dirty = impl_->dirty_full ? full : impl_->dirty.intersected(full);
+    Rect dirty = impl_->dirty_full ? full : impl_->dirty.intersected(full);
+    if (dirty.isEmpty()) {
+        // A WM_PAINT without a recorded dirty region must still be correct.
+        dirty = full;
+    }
     impl_->dirty_full = false;
     impl_->dirty = {};
-    painter.fillRect(dirty, theme().palette.window);
-    paintContent(painter, dirty);
+    paintScene(static_cast<void*>(impl_->backbuffer_graphics.get()), impl_->scale, dirty);
 
+    // Blit only the dirty rectangle instead of the whole backbuffer. This is
+    // the common case for animations (progress bars, sliders, caret blinking).
+    const auto clamp_pixel = [](float value, int maximum) {
+        return std::clamp(static_cast<int>(std::lround(value)), 0, maximum);
+    };
+    const int left = clamp_pixel(dirty.x * impl_->scale, pixel_width);
+    const int top = clamp_pixel(dirty.y * impl_->scale, pixel_height);
+    const int right = clamp_pixel((dirty.x + dirty.width) * impl_->scale, pixel_width);
+    const int bottom = clamp_pixel((dirty.y + dirty.height) * impl_->scale, pixel_height);
+    if (right <= left || bottom <= top) {
+        return;
+    }
     Gdiplus::Graphics screen(dc);
     screen.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
     screen.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
-    screen.DrawImage(impl_->backbuffer.get(), 0, 0, pixel_width, pixel_height);
+    screen.DrawImage(impl_->backbuffer.get(), Gdiplus::Rect(left, top, right - left, bottom - top), left, top,
+                     right - left, bottom - top, Gdiplus::UnitPixel);
 }
 
 Image Window::renderToImage(float scale_override) {
@@ -736,14 +754,65 @@ Image Window::renderToImage(float scale_override) {
         return {};
     }
     Gdiplus::Graphics graphics(data->bitmap.get());
+    paintScene(static_cast<void*>(&graphics), render_scale,
+               {0.0f, 0.0f, client_size.width, client_size.height});
+    return Image(std::move(data));
+}
+
+void Window::paintScene(void* native_graphics, float render_scale, Rect dirty) {
+    if (native_graphics == nullptr || !impl_->content) {
+        return;
+    }
+    auto& graphics = *static_cast<Gdiplus::Graphics*>(native_graphics);
+    graphics.ResetTransform();
+    graphics.ResetClip();
     configureGraphics(graphics);
     graphics.ScaleTransform(render_scale, render_scale);
     Painter painter(static_cast<void*>(&graphics), render_scale);
+    const Size client_size = impl_->client_dip;
     painter.clipRect({0.0f, 0.0f, client_size.width, client_size.height});
     const Rect full{0.0f, 0.0f, client_size.width, client_size.height};
-    painter.fillRect(full, theme().palette.window);
-    paintContent(painter, full);
-    return Image(std::move(data));
+    const Rect target = dirty.isEmpty() ? full : dirty.intersected(full);
+    if (target.isEmpty()) {
+        return;
+    }
+    painter.fillRect(target, theme().palette.window);
+    paintContent(painter, target);
+}
+
+Status Window::renderInto(Image& target, float scale_override) {
+    return renderIntoRegion(target, Rect{0.0f, 0.0f, 0.0f, 0.0f}, scale_override);
+}
+
+Status Window::renderInto(Image& target, Rect dirty, float scale_override) {
+    return renderIntoRegion(target, dirty, scale_override);
+}
+
+Status Window::renderIntoRegion(Image& target, Rect dirty, float scale_override) {
+    if (!impl_->content) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "window has no content"));
+    }
+    if (target.isNull() || !target.data_ || !target.data_->bitmap) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "target image is empty"));
+    }
+    ensureLayout();
+    const Size client_size = impl_->client_dip;
+    if (client_size.isEmpty()) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "window has no client area"));
+    }
+    const float render_scale = scale_override > 0.0f ? scale_override : impl_->scale;
+    const int expected_width = pixelSize(client_size.width, render_scale);
+    const int expected_height = pixelSize(client_size.height, render_scale);
+    if (static_cast<int>(target.data_->bitmap->GetWidth()) != expected_width ||
+        static_cast<int>(target.data_->bitmap->GetHeight()) != expected_height) {
+        return std::unexpected(Error::make(
+            ErrorCode::InvalidArgument,
+            std::format("target image must be {}x{} pixels for scale {:.2f}", expected_width,
+                        expected_height, render_scale)));
+    }
+    Gdiplus::Graphics graphics(target.data_->bitmap.get());
+    paintScene(static_cast<void*>(&graphics), render_scale, dirty);
+    return {};
 }
 
 Status Window::saveScreenshot(const std::filesystem::path& file, float scale_override) {
@@ -802,7 +871,13 @@ void Window::updateHovered(Point position) {
     if (!impl_->content) {
         return;
     }
-    Widget* hovered = impl_->content->hitTest(position);
+    updateHovered(position, impl_->content->hitTest(position));
+}
+
+void Window::updateHovered(Point position, Widget* hovered) {
+    if (!impl_->content) {
+        return;
+    }
     if (hovered == impl_->hover_widget) {
         return;
     }
@@ -907,11 +982,11 @@ void Window::requestFocusTraversal(bool backwards) {
         return;
     }
     std::vector<Widget*> chain;
-    for (Widget& widget : impl_->content->preorder()) {
+    impl_->content->forEachPreorder([&chain](Widget& widget) {
         if (hasFocusPolicy(widget.focusPolicy(), FocusPolicy::Tab) && widget.isVisible() && widget.isEnabled()) {
             chain.push_back(&widget);
         }
-    }
+    });
     if (chain.empty()) {
         return;
     }
@@ -933,13 +1008,12 @@ void Window::mouseMove(Point position, Modifier modifiers) {
     if (!impl_->content) {
         return;
     }
+    Widget* hit = nullptr;
     if (impl_->capture_widget == nullptr) {
-        updateHovered(position);
+        hit = impl_->content->hitTest(position);
+        updateHovered(position, hit);
     }
-    Widget* target = impl_->capture_widget;
-    if (target == nullptr) {
-        target = impl_->content->hitTest(position);
-    }
+    Widget* target = impl_->capture_widget != nullptr ? impl_->capture_widget : hit;
     if (target == nullptr) {
         return;
     }
@@ -979,6 +1053,7 @@ void Window::mousePress(Point position, MouseButton button, Modifier modifiers, 
             break;
         }
     }
+    // Re-hit-test after dispatch: handlers may have added/removed widgets.
     updateHovered(position);
 }
 
@@ -1126,9 +1201,13 @@ void Window::updateDarkTitleBar() {
         return;
     }
     const BOOL dark = (impl_->options.darkTitleBar && theme().isDark()) ? TRUE : FALSE;
+    if (impl_->applied_dark_title.has_value() && *impl_->applied_dark_title == (dark != FALSE)) {
+        return;  // Avoid a DWM call + SetWindowPos(FRAMECHANGED) per theme switch.
+    }
     if (FAILED(::DwmSetWindowAttribute(impl_->hwnd, kDarkModeAttribute, &dark, sizeof(dark)))) {
         ::DwmSetWindowAttribute(impl_->hwnd, kDarkModeAttributeLegacy, &dark, sizeof(dark));
     }
+    impl_->applied_dark_title = dark != FALSE;
     ::SetWindowPos(impl_->hwnd, nullptr, 0, 0, 0, 0,
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }

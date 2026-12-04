@@ -17,6 +17,18 @@ Result<Image> Image::loadFromFile(const std::filesystem::path& file) {
     return Image(std::move(data));
 }
 
+Image Image::create(int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return {};
+    }
+    auto data = std::make_shared<detail::ImageData>();
+    data->bitmap = std::make_unique<Gdiplus::Bitmap>(width, height, PixelFormat32bppPARGB);
+    if (data->bitmap->GetLastStatus() != Gdiplus::Ok) {
+        return {};
+    }
+    return Image(std::move(data));
+}
+
 Size Image::size() const noexcept {
     if (!data_ || !data_->bitmap) {
         return {};

@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
 
-#include "aurora/theme/theme.hpp"
 #include "aurora/widgets/widget.hpp"
 
 namespace aurora {
+
+enum class ColorRole : std::uint8_t;
 
 // Generic container: optionally paints a rounded card background / border and
 // arranges its children through its Layout inside the padding box.

@@ -26,4 +26,8 @@ struct ImageData {
     std::unique_ptr<Gdiplus::Bitmap> bitmap;
 };
 
+// Releases painter caches (measurement surface, rounded-rect paths, text cache)
+// that own GDI+ objects. Must be called before GdiplusShutdown().
+void clearPainterCaches() noexcept;
+
 }  // namespace aurora::detail

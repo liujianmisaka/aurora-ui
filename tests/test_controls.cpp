@@ -15,6 +15,7 @@
 #include "aurora/app/window.hpp"
 #include "aurora/core/signal.hpp"
 #include "aurora/paint/image.hpp"
+#include "aurora/theme/theme.hpp"
 #include "aurora/widgets/button.hpp"
 #include "aurora/widgets/checkbox.hpp"
 #include "aurora/widgets/panel.hpp"
