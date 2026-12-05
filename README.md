@@ -5,7 +5,7 @@
 Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt**（Widget 树、布局、信号槽、主题、DPI）与 **MFC**（Win32 消息驱动），但**全部自绘**，不依赖 Qt / MFC / .NET / Direct2D。
 
 - **纯 C++23 + 真正的 C++ modules**：公共 API 是单个 `export module aurora;`（`src/aurora.cppm`，全部声明在 module purview）；实现由 `src/**/*.cpp` 的 36 个 module implementation units 提供。消费者只需 `import aurora;`，无 moc、无反射、无代码生成。
-- **MSVC 19.44 + Visual Studio 18 生成器**：`/std:c++latest`、`/W4 /WX`、真实 modules；标准库以头文件方式进入模块 GMF（不使用 `import std`，因为 VS 生成器不支持 std 模块），Win32/GDI+ 代码全部位于 module implementation units。
+- **MSVC 19.51 + Ninja + import std**：真实 module 接口/实现单元与标准库模块；`/std:c++latest`、`/W4 /WX`。另外提供 `compile-commands` preset（clang-cl）生成 `compile_commands.json` 供编辑器智能提示。
 - **性能可测量**：内置 `aurora_benchmarks`（构造/布局/绘制/事件/文本/主题/局部重绘）；GDI+ 双缓冲、脏矩形 blit、文本测量/圆角路径/StringFormat 缓存。详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
 - **Win32 + GDI+**：窗口、消息、DPI、DWM 暗色标题栏走 Win32；绘制走 GDI+（抗锯齿、圆角、渐变、PNG 编解码）。公共头文件**不包含** `<windows.h>`。
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
@@ -50,7 +50,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 ## 性能与模块化
 
 - **基准可复现**：`aurora_benchmarks` 覆盖构造/布局/绘制/事件/文本测量/主题切换/局部重绘；详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
-- **Release 关键数字**（MSVC 19.44 x64；1180×820 DIP 场景，约 90 控件）：鼠标事件 ~0.4 µs、Tab 焦点链 ~0.4 µs、重复文本测量 ~0.2 µs、场景构造 ~28.5 µs；全窗绘制 ~3.3 ms，主要成本仍是 GDI+ 软件光栅（500 次 DrawString ≈ 11.2 ms）。
+- **Release 关键数字**（MSVC 19.51 x64；1180×820 DIP 场景，约 90 控件）：鼠标事件 ~0.3 µs、Tab 焦点链 ~0.3 µs、重复文本测量 ~0.2 µs、场景构造 ~27.9 µs；全窗绘制 ~3.3 ms，主要成本仍是 GDI+ 软件光栅（500 次 DrawString ≈ 11 ms）。
 - **已优化路径**：GDI+ 画刷/画笔/StringFormat/圆角路径/文本测量缓存、backbuffer `Graphics` 复用、只 blit 脏矩形、`renderInto(Image&, dirty)` 局部渲染、无协程的 `forEachPreorder`、布局 dirty 标记、hover 命中复用、DWM 暗色标题状态缓存。
 - **模块化**：单个公共模块 `aurora`；`src/aurora.cppm` + 36 个 implementation units；`aurora_module_layers` CTest 校验模块结构，`aurora_module_smoke` 纯 `import aurora;` 冒烟。工具链/模块说明见 [docs/06-MSVC-工具链.md](docs/06-MSVC-工具链.md)。
 
@@ -83,10 +83,10 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 | 项目 | 要求 | 说明 |
 |---|---|---|
 | 操作系统 | **Windows 10 版本 2004（build 19041）及以上 / Windows 11，x64** | 使用 per-monitor DPI v2、DWM 暗色标题栏；Windows 7/8 未支持 |
-| 编译器 | **MSVC 19.40+**（实测 19.44.35215 / VS 2022-18 Professional） | 使用真实 C++ modules；CMake 配置阶段检查 MSVC |
-| CMake | **>= 4.2**（实测 4.3.2） | 使用 `FILE_SET CXX_MODULES` 与 CMake Presets v6 |
-| 生成器 | **Visual Studio 18 2026**（x64） | 多配置生成器；无需先打开 Developer Command Prompt |
-| 工具链 | Visual Studio C++ workload + Windows 10/11 SDK | 标准库头以文本方式进入模块 GMF（VS 生成器不支持 std 模块，因此不使用 `import std`） |
+| 编译器 | **MSVC 19.40+**（实测 19.51.36252 / VS 2022-18 Professional） | Ninja + `import std`；CMake 配置阶段检查 MSVC |
+| CMake | **>= 4.2**（实测 4.3.2） | `FILE_SET CXX_MODULES`、`CXX_MODULE_STD` 与 CMake Presets v6 |
+| 生成器 | **Ninja** | 单配置；`cmake/msvc-toolchain.cmake` 自动定位 MSVC/SDK，无需 Developer Prompt |
+| 工具链 | Visual Studio C++ workload + Windows 10/11 SDK | `cmake/msvc-toolchain.cmake` 自动发现；`import std` 由 CMake 构建 `std`/`std.compat` BMI |\n| 可选（IntelliSense） | clang-cl 22+ | `compile-commands` preset 生成 compile_commands.json；不参与实际构建 |
 | PowerShell | Windows PowerShell 5.1 或 PowerShell 7+ | `scripts/*.ps1` 同时兼容两者 |
 
 运行时依赖仅为系统自带的 Win32 / GDI+ / DWM 等 DLL（`gdiplus`、`user32`、`gdi32`、`ole32`、`dwmapi`、`imm32` 等，由 CMake 自动链接），静态库本身无第三方依赖。
@@ -96,56 +96,71 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 在项目根目录（`README.md` 所在目录）打开 PowerShell：
 
 ```powershell
-# 1. 配置（Debug，自动选择 VS 18 2026 x64 生成器）
-cmake --preset debug
+# 1. 配置 MSVC + Ninja（import std，Debug）
+cmake --preset msvc
 
 # 2. 构建
-cmake --build --preset debug
+cmake --build --preset msvc
 
 # 3. 运行 hello 示例（GUI 窗口）
-.\build\debug\bin\hello.exe
+.\build\msvc\bin\hello.exe
 
 # 4. 运行 gallery 控件画廊（交互式）
-.\build\debug\bin\gallery.exe
+.\build\msvc\bin\gallery.exe
 
 # 5. 生成 gallery 离线截图（离屏渲染，无需可见窗口；输出到 docs/screenshots）
-.\build\debug\bin\gallery.exe --screenshot docs\screenshots
+.\build\msvc\bin\gallery.exe --screenshot docs\screenshots
 
 # 6. 运行测试（120 用例 + module smoke + module gate）
-ctest --preset debug
+ctest --preset msvc
 
-# 7. 性能基准（推荐 release）
-cmake --preset release
-cmake --build --preset release
-.\build\release\bin\aurora_benchmarks.exe
+# 7. Release 构建与性能基准
+cmake --preset msvc-release
+cmake --build --preset msvc-release
+.\build\msvc-release\bin\aurora_benchmarks.exe
+
+# 8. IntelliSense：生成 compile_commands.json（不构建；供 clangd/编辑器使用）
+cmake --preset compile-commands
+# 输出：build/compile-commands/compile_commands.json（.clangd 已指向该目录）
 ```
 
-Release 版本把 `debug` 换成 `release`（多配置生成器由 preset 自动传 `--config`）。产物目录：
+产物目录：
 
 ```
-build/<preset>/
-├─ bin/    # hello.exe、gallery.exe、module_demo.exe、aurora_tests.exe、aurora_module_smoke.exe
-└─ lib/    # aurora.lib
+build/msvc/                 # Debug 构建
+build/msvc-release/         # Release 构建
+build/compile-commands/     # 仅 compile_commands.json（clang-cl 工具链，不参与实际构建）
 ```
 
-常用 CMake 开关（在配置命令后追加）：
+`bin/` 与 `lib/` 在 `build/<msvc-preset>/` 下。常用开关：
 
 ```powershell
-cmake --preset debug -DAURORA_BUILD_EXAMPLES=OFF      # 不构建示例
-cmake --preset debug -DAURORA_BUILD_TESTS=OFF         # 不构建测试
-cmake --preset debug -DAURORA_BUILD_BENCHMARKS=OFF    # 不构建性能基准
-cmake --preset debug -DAURORA_WARNINGS_AS_ERRORS=OFF  # 临时关闭 /WX（默认 ON）
+cmake --preset msvc -DAURORA_BUILD_EXAMPLES=OFF      # 不构建示例
+cmake --preset msvc -DAURORA_BUILD_TESTS=OFF         # 不构建测试
+cmake --preset msvc -DAURORA_BUILD_BENCHMARKS=OFF    # 不构建性能基准
+cmake --preset msvc -DAURORA_WARNINGS_AS_ERRORS=OFF  # 临时关闭 /WX（默认 ON）
 ```
+
+### 两套预设的职责
+
+| Preset | 编译器/生成器 | 作用 |
+|---|---|---|
+| `msvc` / `msvc-release` | MSVC + Ninja | **真实构建**：`import std`、module implementation units、测试/示例/benchmark |
+| `compile-commands` | clang-cl + Ninja（仅 configure） | **智能提示**：生成 `build/compile-commands/compile_commands.json`，`.clangd` 已配置 |
+
+`compile-commands` preset 使用 clang-cl 只为给 clangd 提供编译参数；它不参与库的构建。
+MSVC 的 std/aurora BMI 是 MSVC 私有格式，clangd 对 module 语义的解析能力取决于其版本；
+实际构建、链接与测试始终以 `msvc` preset 为准。
 
 ### 模块化引入
 
-公共 API 是一个真正的 C++ module：
+公共 API 是一个真正的 C++ module，标准库也使用 `import std`：
 
 ```cpp
 #include <windows.h>   // 需要 Win32 类型的入口 TU 照常包含系统头
-#include <memory>
 
-import aurora;        // 公共 API 全部由 src/aurora.cppm 在 module purview 声明
+import std;            // 标准库模块
+import aurora;         // 公共 API 全部由 src/aurora.cppm 在 module purview 声明
 
 int main() {
     aurora::Application application;
@@ -158,19 +173,22 @@ int main() {
 
 说明：
 
-- 模块接口是 **`src/aurora.cppm`**；实现是 `src/**/*.cpp` 的 module implementation units（`module aurora;`）。
-- 模块 GMF 以文本方式包含标准库头，**没有 `import std`**；消费者需要用标准库时正常 `#include <...>`。
-- MSVC 允许 `#include <windows.h>` 与 `import aurora;` 出现在同一 TU；示例/测试都采用这种写法。
+- 模块接口是 **`src/aurora.cppm`**（`export module aurora; import std;`）；实现是 `src/**/*.cpp` 的
+  module implementation units（`module aurora; import std;`）。
+- MSVC 允许 `#include <windows.h>` 与 `import std;` / `import aurora;` 出现在同一 TU；
+  示例/测试都采用这种写法。
+- 构建系统使用 Ninja + MSVC，因为 CMake 的 Visual Studio 生成器不支持 `CXX_MODULE_STD`；
+  IntelliSense 走单独的 `compile-commands` preset。
 
 ### 用脚本（等价封装）
 
 ```powershell
-.\scripts\build.ps1                          # 配置 + 构建 debug
-.\scripts\build.ps1 -Preset release -Clean   # 清掉 build/release 后重新构建
-.\scripts\test.ps1                           # 构建 + ctest --preset debug --output-on-failure
+.\scripts\build.ps1                          # 配置 + 构建 msvc
+.\scripts\build.ps1 -Preset msvc-release -Clean # 清掉 build/msvc-release 后重新构建
+.\scripts\test.ps1                           # 构建 + ctest --preset msvc
 .\scripts\test.ps1 -NoBuild -TestFilter aurora
 .\scripts\screenshot.ps1                     # gallery --screenshot 输出到 docs/screenshots/
-.\scripts\bench.ps1 -Preset release          # 构建并运行性能基准
+.\scripts\bench.ps1 -Preset msvc-release     # 构建并运行性能基准
 ```
 
 若提示脚本被禁止运行，可绕过执行策略：
@@ -185,11 +203,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1
 
 ```cmake
 cmake_minimum_required(VERSION 4.2)
+set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
 project(MyApp LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES ON)
+set(CMAKE_CXX_MODULE_STD ON)
 
 # 只引入库，不构建 Aurora 自己的示例和测试
 set(AURORA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -204,7 +224,7 @@ set_target_properties(my_app PROPERTIES WIN32_EXECUTABLE TRUE)
 target_link_options(my_app PRIVATE /ENTRY:wWinMainCRTStartup)
 ```
 
-消费 TU 直接 `import aurora;`（并在需要时包含 `<windows.h>`/标准库头）。
+消费 TU 直接 `import std; import aurora;`（并在需要时包含 `<windows.h>`）。
 
 ## 最小示例
 
@@ -417,16 +437,18 @@ if (!image.isNull()) {
 ```
 aurora-ui/
 ├─ CMakeLists.txt / CMakePresets.json
-├─ cmake/AuroraHelpers.cmake           # MSVC 警告/示例/测试辅助函数
+├─ cmake/AuroraHelpers.cmake           # 警告/示例/测试辅助函数
+├─ cmake/msvc-toolchain.cmake          # 自动发现 MSVC/SDK，Ninja 构建
+├─ .clangd                             # compile_commands -> build/compile-commands
 ├─ src/
-│  ├─ aurora.cppm                      # 公共 module 接口：全部 API 声明（module purview）
+│  ├─ aurora.cppm                      # 公共 module 接口：export module aurora; import std;
 │  ├─ core/ paint/ theme/ layout/ widgets/ app/ detail/
-│  │                                   # 36 个 module implementation units（module aurora;）
-│  └─ internal/                        # 文本内部头 + std/platform GMF prelude
+│  │                                   # 36 个 module implementation units（module aurora; import std;）
+│  └─ internal/                        # 文本内部头 + platform prelude
 ├─ include/aurora/                     # 迁移参考/旧头文件（构建不读取，source of truth 是 src/aurora.cppm）
 ├─ tests/
 │  ├─ aurora_test.hpp                  # CTest 轻量框架
-│  ├─ module/                          # 只使用 `import aurora;` 的 module smoke
+│  ├─ module/                          # 只使用 import std/aurora 的 module smoke
 │  └─ *.cpp                            # 120 用例 / 1300 checks
 ├─ examples/hello, gallery, module_demo
 ├─ benchmarks/                         # aurora_benchmarks
@@ -434,7 +456,8 @@ aurora-ui/
 └─ scripts/                            # build/test/screenshot/bench 辅助
 ```
 
-编译产物在 `build/<preset>/{bin,lib}`（已被 `.gitignore` 忽略）。
+编译产物在 `build/msvc{,-release}/{bin,lib}`（已被 `.gitignore` 忽略）；IntelliSense 数据库在
+`build/compile-commands/compile_commands.json`。
 
 ## C++23 特性
 
@@ -453,7 +476,7 @@ aurora-ui/
 | `std::print` / `std::println` | ❌ 禁用 | 当前输出统一使用 `std::format` + `std::fprintf` / `std::cout`，避免不同 STL/工具链差异 |
 | C++ modules | ✅ 真实模块实现 | `src/aurora.cppm` 在 module purview 声明全部 API；`src/**/*.cpp` 是 module implementation units；消费者 `import aurora;`，详见 [docs/06](docs/06-MSVC-工具链.md) |
 
-其他约定：MSVC `/std:c++latest`、`/W4 /WX`；标准库头文本进入模块 GMF（不使用 `import std`），消费者按需包含标准头。
+其他约定：MSVC `/std:c++latest`、`/W4 /WX`；标准库以 `import std;` 使用。
 
 ## 与 Qt / MFC 对比
 
@@ -497,7 +520,7 @@ aurora-ui/
 - **其他非目标**：原生控件嵌入、多线程 UI、跨平台、可视化设计器、资源编译器、字符串国际化（预留位置，不实现）。
 - **工程化**：仓库未提供 `install` / `find_package` 导出，集成方式是 `add_subdirectory`；无 CI 配置。
 - **日志**：暂无统一日志设施；需要时用 `std::format` + `std::fprintf` / `OutputDebugStringW`。
-- **工具链**：当前仅支持 **MSVC 19.40+ + Visual Studio 18 2026 生成器**；标准库使用文本头而非 `import std`（VS 生成器限制）。
+- **工具链**：当前仅支持 **MSVC 19.40+ + Ninja**。CMake 的 Visual Studio 生成器不支持 `CXX_MODULE_STD`，因此不使用 VS 生成器；`compile-commands` preset 只生成 IntelliSense 数据库，不参与构建。
 - **旧头文件**：`include/aurora/` 保留作迁移参考，构建与消费者不再使用；API 的 source of truth 是 `src/aurora.cppm`。
 - **构建警告**：库/示例/测试统一 `/W4 /WX`；新增代码必须零警告。
 
@@ -510,7 +533,7 @@ aurora-ui/
 | M3 | 文本与滚动控件（TextBox/ListBox/ScrollBar/ScrollView/ComboBox） | ✅ |
 | M4 | 复杂控件（TabView/MenuBar/Dialog/MessageDialog）+ `gallery` + `--screenshot` 视觉审查 | ✅ |
 | M5 | 测试套件（120 用例 / 1300 checks，含控件交互、高 DPI 像素回归、局部渲染一致性、gallery 冒烟）、完整文档、R1 审查修复 | ✅ |
-| M6 | 性能基准与优化、真实 C++ modules（接口 + 36 个实现单元）、MSVC 19.44 / VS18 工具链 | ✅ |
+| M6 | 性能基准与优化、真实 C++ modules（接口 + 36 个实现单元 + import std）、MSVC/Ninja 双预设（构建 + compile_commands） | ✅ |
 | 后续 | IME、可访问性、高对比度、Direct2D/DirectWrite 后端、文本/控件光栅缓存、延迟销毁机制、图表等高级控件、安装包与 CMake 导出 | ⏳ |
 
 ## 文档
@@ -522,7 +545,7 @@ aurora-ui/
 | [docs/03-控件与实现约定.md](docs/03-控件与实现约定.md) | 控件 API 契约、实现约定、逐控件验收标准、已知限制 |
 | [docs/04-审查与修正记录.md](docs/04-审查与修正记录.md) | 设计/实现/审查/修正循环记录，包括 R1 独立审查与回归验证 |
 | [docs/05-性能与模块化.md](docs/05-性能与模块化.md) | 基准方法、热点分解、优化前后数据、模块迁移、依赖方向与模块消费 gate |
-| [docs/06-MSVC-工具链.md](docs/06-MSVC-工具链.md) | MSVC 19.44 / Visual Studio 18 工具链、真实 module 架构、标准库/Windows 头处理与复现命令 |
+| [docs/06-MSVC-工具链.md](docs/06-MSVC-工具链.md) | MSVC 19.51 + Ninja + import std、真实 module 架构、两套预设与复现命令 |
 
 ## 脚本
 
@@ -531,7 +554,7 @@ aurora-ui/
 | [`scripts/build.ps1`](scripts/build.ps1) | 配置 + 构建指定 preset；`-Clean` 先删除 `build/<preset>`；失败返回非零退出码 |
 | [`scripts/test.ps1`](scripts/test.ps1) | 构建（可 `-NoBuild` 跳过）后运行 `ctest --preset <preset> --output-on-failure`；支持 `-TestFilter` |
 | [`scripts/screenshot.ps1`](scripts/screenshot.ps1) | 调用 `gallery --screenshot <dir>` 输出离线截图；默认输出到 `docs/screenshots/`，支持 `-Preset` / `-OutDir` / `-FailIfMissing` |
-| [`scripts/bench.ps1`](scripts/bench.ps1) | 构建并运行 `aurora_benchmarks`；默认 release，支持 `-Preset debug/release` / `-NoBuild` |
+| [`scripts/bench.ps1`](scripts/bench.ps1) | 构建并运行 `aurora_benchmarks`；默认 msvc-release，支持 `-Preset msvc/msvc-release` / `-NoBuild` |
 | [`scripts/capture-window.ps1`](scripts/capture-window.ps1) | 开发期内用 `PrintWindow` 抓取 `hello.exe` 窗口的辅助脚本 |
 
 脚本均用 Windows PowerShell 5.1 / PowerShell 7 兼容语法编写，自动定位项目根，无硬编码绝对路径。截图模式：`gallery --screenshot <dir>` 在目录下生成 `gallery-light.png`、`gallery-light@1.5x.png`、`gallery-dark.png`、`gallery-dark@1.5x.png`，以及与交互态/对话框相关的 `gallery-light-hover.png`、`gallery-light-focus.png`、`gallery-dark-hover.png`、`gallery-dialog.png`；脚本会校验目录内确实产生了 PNG。
@@ -546,13 +569,17 @@ aurora-ui/
       /DUNICODE /D_UNICODE /DNOMINMAX /DWIN32_LEAN_AND_MEAN `
       /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 src\widgets\label.cpp
    ```
-4. **验证**：`cmake --build --preset debug` + `ctest --preset debug` 全绿；新控件/示例需可运行、可截图。
+4. **验证**：`cmake --build --preset msvc` + `ctest --preset msvc` 全绿；新控件/示例需可运行、可截图。
 5. **不要修改** 共享构建文件与模块接口（`CMakeLists.txt`、`src/aurora.cppm` 等）除非任务明确授权；新 `.cpp` 实现单元会被 CMake 的 GLOB 自动收集。
 6. 修 bug 请附最小复现；视觉问题附 light/dark + DPI 缩放截图。
 
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
+
+
+
 
 
 

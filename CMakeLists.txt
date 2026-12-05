@@ -1,27 +1,43 @@
 cmake_minimum_required(VERSION 4.2)
 
+# CMake 4.3 still gates `import std;` behind an experimental activation UUID;
+# it must be set before the CXX toolchain is discovered.
+set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
+
 project(AuroraUI
     VERSION 0.3.0
-    DESCRIPTION "Aurora UI - a modern C++23 Windows UI toolkit (C++ modules + MSVC)"
+    DESCRIPTION "Aurora UI - a modern C++23 Windows UI toolkit (C++ modules + import std)"
     LANGUAGES CXX)
 
 if(NOT WIN32)
     message(FATAL_ERROR "Aurora UI is a Windows-only toolkit (Win32 + GDI+).")
 endif()
 
-if(NOT MSVC)
-    message(FATAL_ERROR "Aurora UI now targets MSVC x64 (Visual Studio 18 2026); found "
+option(AURORA_TOOLING_ONLY "Configure only for compile_commands.json (clang-cl; no build)" OFF)
+
+if(AURORA_TOOLING_ONLY)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "AURORA_TOOLING_ONLY requires clang-cl; found "
+                            "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}.")
+    endif()
+elseif(NOT MSVC)
+    message(FATAL_ERROR "Aurora UI targets MSVC 19.40+ with Ninja; found "
                         "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}.")
-endif()
-if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 19.40)
-    message(FATAL_ERROR "Aurora UI requires MSVC 19.40+ / VS 2022 17.10+; found "
-                        "${CMAKE_CXX_COMPILER_VERSION}.")
+elseif(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 19.40)
+    message(FATAL_ERROR "Aurora UI requires MSVC 19.40+; found ${CMAKE_CXX_COMPILER_VERSION}.")
 endif()
 
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-set(CMAKE_CXX_SCAN_FOR_MODULES ON)
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
-add_compile_options(/utf-8 /Zc:__cplusplus /permissive-)
+if(AURORA_TOOLING_ONLY)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+    set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+else()
+    set(CMAKE_CXX_SCAN_FOR_MODULES ON)
+    set(CMAKE_CXX_MODULE_STD ON)
+endif()
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+    add_compile_options(/utf-8 /Zc:__cplusplus /permissive-)
+endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(AuroraHelpers)
@@ -45,15 +61,15 @@ target_compile_definitions(aurora_build_options INTERFACE
     WINVER=0x0A00)
 
 # ---------------------------------------------------------------------------
-# Library: one exported module `aurora`.
+# Library: one exported module `aurora`, built with Ninja + MSVC.
 #
-#   src/aurora.cppm      module interface: all public declarations
-#   src/**/*.cpp         module implementation units (`module aurora;`)
-#   src/internal/        textual internal headers + std/platform preludes
+#   src/aurora.cppm      module interface: public declarations + import std
+#   src/**/*.cpp         module implementation units (`module aurora; import std;`)
+#   src/internal/        textual internal headers + platform prelude
 #
-# Consumers write `import aurora;`. Standard headers are included textually
-# (no `import std`) because the Visual Studio CMake generator cannot build the
-# std module; the public API is nevertheless a real C++ module.
+# Public headers are textually included only on the platform side (GMF); the
+# public API itself is the module, and consumers use `import aurora;` +
+# `import std;`.
 # ---------------------------------------------------------------------------
 set(AURORA_MODULE_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/aurora.cppm")
@@ -70,7 +86,9 @@ file(GLOB_RECURSE AURORA_IMPLEMENTATION_SOURCES CONFIGURE_DEPENDS
 add_library(aurora STATIC ${AURORA_IMPLEMENTATION_SOURCES})
 add_library(Aurora::aurora ALIAS aurora)
 
-target_sources(aurora PUBLIC FILE_SET CXX_MODULES FILES ${AURORA_MODULE_FILES})
+if(NOT AURORA_TOOLING_ONLY)
+    target_sources(aurora PUBLIC FILE_SET CXX_MODULES FILES ${AURORA_MODULE_FILES})
+endif()
 
 target_include_directories(aurora PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
@@ -102,9 +120,12 @@ target_link_libraries(aurora PUBLIC
     dwmapi
     imm32)
 
-set_target_properties(aurora PROPERTIES
-    OUTPUT_NAME aurora
-    CXX_SCAN_FOR_MODULES ON)
+set_target_properties(aurora PROPERTIES OUTPUT_NAME aurora)
+if(AURORA_TOOLING_ONLY)
+    set_target_properties(aurora PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+else()
+    set_target_properties(aurora PROPERTIES CXX_SCAN_FOR_MODULES ON)
+endif()
 foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     set_target_properties(aurora PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/lib")
 endforeach()
@@ -127,6 +148,14 @@ message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERS
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
+
+
+
+
+
+
+
 
 
 

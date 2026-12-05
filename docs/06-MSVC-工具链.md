@@ -1,107 +1,137 @@
-# 06 · MSVC 工具链与 C++ modules 架构
+# 06 · MSVC + Ninja + `import std` 工具链与双预设
 
-> 当前工具链：**MSVC 19.44.35215（Visual Studio 2022/18 Professional）+ Visual Studio 18 2026 生成器 + CMake 4.3.2**。
-> 本文记录工具链选择、真实 module 架构、标准库/Windows 头处理方式与验证命令。
-> 历史：项目曾用 GCC 16.2 MinGW 构建，但 GCC/MinGW 的 `std` 模块与 `<windows.h>` 冲突；现按用户要求切换到 MSVC，并把实现单元全部 module 化。
+> 当前工具链：**MSVC 19.51（VS 2022/18 Professional）+ Ninja + CMake 4.3.2**。
+> 实际构建使用 CMake 的 Ninja 生成器和 `CXX_MODULE_STD`；另外提供 clang-cl 的
+> `compile-commands` preset 生成 `compile_commands.json` 供智能提示。
+> 历史：项目曾用 GCC 16.2 MinGW、以及 CMake Visual Studio 生成器；两者都因
+> `import std`/模块限制被替换。
 
 ## 1. 工具链
 
 | 组件 | 版本/路径 |
 |---|---|
-| 编译器 | MSVC 19.44.35215（`cl.exe`，x64） |
-| IDE/生成器 | Visual Studio 18 2026 Professional；CMake generator **Visual Studio 18 2026** |
+| 编译器 | MSVC 19.51.36252（`cl.exe`，x64） |
+| IDE | Visual Studio 2022/18 Professional；仅用于提供 MSVC + Windows SDK |
 | CMake | 4.3.2（要求 >= 4.2） |
+| 生成器 | **Ninja**（`cmake --preset msvc`） |
 | Windows SDK | 10.0.26100.0 |
-| 构建配置 | Debug / Release（多配置生成器） |
+| 构建配置 | Debug / Release（`msvc` / `msvc-release` preset） |\n| IntelliSense | clang-cl 22+（仅 `compile-commands` preset） |
 
-CMakePresets 直接使用 Visual Studio 生成器，因此**不需要**先打开 Developer Command Prompt，也不需要 Ninja。
-`cmake --preset debug` 会自动定位 VS 与 Windows SDK。
+`cmake/msvc-toolchain.cmake` 会自动定位 Visual Studio、最新的 MSVC toolset 和
+Windows SDK，并把 include/lib 搜索路径显式传给编译/链接命令；因此**不需要**
+打开 Developer Command Prompt，也不需要 vcvars64.bat。
 
-## 2. 为什么不是 `import std`
+## 2. 为什么是 Ninja + MSVC
 
-Visual Studio 的 CMake **生成器**当前不支持 `CXX_MODULE_STD`（CMake 明确报
-`Unsupported generator: Visual Studio 18 2026`），因此：
-
-- 模块接口/实现单元**不写** `import std;`；
-- 标准库头以文本方式放入每个 module unit 的 **global module fragment (GMF)**：
-  - `src/internal/std_prelude.hpp`：公共 API 用到的标准库头集合；
-  - `src/internal/platform_prelude.hpp`：`std_prelude` + Win32/GDI+ 头（`windows.h`、`objidl.h`、`gdiplus.h`、`dwmapi.h` 等）。
-- 这仍然是完全真实的 C++ module：公共声明在 module purview，消费者 `import aurora;`，不是 header facade。
-
-如果只使用 Ninja 生成器，可以进一步启用 `import std`（CMake 4.2+ 实验支持）；本仓库优先保证 VS 生成器的开箱可用性。
+- CMake 的 **Visual Studio 生成器不支持 `CXX_MODULE_STD`**（会报
+  `Unsupported generator`），无法构建 `std` 模块。
+- Ninja 生成器 + MSVC 支持 CMake 4.2+ 的 `import std` 实验支持：
+  `CMAKE_EXPERIMENTAL_CXX_IMPORT_STD` + `CMAKE_CXX_MODULE_STD ON`。
+- CMake 会生成 `std`/`std.compat` BMI，并把模块引用自动传给实现单元和消费者。
+- 使用 Ninja 后仍保持单配置：Debug/Release 使用不同 preset 和构建目录。
 
 ## 3. 模块架构
 
 ```text
-src/aurora.cppm                 export module aurora; 全部公共声明（module purview）
-src/core/*.cpp                  module aurora; 实现单元
+src/aurora.cppm                 export module aurora; import std; 全部公共声明
+src/core/*.cpp                  module aurora; import std; 实现单元
 src/paint/*.cpp
 src/theme/*.cpp
 src/layout/*.cpp
 src/widgets/*.cpp
 src/app/*.cpp
 src/detail/native.cpp
-src/internal/std_prelude.hpp    文本标准库 GMF prelude
-src/internal/platform_prelude.hpp
-src/internal/{native,gdi_resources,control_style,window_private}.hpp
-                                文本内部头（去掉了旧 include，依赖 module 声明）
+src/internal/platform_prelude.hpp   GMF：Win32/GDI+ 头
+src/internal/*.hpp                 文本内部头
 ```
 
-- `src/aurora.cppm` 是 API 的 **source of truth**：所有类/模板/函数/枚举声明都在 module purview，`export { ... }` 导出。
-- 每个 `src/**/*.cpp` 首部：
+实现单元首部：
 
 ```cpp
 module;
 
-#include "internal/platform_prelude.hpp"   // GMF：标准库 + Win32/GDI+
+#include "internal/platform_prelude.hpp"   // Win32/GDI+ 在 GMF
+
 module aurora;
 
-#include "internal/native.hpp"             // 可选内部头（内部实现）
-...
+import std;
 ```
 
-- 消费者：
+消费者：
 
 ```cpp
-#include <windows.h>   // 需要 Win32 类型的 TU 可以包含
-#include <memory>
+#include <windows.h>
+import std;
 import aurora;
 ```
 
-- `include/aurora/` 保留为迁移参考/旧头文件，不参与构建，也不作为 API 事实来源。
+- 单元测试、示例、benchmark 全部使用 `import std; import aurora;`。
+- `src/aurora.cppm` 是公共 API 的 source of truth；`include/aurora/` 仅作迁移参考。
+- `tests/check_module_layers.cmake` 检查 36 个实现单元的 `module aurora; import std;` 结构。
 
-## 4. 构建与验证
+## 4. 两套预设
+
+| Preset | 编译器/生成器 | 用途 |
+|---|---|---|
+| `msvc` | MSVC + Ninja | Debug 实际构建（import std） |
+| `msvc-release` | MSVC + Ninja | Release 实际构建 |
+| `compile-commands` | clang-cl + Ninja，仅 configure | 生成 `build/compile-commands/compile_commands.json` 供 clangd/编辑器 |
 
 ```powershell
-# 配置（VS 18 2026 x64；自动检测 MSVC）
-cmake --preset debug
+cmake --preset msvc
+cmake --build --preset msvc
+ctest --preset msvc
 
-# 构建 / 测试
-cmake --build --preset debug
-ctest --preset debug
+cmake --preset msvc-release
+cmake --build --preset msvc-release
+ctest --preset msvc-release
 
-# Release
-cmake --build --preset release
-ctest --preset release
+# 智能提示数据库（不构建库）
+cmake --preset compile-commands
 ```
 
-本机验证结果（最终）：
+`.clangd` 已配置：
 
-- Debug / Release 均 `/W4 /WX` 零警告；
+```yaml
+CompileFlags:
+  CompilationDatabase: build/compile-commands
+```
+
+`compile-commands` 使用 clang-cl 是为了让编辑器获得与 clang 兼容的编译参数；
+它不参与库的构建。MSVC 的 std/aurora BMI 是 MSVC 私有格式，clangd 对模块语义的
+支持取决于版本；实际构建/测试以 `msvc` preset 为准。
+
+## 5. 构建与验证
+
+```powershell
+cmake --preset msvc
+cmake --build --preset msvc
+ctest --preset msvc
+```
+
+本机最终验证：
+
+- Debug/Release 均 `/W4 /WX` 零警告；
 - CTest 3/3：`aurora_tests`（120 用例 / 1300 checks）、`aurora_module_smoke`、`aurora_module_layers`；
-- `gallery --screenshot` 输出的 8 张 PNG 与旧版 SHA-256 逐字节一致；
-- Release 基准：`paint_only_1x` ≈ 3.32 ms、`layout_and_paint_1x` ≈ 3.33 ms、`event_dispatch_mouse_move` ≈ 0.4 µs、`build_scene` ≈ 28.5 µs（1180×820 DIP）。
+- `gallery --screenshot` 输出 8 张 PNG 与旧版 SHA-256 逐字节一致；
+- Release 基准（MSVC 19.51 + import std）：`paint_only_1x` ≈ 3.3 ms、`layout_and_paint_1x` ≈ 3.3 ms、
+  `event_dispatch_mouse_move` ≈ 0.3 µs、`build_scene` ≈ 29.7 µs。
 
-## 5. 常见问题
+## 6. 常见问题
 
-- **找不到 VS/CL**：安装 Visual Studio 2022/18 的 “使用 C++ 的桌面开发” workload；CMakePresets 会自动选择 VS 生成器。
-- **`std` 模块报 unsupported generator**：不要给 VS 生成器开启 `CXX_MODULE_STD`；保持标准库头文本 GMF（本仓库默认）。
-- **Windows 头顺序**：GDI+ 相关标准头需要 `objidl.h` 在 `gdiplus.h` 前；`platform_prelude.hpp` 已处理。
-- **C4996 / getenv**：MSVC 下使用 `_dupenv_s`（painter 缓存 A/B 开关已改）。
-- **旧头文件**：`include/aurora/` 不参与构建；修改 API 请改 `src/aurora.cppm` 与对应实现单元。
+- **找不到 MSVC/Windows SDK**：安装 Visual Studio 的“使用 C++ 的桌面开发”workload；
+  `cmake/msvc-toolchain.cmake` 会自动发现。
+- **`Unsupported generator: Visual Studio ...`**：不要用 VS 生成器；本仓库已固定
+  Ninja + `CXX_MODULE_STD`。
+- **`import std` 报 module 未找到**：确认使用 `msvc` preset（Ninja），不要复用旧
+  VS 生成器构建目录；删除对应 `build/<preset>` 后重配置。
+- **IntelliSense 报 `module 'aurora' not found`**：clangd 无法读取 MSVC BMI；
+  可先继续用 `compile_commands` 做头文件/符号索引，完整模块语义需要 MSVC 工具链。
+- **旧头文件**：`include/aurora/` 不参与构建；修改 API 请改 `src/aurora.cppm` 和实现单元。
 
-## 6. 与 GCC 16.2 的关系
+## 7. 与 GCC 16.2 的关系
 
-仓库历史中曾完成 GCC 16.2.0 源码构建（安装到 `D:\Tools\gcc`）并验证 `import std`；但 GCC 16.2 MinGW
-的 `import std` 与 `<windows.h>` 无法在同一 TU 共存（详见历史记录）。MSVC 工具链解决了这个问题，
-当前 CMake 配置仅接受 MSVC；GCC 相关 presets/脚本已移除。
+仓库历史中曾完成 GCC 16.2.0 源码构建并验证 `import std`；但 GCC 16.2 MinGW 的
+`import std` 与 `<windows.h>` 无法在同一 TU 共存。当前只保留 MSVC + Ninja；
+GCC presets/脚本已移除。
+

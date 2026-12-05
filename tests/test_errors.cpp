@@ -1,9 +1,9 @@
-#include "aurora_test.hpp"
-#include <cstdint>
-#include <string>
-#include <string_view>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Tests for Error / ErrorCode / win32ErrorMessage and the std::expected based
 // Result/Status aliases.

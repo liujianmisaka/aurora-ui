@@ -1,8 +1,9 @@
-#include "aurora_test.hpp"
-#include <string>
-#include <string_view>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Unit tests for UTF-8 <-> UTF-16 conversion and ASCII string helpers.
 

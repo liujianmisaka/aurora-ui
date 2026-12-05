@@ -1,8 +1,7 @@
 #include <windows.h>
 #include <cstdio>
-#include <memory>
-#include <string>
 
+import std;
 import aurora;
 
 // Aurora UI "hello" example: minimal window with a custom painted widget.
@@ -63,4 +62,3 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
         return 1;
     }
 }
-

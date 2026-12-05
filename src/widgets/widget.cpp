@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 namespace aurora {
 
 Widget::Widget() : type_name_("Widget") {}

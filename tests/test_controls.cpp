@@ -1,9 +1,9 @@
-#include "aurora_test.hpp"
-#include <string>
-#include <utility>
-#include <vector>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Control-level integration tests for the basic interactive widgets:
 // Button, CheckBox, RadioButton, Slider and ProgressBar.

@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 namespace aurora {
 
 Panel::Panel() : Widget("Panel") {}

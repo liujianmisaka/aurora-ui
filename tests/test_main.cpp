@@ -1,8 +1,9 @@
-#include <exception>
-#include <iostream>
-#include "aurora_test.hpp"
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Test runner entry point.
 //

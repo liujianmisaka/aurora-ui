@@ -1,8 +1,9 @@
-#include "aurora_test.hpp"
-#include <memory>
-#include <string>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Integration tests for container controls: TabView (tab switching, page
 // visibility, keyboard/mouse navigation) and Dialog (construction, body/button

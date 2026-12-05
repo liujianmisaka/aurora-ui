@@ -1,9 +1,9 @@
-#include "aurora_test.hpp"
-#include <cstdint>
-#include <optional>
-#include <string>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Unit tests for core value types: geometry, colors, insets, modifiers and
 // layout constraints. No Application/GDI+ dependency.

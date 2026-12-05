@@ -1,7 +1,9 @@
-#include "aurora_test.hpp"
-#include <string>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // High-DPI rendering regression tests.
 //

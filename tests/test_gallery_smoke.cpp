@@ -1,15 +1,10 @@
-#include "aurora_test.hpp"
-#include <cstddef>
-#include <cstdint>
-#include <filesystem>
-#include <format>
-#include <iostream>
-#include <iterator>
-#include <string>
-#include <vector>
 #include <windows.h>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Gallery screenshot smoke test.
 //

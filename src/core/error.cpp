@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 namespace aurora {
 
 std::string_view errorCodeName(ErrorCode code) noexcept {

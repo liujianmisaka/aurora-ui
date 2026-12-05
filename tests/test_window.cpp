@@ -1,10 +1,9 @@
-#include "aurora_test.hpp"
-#include <cstdint>
-#include <memory>
-#include <string>
-#include <string_view>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Integration tests for aurora::Window using a hidden (never shown) window and
 // programmatic input dispatch. A single aurora::Application instance is created

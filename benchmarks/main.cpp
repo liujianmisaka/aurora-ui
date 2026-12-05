@@ -1,12 +1,6 @@
-#include <algorithm>
-#include <chrono>
-#include <cmath>
 #include <cstdio>
-#include <memory>
-#include <string>
-#include <utility>
-#include <vector>
 
+import std;
 import aurora;
 
 // Aurora UI micro-benchmarks.

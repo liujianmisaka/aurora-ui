@@ -1,6 +1,6 @@
-#include <memory>
-#include <string>
+#include <cstdio>
 
+import std;
 import aurora;
 
 // Aurora UI module consumer example: no textual aurora includes and no

@@ -1,9 +1,9 @@
-#include "aurora_test.hpp"
-#include <memory>
-#include <string>
-#include <vector>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Unit tests for the moc-free Signal/Connection implementation.
 //

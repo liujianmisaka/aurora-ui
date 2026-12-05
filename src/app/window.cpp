@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 #include "internal/native.hpp"
 #include "internal/window_private.hpp"
 

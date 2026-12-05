@@ -1,13 +1,9 @@
-#include "aurora_test.hpp"
-#include <chrono>
-#include <cstddef>
-#include <memory>
-#include <string>
-#include <thread>
-#include <utility>
-#include <vector>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Regression tests for defects found by the independent R1 review.
 //

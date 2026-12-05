@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 namespace aurora {
 
 std::optional<Color> Color::fromHex(std::string_view text) {

@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 namespace aurora {
 
 std::wstring utf8ToWide(std::string_view text) {

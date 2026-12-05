@@ -1,8 +1,9 @@
-#include "aurora_test.hpp"
-#include <cstdint>
-#include <string>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Unit tests for the built-in light/dark themes: palette roles, alpha values,
 // defaultTheme() and typography/metrics sanity.

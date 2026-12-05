@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 namespace aurora {
 
 Spacer::Spacer(Size preferred) : Widget("Spacer"), preferred_(preferred) {

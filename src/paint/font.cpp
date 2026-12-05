@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 #include "internal/gdi_resources.hpp"
 
 namespace aurora {

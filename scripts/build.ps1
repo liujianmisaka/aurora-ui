@@ -11,7 +11,7 @@
     scripts and CI.
 
 .PARAMETER Preset
-    CMake configure/build preset: debug (default) or release.
+    CMake configure/build preset: msvc (default) or msvc-release.
 
 .PARAMETER Clean
     Delete build/<Preset> before configuring.
@@ -20,15 +20,15 @@
     .\scripts\build.ps1
 
 .EXAMPLE
-    .\scripts\build.ps1 -Preset release
+    .\scripts\build.ps1 -Preset msvc-release
 
 .EXAMPLE
-    .\scripts\build.ps1 -Preset debug -Clean
+    .\scripts\build.ps1 -Preset msvc -Clean
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('debug', 'release')]
-    [string] $Preset = 'debug',
+    [ValidateSet('msvc', 'msvc-release')]
+    [string] $Preset = 'msvc',
 
     [switch] $Clean
 )
@@ -56,9 +56,8 @@ if (-not (Test-Path -LiteralPath (Join-Path -Path $repositoryRoot -ChildPath 'CM
 if (-not (Get-Command -Name 'cmake' -ErrorAction SilentlyContinue)) {
     Exit-WithError 'cmake was not found in PATH. Install CMake >= 4.2 and open a new shell.'
 }
-if (-not (Get-Command -Name 'cl' -ErrorAction SilentlyContinue) -and
-    -not (Test-Path 'C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Tools\MSVC')) {
-    Write-Warning 'MSVC / Visual Studio was not detected. Install the "Desktop development with C++" workload; CMakePresets uses the Visual Studio 18 2026 generator and locates MSVC automatically.'
+if (-not (Get-Command -Name 'cl' -ErrorAction SilentlyContinue)) {
+    Write-Verbose 'cl.exe is not on PATH; cmake/msvc-toolchain.cmake locates MSVC + Windows SDK automatically.'
 }
 
 Write-Step "Aurora UI build (preset: $Preset)"
@@ -102,3 +101,5 @@ Write-Step 'build succeeded'
 Write-Host "  binaries: $(Join-Path -Path $buildDirectory -ChildPath 'bin')"
 Write-Host "  library : $(Join-Path -Path $buildDirectory -ChildPath 'lib')"
 exit 0
+
+

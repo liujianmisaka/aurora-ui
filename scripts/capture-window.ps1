@@ -14,7 +14,7 @@ public static class Win32Shot {
 '@
 Add-Type -TypeDefinition $signature
 
-$exe = Join-Path $PSScriptRoot '..\build\debug\bin\hello.exe'
+$exe = Join-Path $PSScriptRoot '..\build\msvc\bin\hello.exe'
 $out = Join-Path $PSScriptRoot 'hello-window.png'
 $p = Start-Process -FilePath $exe -PassThru
 try {
@@ -39,3 +39,5 @@ try {
 } finally {
     if (-not $p.HasExited) { $p.Kill() }
 }
+
+

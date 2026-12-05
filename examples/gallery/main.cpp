@@ -1,15 +1,8 @@
 #include <windows.h>
 #include <shellapi.h>
-#include <algorithm>
-#include <cmath>
 #include <cstdio>
-#include <filesystem>
-#include <format>
-#include <memory>
-#include <string>
-#include <string_view>
-#include <vector>
 
+import std;
 import aurora;
 
 // Aurora UI gallery: showcase application used for visual review + screenshots.

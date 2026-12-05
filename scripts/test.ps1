@@ -10,7 +10,7 @@
     Exits with a non-zero code when the build or any test fails.
 
 .PARAMETER Preset
-    CMake preset whose tests should run: debug (default) or release.
+    CMake preset whose tests should run: msvc (default) or msvc-release.
 
 .PARAMETER NoBuild
     Skip the build step and run CTest on the existing build/<Preset> directory.
@@ -25,12 +25,12 @@
     .\scripts\test.ps1 -NoBuild -TestFilter aurora
 
 .EXAMPLE
-    .\scripts\test.ps1 -Preset release
+    .\scripts\test.ps1 -Preset msvc-release
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('debug', 'release')]
-    [string] $Preset = 'debug',
+    [ValidateSet('msvc', 'msvc-release')]
+    [string] $Preset = 'msvc',
 
     [switch] $NoBuild,
 
@@ -100,3 +100,5 @@ if ($testExitCode -ne 0) {
 Write-Host ''
 Write-Step 'all tests passed'
 exit 0
+
+

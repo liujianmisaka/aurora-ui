@@ -17,15 +17,6 @@
 // unavailable with the MinGW GCC 15.2 toolchain used by this project.
 #pragma once
 
-#include <cmath>
-#include <concepts>
-#include <format>
-#include <iostream>
-#include <string>
-#include <string_view>
-#include <type_traits>
-#include <utility>
-#include <vector>
 
 namespace aurora::test {
 

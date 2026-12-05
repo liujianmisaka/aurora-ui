@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 #include "internal/control_style.hpp"
 
 namespace aurora {

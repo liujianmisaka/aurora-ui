@@ -1,11 +1,11 @@
 # Runs the Aurora UI micro-benchmarks for a build preset.
 #
 #   .\scripts\bench.ps1                 # build+run debug
-#   .\scripts\bench.ps1 -Preset release # build+run release (recommended)
+#   .\scripts\bench.ps1 -Preset msvc-release # build+run release (recommended)
 #   .\scripts\bench.ps1 -NoBuild        # run the existing binary
 param(
-    [ValidateSet('debug', 'release')]
-    [string]$Preset = 'release',
+    [ValidateSet('msvc', 'msvc-release')]
+    [string]$Preset = 'msvc-release',
     [switch]$NoBuild
 )
 
@@ -27,3 +27,5 @@ try {
 } finally {
     Pop-Location
 }
+
+

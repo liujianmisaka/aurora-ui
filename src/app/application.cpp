@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 #include "internal/native.hpp"
 #include "internal/gdi_resources.hpp"
 #include "internal/window_private.hpp"
@@ -84,7 +86,7 @@ Application::~Application() {
         return;
     }
     if (!impl_->windows.empty()) {
-        std::fputs("aurora::Application: destroying Application while Window instances are still alive\n", stderr);
+        std::cerr << "aurora::Application: destroying Application while Window instances are still alive\n";
         impl_->windows.clear();
     }
     if (impl_->class_registered) {

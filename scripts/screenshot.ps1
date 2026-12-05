@@ -23,7 +23,7 @@
     -FailIfMissing to turn a missing gallery.exe into an error.
 
 .PARAMETER Preset
-    CMake preset whose gallery binary should run: debug (default) or release.
+    CMake preset whose gallery binary should run: msvc (default) or msvc-release.
 
 .PARAMETER OutDir
     Output directory. Defaults to docs/screenshots. Relative paths are resolved
@@ -39,15 +39,15 @@
     .\scripts\screenshot.ps1
 
 .EXAMPLE
-    .\scripts\screenshot.ps1 -Preset release -OutDir out\shots
+    .\scripts\screenshot.ps1 -Preset msvc-release -OutDir out\shots
 
 .EXAMPLE
     .\scripts\screenshot.ps1 -FailIfMissing
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('debug', 'release')]
-    [string] $Preset = 'debug',
+    [ValidateSet('msvc', 'msvc-release')]
+    [string] $Preset = 'msvc',
 
     [string] $OutDir = '',
 
@@ -159,3 +159,5 @@ foreach ($pngFile in $pngFiles) {
     Write-Host ("  " + $pngFile.FullName)
 }
 exit 0
+
+

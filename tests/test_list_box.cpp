@@ -1,8 +1,9 @@
-#include "aurora_test.hpp"
-#include <string>
-#include <vector>
+#include <cstdio>
 
+import std;
 import aurora;
+
+#include "aurora_test.hpp"
 
 // Control-level integration tests for aurora::ListBox.
 //

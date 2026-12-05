@@ -1,12 +1,10 @@
-#include <iostream>
-#include <memory>
-#include <string>
+#include <cstdio>
 
+import std;
 import aurora;
 
-// Standalone module smoke test: this executable only uses `import aurora;`
-// (plus standard headers; the module uses textual standard headers rather than
-// `import std`, so the Visual Studio CMake generator can build it).
+// Standalone module smoke test: no textual aurora headers, only `import std;`
+// and `import aurora;`.
 
 
 namespace {
@@ -47,4 +45,3 @@ int main() {
     }
     return failures == 0 ? 0 : 1;
 }
-

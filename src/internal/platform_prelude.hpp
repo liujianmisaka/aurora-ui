@@ -1,6 +1,5 @@
-// Generated platform prelude for module implementation units.
+// Platform prelude for module implementation units (std comes from import std).
 #pragma once
-#include "std_prelude.hpp"
 #include <windows.h>
 #include <objidl.h>
 #include <gdiplus.h>

@@ -5,6 +5,8 @@ module;
 
 module aurora;
 
+import std;
+
 namespace aurora {
 
 Size Layout::measureChild(const Widget& child, Constraints constraints) const {

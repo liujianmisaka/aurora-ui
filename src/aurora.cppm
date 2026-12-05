@@ -2,13 +2,11 @@
 //
 // All public declarations live in module purview. The Win32/GDI+ module
 // implementation units in src/**/*.cpp define these exported entities.
-// Standard headers are included textually (no `import std`) so the Visual
-// Studio CMake generator can build the project.
-module;
-
-#include "internal/std_prelude.hpp"
-
+// The std module is used for the standard library; the real build is Ninja +
+// MSVC (cmake --preset msvc), and IntelliSense uses compile_commands.json.
 export module aurora;
+
+import std;
 
 export {
 // ===== core/types.hpp =====
@@ -2879,4 +2877,3 @@ public:
 }  // namespace aurora
 
 }  // export
-

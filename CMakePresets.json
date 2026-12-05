@@ -7,14 +7,11 @@
   },
   "configurePresets": [
     {
-      "name": "base",
+      "name": "msvc-base",
       "hidden": true,
-      "generator": "Visual Studio 18 2026",
-      "architecture": {
-        "value": "x64",
-        "strategy": "set"
-      },
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
+      "toolchainFile": "${sourceDir}/cmake/msvc-toolchain.cmake",
       "cacheVariables": {
         "AURORA_BUILD_EXAMPLES": "ON",
         "AURORA_BUILD_TESTS": "ON",
@@ -23,45 +20,62 @@
       }
     },
     {
-      "name": "debug",
-      "displayName": "Debug (MSVC x64 modules)",
-      "inherits": "base"
+      "name": "msvc",
+      "displayName": "MSVC x64 / Ninja + import std (Debug)",
+      "inherits": "msvc-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
     },
     {
-      "name": "release",
-      "displayName": "Release (MSVC x64 modules)",
-      "inherits": "base"
+      "name": "msvc-release",
+      "displayName": "MSVC x64 / Ninja + import std (Release)",
+      "inherits": "msvc-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "compile-commands",
+      "displayName": "IntelliSense: clang-cl compile_commands.json (no build)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/compile-commands",
+      "toolchainFile": "${sourceDir}/cmake/msvc-toolchain.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "AURORA_TOOLCHAIN": "clang",
+        "AURORA_TOOLING_ONLY": "ON",
+        "AURORA_BUILD_EXAMPLES": "ON",
+        "AURORA_BUILD_TESTS": "ON",
+        "AURORA_BUILD_BENCHMARKS": "ON",
+        "AURORA_WARNINGS_AS_ERRORS": "OFF"
+      }
     }
   ],
   "buildPresets": [
     {
-      "name": "debug",
-      "configurePreset": "debug",
-      "configuration": "Debug"
+      "name": "msvc",
+      "configurePreset": "msvc"
     },
     {
-      "name": "release",
-      "configurePreset": "release",
-      "configuration": "Release"
+      "name": "msvc-release",
+      "configurePreset": "msvc-release"
     }
   ],
   "testPresets": [
     {
-      "name": "debug",
-      "configurePreset": "debug",
-      "configuration": "Debug",
+      "name": "msvc",
+      "configurePreset": "msvc",
       "output": {
         "outputOnFailure": true
       }
     },
     {
-      "name": "release",
-      "configurePreset": "release",
-      "configuration": "Release",
+      "name": "msvc-release",
+      "configurePreset": "msvc-release",
       "output": {
         "outputOnFailure": true
       }
     }
   ]
 }
-
