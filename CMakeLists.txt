@@ -51,6 +51,7 @@ option(AURORA_BUILD_BENCHMARKS "Build Aurora UI micro-benchmarks" ON)
 option(AURORA_BUILD_STRESS_TESTS "Build stress/fuzz smoke executables" ON)
 option(AURORA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(AURORA_INSTALL "Generate install rules and find_package(Aurora) support" ON)
+option(AURORA_BUILD_SHARED "Build aurora as a DLL instead of a static library" OFF)
 
 add_library(aurora_build_options INTERFACE)
 target_compile_features(aurora_build_options INTERFACE cxx_std_23)
@@ -88,7 +89,12 @@ if(AURORA_IMPLEMENTATION_COUNT EQUAL 0)
     message(FATAL_ERROR "No module implementation units (.cpp) found under src/.")
 endif()
 
-add_library(aurora STATIC ${AURORA_IMPLEMENTATION_SOURCES})
+if(AURORA_BUILD_SHARED)
+    add_library(aurora SHARED ${AURORA_IMPLEMENTATION_SOURCES})
+    set_target_properties(aurora PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+else()
+    add_library(aurora STATIC ${AURORA_IMPLEMENTATION_SOURCES})
+endif()
 add_library(Aurora::aurora ALIAS aurora)
 
 if(NOT AURORA_TOOLING_ONLY)
@@ -160,6 +166,8 @@ if(AURORA_INSTALL)
     install(TARGETS aurora aurora_build_options
         EXPORT AuroraTargets
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         FILE_SET CXX_MODULES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/aurora")
     install(EXPORT AuroraTargets
         FILE AuroraTargets.cmake
@@ -185,6 +193,8 @@ message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERS
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
+
 
 
 

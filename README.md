@@ -529,7 +529,7 @@ aurora-ui/
 - **渲染后端**：形状仍走 GDI+ CPU 光栅；文本布局/度量/回退走 DirectWrite，`WindowOptions::direct2d_text`
   可选 Direct2D DC 文本合成。尚无完整 D2D 形状后端、硬件加速动画/合成器。
 - **其他非目标**：原生控件嵌入、多线程 UI、跨平台、可视化设计器、资源编译器、字符串国际化（预留位置，不实现）。
-- **工程化**：已提供 `install` / `find_package(Aurora)`、CI、stress/fuzz smoke；DLL/ABI 策略见
+- **工程化**：已提供 `install` / `find_package(Aurora)`、`AURORA_BUILD_SHARED` 实验性 DLL 构建、CI、stress/fuzz/memory smoke；ABI 策略见
   [docs/07-ABI与发布.md](docs/07-ABI与发布.md)，当前不承诺二进制 ABI。
 - **日志**：暂无统一日志设施；需要时用 `std::format` + `std::fprintf` / `OutputDebugStringW`。
 - **工具链**：当前仅支持 **MSVC 19.40+ + Ninja**。CMake 的 Visual Studio 生成器不支持 `CXX_MODULE_STD`，因此不使用 VS 生成器；`compile-commands` preset 只生成 IntelliSense 数据库，不参与构建。
@@ -587,6 +587,7 @@ aurora-ui/
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 
