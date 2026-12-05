@@ -54,3 +54,23 @@ jobs:
             -DCMAKE_PREFIX_PATH="$PWD/dist"
           cmake --build build/consumer-ci
           ./build/consumer-ci/consumer.exe
+      - name: Shared DLL build and consumer
+        shell: pwsh
+        run: |
+          cmake -S . -B build/shared -G Ninja `
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/msvc-toolchain.cmake" `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DAURORA_BUILD_SHARED=ON `
+            -DAURORA_BUILD_EXAMPLES=OFF `
+            -DAURORA_BUILD_TESTS=OFF `
+            -DAURORA_BUILD_BENCHMARKS=OFF
+          cmake --build build/shared
+          cmake --install build/shared --prefix "$PWD/dist-shared"
+          cmake -S tests/consumer -B build/consumer-shared -G Ninja `
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/msvc-toolchain.cmake" `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="$PWD/dist-shared"
+          cmake --build build/consumer-shared
+          $env:PATH = "$PWD/dist-shared/bin;$env:PATH"
+          ./build/consumer-shared/consumer.exe
+

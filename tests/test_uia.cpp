@@ -77,6 +77,29 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
             }
             condition->Release();
         }
+
+        VARIANT class_value;
+        ::VariantInit(&class_value);
+        class_value.vt = VT_BSTR;
+        class_value.bstrVal = ::SysAllocString(L"Label");
+        IUIAutomationCondition* label_condition = nullptr;
+        if (SUCCEEDED(automation->CreatePropertyCondition(UIA_ClassNamePropertyId, class_value,
+                                                          &label_condition)) &&
+            label_condition != nullptr) {
+            IUIAutomationElement* label_element = nullptr;
+            if (SUCCEEDED(root->FindFirst(TreeScope_Descendants, label_condition, &label_element)) &&
+                label_element != nullptr) {
+                label.setName("Updated accessibility name");
+                BSTR current_name = nullptr;
+                if (SUCCEEDED(label_element->get_CurrentName(&current_name)) && current_name != nullptr) {
+                    CHECK(std::wstring(current_name) == L"Updated accessibility name");
+                    ::SysFreeString(current_name);
+                }
+                label_element->Release();
+            }
+            label_condition->Release();
+        }
+        ::VariantClear(&class_value);
         root->Release();
     }
     automation->Release();
