@@ -10,6 +10,7 @@ module;
 #include <uxtheme.h>
 #include <imm.h>
 #include <objbase.h>
+#include <uiautomationcore.h>
 
 module aurora;
 
@@ -150,6 +151,8 @@ struct Window::Impl {
     Widget* capture_widget = nullptr;
     Widget* focus_widget = nullptr;
     wchar_t pending_high_surrogate = 0;
+    // UI Automation root provider, created lazily on WM_GETOBJECT.
+    void* uia_provider = nullptr;
 };
 
 LRESULT CALLBACK detail::WindowPrivate::wndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -868,6 +871,10 @@ void Window::dispatchTextInput(std::string_view utf8_text) {
     textInput(utf8_text);
 }
 
+void Window::dispatchComposition(std::string_view utf8_text, int cursor) {
+    compositionChanged(utf8_text, cursor);
+}
+
 Widget* Window::widgetAt(Point position) {
     ensureLayout();
     if (!impl_->content) {
@@ -1209,6 +1216,21 @@ void Window::textInput(std::string_view utf8_text) {
     }
 }
 
+void Window::compositionChanged(std::string_view utf8_text, int cursor) {
+    Widget* focus = impl_->focus_widget;
+    if (focus == nullptr) {
+        return;
+    }
+    CompositionEvent event{std::string(utf8_text), cursor};
+    for (Widget* widget = focus; widget != nullptr; widget = widget->parent_) {
+        event.setTarget(focus);
+        widget->compositionEvent(event);
+        if (event.isAccepted()) {
+            break;
+        }
+    }
+}
+
 void Window::setWindowActive(bool active) {
     impl_->active = active;
 }
@@ -1427,6 +1449,37 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
         case WM_SYSCHAR:
             // Alt+key combinations must not be inserted as text.
             return 0;
+        case WM_IME_STARTCOMPOSITION:
+            compositionChanged({}, 0);
+            return 0;
+        case WM_IME_COMPOSITION: {
+            HIMC input_context = ::ImmGetContext(hwnd);
+            if (input_context != nullptr) {
+                const auto composition_string = [&](DWORD kind) {
+                    const LONG bytes = ::ImmGetCompositionStringW(input_context, kind, nullptr, 0);
+                    if (bytes <= 0) {
+                        return std::wstring();
+                    }
+                    std::wstring text(static_cast<std::size_t>(bytes) / sizeof(wchar_t), L'\0');
+                    ::ImmGetCompositionStringW(input_context, kind, text.data(), bytes);
+                    return text;
+                };
+                if ((lparam & GCS_RESULTSTR) != 0) {
+                    const std::wstring result = composition_string(GCS_RESULTSTR);
+                    compositionChanged({}, 0);
+                    textInput(wideToUtf8(result));
+                } else if ((lparam & GCS_COMPSTR) != 0) {
+                    const std::wstring composing = composition_string(GCS_COMPSTR);
+                    const LONG cursor = ::ImmGetCompositionStringW(input_context, GCS_CURSORPOS, nullptr, 0);
+                    compositionChanged(wideToUtf8(composing), static_cast<int>(std::max<LONG>(cursor, 0)));
+                }
+                ::ImmReleaseContext(hwnd, input_context);
+            }
+            return 0;
+        }
+        case WM_IME_ENDCOMPOSITION:
+            compositionChanged({}, 0);
+            return 0;
         case WM_CHAR: {
             const wchar_t character = static_cast<wchar_t>(wparam);
             // Filter C0 control characters. TranslateMessage turns Ctrl+A,
@@ -1544,3 +1597,4 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+

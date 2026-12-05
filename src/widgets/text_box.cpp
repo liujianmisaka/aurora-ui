@@ -66,6 +66,10 @@ std::string TextBox::text() const {
     return wideToUtf8(text_);
 }
 
+std::string TextBox::composition() const {
+    return wideToUtf8(composition_);
+}
+
 void TextBox::setText(std::string text) {
     std::wstring wide = utf8ToWide(text);
     if (max_length_ > 0 && static_cast<int>(wide.size()) > max_length_) {
@@ -369,7 +373,25 @@ void TextBox::paintEvent(PaintEvent& event) {
     }
 
     if (state.focused && caret_visible_ && enabled) {
-        const float caret_x = origin + caret_offset;
+        float caret_x = origin + caret_offset;
+        if (!composition_.empty()) {
+            const std::string composition_utf8 = wideToUtf8(composition_);
+            const float composition_width = painter.measureText(composition_utf8, text_font).width;
+            const int split = std::clamp(composition_cursor_, 0, static_cast<int>(composition_.size()));
+            const float composition_caret =
+                split == 0 ? 0.0f
+                           : painter
+                                 .measureText(wideToUtf8(std::wstring_view(composition_).substr(
+                                                 0, static_cast<std::size_t>(split))),
+                                              text_font)
+                                 .width;
+            painter.drawText({caret_x, line_top, composition_width + 4.0f, line_height}, composition_utf8,
+                             text_font, text_color, TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false,
+                             false);
+            painter.drawLine({caret_x, line_top + line_height}, {caret_x + composition_width, line_top + line_height},
+                             text_color, 1.0f);
+            caret_x += composition_caret;
+        }
         painter.drawLine({caret_x, line_top}, {caret_x, line_top + line_height}, current_theme.palette.text,
                          kCaretWidth);
     }
@@ -520,6 +542,17 @@ void TextBox::textInputEvent(TextInputEvent& event) {
     event.accept();
 }
 
+void TextBox::compositionEvent(CompositionEvent& event) {
+    if (!isEnabled() || read_only_) {
+        return;
+    }
+    composition_ = utf8ToWide(event.text());
+    const int length = static_cast<int>(composition_.size());
+    composition_cursor_ = std::clamp(event.cursor(), 0, length);
+    restartBlink();
+    update();
+}
+
 void TextBox::focusInEvent(FocusEvent& event) {
     Widget::focusInEvent(event);
     caret_visible_ = true;
@@ -529,6 +562,8 @@ void TextBox::focusInEvent(FocusEvent& event) {
 
 void TextBox::focusOutEvent(FocusEvent& event) {
     Widget::focusOutEvent(event);
+    composition_.clear();
+    composition_cursor_ = 0;
     blink_timer_.stop();
     caret_visible_ = false;
     selecting_ = false;

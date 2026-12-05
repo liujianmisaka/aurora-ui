@@ -724,6 +724,7 @@ public:
         FocusOut,
         Close,
         ContextMenu,
+        Composition,
     };
 
     explicit Event(Type type) : type_(type) {}
@@ -825,6 +826,22 @@ public:
 
 private:
     std::string text_;
+};
+
+// IME composition update. `text` is the current composition string (UTF-8),
+// `cursor` is the caret offset inside it in UTF-16 code units. Empty text means
+// composition ended/cancelled.
+class CompositionEvent : public Event {
+public:
+    CompositionEvent(std::string text, int cursor)
+        : Event(Type::Composition), text_(std::move(text)), cursor_(cursor) {}
+
+    [[nodiscard]] const std::string& text() const noexcept { return text_; }
+    [[nodiscard]] int cursor() const noexcept { return cursor_; }
+
+private:
+    std::string text_;
+    int cursor_ = 0;
 };
 
 class PaintEvent : public Event {
@@ -1148,6 +1165,8 @@ struct Theme {
 
     [[nodiscard]] static Theme light();
     [[nodiscard]] static Theme dark();
+    // Windows high-contrast palette sourced from GetSysColor().
+    [[nodiscard]] static Theme highContrast();
 
     [[nodiscard]] Color color(ColorRole role) const noexcept;
     [[nodiscard]] bool isDark() const noexcept { return dark_mode; }
@@ -1515,6 +1534,8 @@ public:
     void dispatchKeyPress(Key key, Modifier modifiers = Modifier::None);
     void dispatchKeyRelease(Key key, Modifier modifiers = Modifier::None);
     void dispatchTextInput(std::string_view utf8_text);
+    // IME composition for automation/tests. Empty text ends composition.
+    void dispatchComposition(std::string_view utf8_text, int cursor = 0);
 
     [[nodiscard]] Widget* widgetAt(Point position);
     [[nodiscard]] Widget* focusWidget() const noexcept;
@@ -1598,6 +1619,7 @@ private:
     void keyPress(Key key, Modifier modifiers, bool auto_repeat);
     void keyRelease(Key key, Modifier modifiers);
     void textInput(std::string_view utf8_text);
+    void compositionChanged(std::string_view utf8_text, int cursor);
 
     void setWindowActive(bool active);
     void destroyNative();
@@ -1809,6 +1831,7 @@ protected:
     virtual void keyPressEvent(KeyEvent& event);
     virtual void keyReleaseEvent(KeyEvent& event);
     virtual void textInputEvent(TextInputEvent& event);
+    virtual void compositionEvent(CompositionEvent& event);
     virtual void focusInEvent(FocusEvent& event);
     virtual void focusOutEvent(FocusEvent& event);
     virtual void resizeEvent(ResizeEvent& event);
@@ -2355,6 +2378,9 @@ public:
 
     [[nodiscard]] bool isReadOnly() const noexcept { return read_only_; }
     void setReadOnly(bool read_only);
+    [[nodiscard]] bool isComposing() const noexcept { return !composition_.empty(); }
+    [[nodiscard]] std::string composition() const;
+    [[nodiscard]] int compositionCursor() const noexcept { return composition_cursor_; }
     [[nodiscard]] bool isPassword() const noexcept { return password_; }
     void setPassword(bool password);
 
@@ -2380,6 +2406,7 @@ protected:
     void mouseDoubleClickEvent(MouseEvent& event) override;
     void keyPressEvent(KeyEvent& event) override;
     void textInputEvent(TextInputEvent& event) override;
+    void compositionEvent(CompositionEvent& event) override;
     void focusInEvent(FocusEvent& event) override;
     void focusOutEvent(FocusEvent& event) override;
     void cancelInteraction() override;
@@ -2408,6 +2435,8 @@ private:
 
     std::wstring text_;
     std::wstring placeholder_;
+    std::wstring composition_;
+    int composition_cursor_ = 0;
     TextHAlign alignment_ = TextHAlign::Left;
     int caret_ = 0;
     int anchor_ = 0;
@@ -2877,3 +2906,5 @@ public:
 }  // namespace aurora
 
 }  // export
+
+

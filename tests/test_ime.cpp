@@ -1,0 +1,64 @@
+#include <cstdio>
+
+import std;
+import aurora;
+
+#include "aurora_test.inc"
+
+// IME composition plumbing: the window dispatches composition events to the
+// focused TextBox without modifying the committed text until a result arrives.
+
+namespace {
+
+namespace ui = aurora;
+
+constexpr std::string_view kCjkHello = "\xE4\xBD\xA0\xE5\xA5\xBD";  // 你好
+
+ui::WindowOptions makeOptions() {
+    return ui::WindowOptions{
+        .title = "Aurora UI IME test window",
+        .size = {320.0f, 160.0f},
+        .minimumSize = {160.0f, 120.0f},
+        .resizable = false,
+        .centered = false,
+        .startMaximized = false,
+        .darkTitleBar = false,
+        .frame = ui::WindowFrame::Standard,
+        .topMost = false,
+        .toolWindow = true,
+    };
+}
+
+}  // namespace
+
+TEST_CASE("ime.composition_does_not_modify_committed_text") {
+    ui::Window window(makeOptions());
+    auto& box = window.content().emplaceChild<ui::TextBox>();
+    box.setGeometry({20.0f, 20.0f, 260.0f, 34.0f});
+    box.setFocus();
+    CHECK(box.hasFocus());
+
+    window.dispatchComposition(kCjkHello, 2);
+    CHECK(box.isComposing());
+    CHECK_EQ(box.composition(), std::string(kCjkHello));
+    CHECK_EQ(box.compositionCursor(), 2);
+    CHECK(box.text().empty());
+
+    window.dispatchComposition({}, 0);
+    CHECK(!box.isComposing());
+    CHECK(box.composition().empty());
+    CHECK(box.text().empty());
+}
+
+TEST_CASE("ime.result_commits_text") {
+    ui::Window window(makeOptions());
+    auto& box = window.content().emplaceChild<ui::TextBox>();
+    box.setGeometry({20.0f, 20.0f, 260.0f, 34.0f});
+    box.setFocus();
+
+    window.dispatchComposition(kCjkHello, 2);
+    CHECK_EQ(box.text(), std::string());
+    window.dispatchComposition({}, 0);
+    window.dispatchTextInput(kCjkHello);
+    CHECK_EQ(box.text(), std::string(kCjkHello));
+}

@@ -67,7 +67,51 @@ Theme Theme::light() {
     return theme;
 }
 
-Theme Theme::dark() {
+
+namespace {
+
+[[nodiscard]] Color systemColor(int index) {
+    const COLORREF value = ::GetSysColor(index);
+    return Color{static_cast<std::uint8_t>(GetRValue(value)), static_cast<std::uint8_t>(GetGValue(value)),
+                 static_cast<std::uint8_t>(GetBValue(value)), 255};
+}
+
+}  // namespace
+
+Theme Theme::highContrast() {
+    Theme theme;
+    theme.name = "high-contrast";
+    const Color window = systemColor(COLOR_WINDOW);
+    theme.dark_mode = window.r + window.g + window.b < 3 * 128;
+    theme.palette = Palette{
+        .window = systemColor(COLOR_WINDOW),
+        .surface = systemColor(COLOR_WINDOW),
+        .surfaceAlt = systemColor(COLOR_BTNFACE),
+        .surfaceHover = systemColor(COLOR_HIGHLIGHT),
+        .border = systemColor(COLOR_WINDOWTEXT),
+        .borderStrong = systemColor(COLOR_WINDOWTEXT),
+        .text = systemColor(COLOR_WINDOWTEXT),
+        .textSecondary = systemColor(COLOR_WINDOWTEXT),
+        .textDisabled = systemColor(COLOR_GRAYTEXT),
+        .accent = systemColor(COLOR_HIGHLIGHT),
+        .accentHover = systemColor(COLOR_HIGHLIGHT),
+        .accentPressed = systemColor(COLOR_HIGHLIGHT),
+        .onAccent = systemColor(COLOR_HIGHLIGHTTEXT),
+        .danger = systemColor(COLOR_WINDOWTEXT),
+        .dangerHover = systemColor(COLOR_HIGHLIGHT),
+        .success = systemColor(COLOR_WINDOWTEXT),
+        .warning = systemColor(COLOR_WINDOWTEXT),
+        .hoverOverlay = Color{0, 0, 0, 0},
+        .pressedOverlay = Color{0, 0, 0, 0},
+        .selection = systemColor(COLOR_HIGHLIGHT),
+        .focusRing = systemColor(COLOR_WINDOWTEXT),
+        .scrollbarThumb = systemColor(COLOR_WINDOWTEXT),
+        .scrollbarThumbHover = systemColor(COLOR_HIGHLIGHT),
+        .separator = systemColor(COLOR_WINDOWTEXT),
+    };
+    theme.fonts = makeTypography();
+    return theme;
+}Theme Theme::dark() {
     Theme theme;
     theme.name = "dark";
     theme.dark_mode = true;
@@ -162,3 +206,4 @@ Color Theme::color(ColorRole role) const noexcept {
 }
 
 }  // namespace aurora
+

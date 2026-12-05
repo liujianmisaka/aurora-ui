@@ -227,4 +227,46 @@ struct WindowPrivate {
 }  // namespace detail
 }  // namespace aurora
 
+// ===== DirectWrite text engine =====
+namespace aurora::detail {
+
+// Windows-native text layout/rendering engine used by Painter. It owns the
+// DirectWrite factory and uses a Direct2D DC render target to composite text
+// onto the painter's HDC. Returns nullopt from measure() when DirectWrite is
+// unavailable so Painter can fall back to GDI+.
+class TextEngine {
+public:
+    static TextEngine& instance();
+
+    [[nodiscard]] bool available() const noexcept;
+    [[nodiscard]] std::optional<Size> measure(std::string_view utf8_text, const Font& font,
+                                              std::optional<float> max_width);
+    [[nodiscard]] std::optional<float> lineHeight(const Font& font);
+    [[nodiscard]] bool draw(void* native_dc, float scale, Rect bounds, std::string_view utf8_text,
+                            const Font& font, Color color, TextAlignment alignment, bool wrap,
+                            bool ellipsis);
+
+private:
+    TextEngine();
+    ~TextEngine() = default;
+    TextEngine(const TextEngine&) = delete;
+    TextEngine& operator=(const TextEngine&) = delete;
+
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace aurora::detail
+
+// ===== UI Automation =====
+namespace aurora::detail {
+
+[[nodiscard]] void* createWindowUiaProvider(Window& window);
+[[nodiscard]] std::intptr_t returnWindowUiaProvider(void* hwnd, unsigned int wparam,
+                                                    std::intptr_t lparam, void* provider);
+void disconnectWindowUiaProvider(void* provider);
+
+}  // namespace aurora::detail
+
 }  // export
+

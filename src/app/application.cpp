@@ -22,14 +22,24 @@ namespace aurora {
 namespace {
 Application* g_instance = nullptr;
 constexpr UINT kPostedTaskMessage = WM_APP + 1;
+
+[[nodiscard]] Theme systemTheme() {
+    HIGHCONTRASTW high_contrast{};
+    high_contrast.cbSize = sizeof(high_contrast);
+    if (::SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(high_contrast), &high_contrast, 0) != FALSE &&
+        (high_contrast.dwFlags & HCF_HIGHCONTRASTON) != 0) {
+        return Theme::highContrast();
+    }
+    return Theme::light();
 }
+}  // namespace
 
 struct Application::Impl {
     std::string name;
     bool running = false;
     int exit_code = 0;
     bool quit_on_last_window_closed = true;
-    Theme theme = Theme::light();
+    Theme theme;
     std::vector<Window*> windows;
     std::deque<std::move_only_function<void()>> posted_tasks;
     ULONG_PTR gdiplus_token = 0;
@@ -44,7 +54,7 @@ Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
         throw std::runtime_error("aurora::Application: only one Application instance may exist at a time");
     }
     impl_->name = std::move(name);
-    impl_->theme = Theme::light();
+    impl_->theme = systemTheme();
 
     // Per-monitor v2 DPI awareness. Fails when awareness was already set (e.g.
     // through a manifest), which is fine.
@@ -261,3 +271,4 @@ void Application::applyThemeToAllWindows() {
 }
 
 }  // namespace aurora
+

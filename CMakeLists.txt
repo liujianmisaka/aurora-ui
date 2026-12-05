@@ -119,7 +119,10 @@ target_link_libraries(aurora PUBLIC
     comctl32
     uxtheme
     dwmapi
-    imm32)
+    imm32
+    dwrite
+    d2d1
+    uiautomationcore)
 
 set_target_properties(aurora PROPERTIES OUTPUT_NAME aurora)
 if(AURORA_TOOLING_ONLY)
@@ -149,6 +152,8 @@ message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERS
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
+
 
 
 

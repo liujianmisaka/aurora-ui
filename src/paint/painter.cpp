@@ -342,12 +342,16 @@ void configureTextFormat(Gdiplus::StringFormat& format, TextAlignment alignment,
 }  // namespace
 
 Size measureText(std::string_view text, const Font& font, std::optional<float> max_width) {
+    if (text.empty()) {
+        return {0.0f, textLineHeight(font)};
+    }
+    if (const auto direct_write = detail::TextEngine::instance().measure(text, font, max_width);
+        direct_write.has_value()) {
+        return *direct_write;
+    }
     Gdiplus::Font* native = static_cast<Gdiplus::Font*>(font.nativeFontHandle());
     if (native == nullptr) {
         return {};
-    }
-    if (text.empty()) {
-        return {0.0f, textLineHeight(font)};
     }
     std::optional<TextMeasureKey> key;
     if (paintCachesEnabled() && text.size() <= 128) {
@@ -753,4 +757,5 @@ void clearPainterCaches() noexcept {
 }
 
 }  // namespace aurora::detail
+
 

@@ -508,6 +508,8 @@ void Widget::keyReleaseEvent(KeyEvent& /*event*/) {}
 
 void Widget::textInputEvent(TextInputEvent& /*event*/) {}
 
+void Widget::compositionEvent(CompositionEvent& /*event*/) {}
+
 void Widget::focusInEvent(FocusEvent& /*event*/) {}
 
 void Widget::focusOutEvent(FocusEvent& /*event*/) {}
