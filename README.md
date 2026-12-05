@@ -61,7 +61,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 | Application / Window / Widget 树 | ✅ 已实现 | 单实例 Application、消息循环、顶层 `Window`（HWND 封装）、`Widget` 父子所有权树、默认根 `Panel` 内容区 |
 | 事件系统 | ✅ 已实现 | 命中测试 → 目标事件 → 父链**冒泡**；焦点（`FocusPolicy`）、悬停、鼠标捕获；`Mouse/Wheel/Key/TextInput/Composition/Paint/Resize/Focus/Close/ContextMenu` 事件；IME 组合文本内联显示 |
 | 布局 | ✅ 已实现 | `Constraints` + `Layout` 两阶段接口；`BoxLayout` / `GridLayout` / `FlowLayout`；`layoutStretch` / `layoutAlignment` / 边距 / `invalidateLayout` |
-| 绘制 | ✅ 已实现 | GDI+ 双缓冲 + `Painter`；文本布局/度量/字体回退走 DirectWrite；`WindowOptions::direct2d_text` 可选 Direct2D DC 文本合成（默认 GDI+ 快速路径）；`Path` / `Font` / `Image` |
+| 绘制 | ✅ 已实现 | GDI+ 双缓冲 + `Painter`；文本布局/度量/字体回退走 DirectWrite；`WindowOptions::direct2d_text` 可选 Direct2D 批处理后端（WIC frame 一次合成，默认 GDI+ 快速路径）；`Path` / `Font` / `Image` |
 | 主题 | ✅ 已实现 | `Theme::light()` / `Theme::dark()` / `Theme::highContrast()` 值类型，`Application::setTheme()` 热切换；系统高对比度自动启用；DWM 暗色标题栏 |
 | DPI | ✅ 已实现 | per-monitor v2、`Window::dpi()/scale()`、`WM_DPICHANGED` 重排；公共 API 全 DIP |
 | 离屏渲染 / 截图 | ✅ 已实现 | `Window::renderToImage(scale)` / `saveScreenshot(path, scale)`，窗口不可见时同样可用 |
