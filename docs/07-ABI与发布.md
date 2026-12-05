@@ -65,7 +65,7 @@ C++23 modules 的 DLL 导出比传统头文件库复杂：
 ## 4. 质量门禁
 
 - Debug 与 Release 两套 `msvc`/`msvc-release` 构建；
-- `ctest` 运行单元测试、模块架构门禁、module smoke、stress、fuzz smoke；
+- `ctest` 运行单元测试、模块架构门禁、module smoke、UIA 树、stress、fuzz smoke；
 - 安装后在 CI 中用独立 consumer 工程执行 `find_package(Aurora)` + `import aurora;`
   做真实消费者验证；
 - 任何新增 `.hpp`/`.cppm` 会被 `tests/check_module_layers.cmake` 拒绝。
@@ -87,3 +87,4 @@ cmake --install build/msvc-release --prefix dist
 ```
 
 并在干净目录中构建 `tests/consumer`，确认安装包不依赖源码树。
+

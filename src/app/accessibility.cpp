@@ -1,8 +1,7 @@
-// Aurora module implementation unit: minimal UI Automation provider for the
-// top-level Window. The provider exposes the native window itself (name,
-// control type, bounds, focusability); child widget fragments are intentionally
-// kept minimal for this P0 slice and can be expanded without changing the
-// public API.
+// Aurora module implementation unit: UI Automation providers for the top-level
+// Window and its Widget tree. Each visible Widget becomes a fragment with Name,
+// ControlType, Bounds, Enabled and focus state. Control patterns (Invoke/Value)
+// are intentionally left for the next P0 slice.
 module;
 
 #include <windows.h>
@@ -29,7 +28,72 @@ namespace {
     return ::SysAllocStringLen(wide.data(), static_cast<UINT>(wide.size()));
 }
 
+[[nodiscard]] BSTR toBstr(const std::wstring& wide) {
+    return ::SysAllocStringLen(wide.data(), static_cast<UINT>(wide.size()));
+}
+
+[[nodiscard]] int controlTypeForClass(std::string_view class_name) {
+    if (class_name == "Button") {
+        return UIA_ButtonControlTypeId;
+    }
+    if (class_name == "CheckBox") {
+        return UIA_CheckBoxControlTypeId;
+    }
+    if (class_name == "RadioButton") {
+        return UIA_RadioButtonControlTypeId;
+    }
+    if (class_name == "TextBox") {
+        return UIA_EditControlTypeId;
+    }
+    if (class_name == "ComboBox") {
+        return UIA_ComboBoxControlTypeId;
+    }
+    if (class_name == "ListBox") {
+        return UIA_ListControlTypeId;
+    }
+    if (class_name == "TableView") {
+        return UIA_TableControlTypeId;
+    }
+    if (class_name == "TreeView") {
+        return UIA_TreeControlTypeId;
+    }
+    if (class_name == "TabView") {
+        return UIA_TabControlTypeId;
+    }
+    if (class_name == "Slider") {
+        return UIA_SliderControlTypeId;
+    }
+    if (class_name == "ProgressBar") {
+        return UIA_ProgressBarControlTypeId;
+    }
+    if (class_name == "Label") {
+        return UIA_TextControlTypeId;
+    }
+    if (class_name == "MenuBar") {
+        return UIA_MenuBarControlTypeId;
+    }
+    if (class_name == "GroupBox" || class_name == "Panel") {
+        return UIA_GroupControlTypeId;
+    }
+    if (class_name == "StatusBar") {
+        return UIA_StatusBarControlTypeId;
+    }
+    return UIA_PaneControlTypeId;
+}
+
+[[nodiscard]] std::vector<Widget*> visibleChildren(Widget& widget) {
+    std::vector<Widget*> result;
+    for (Widget* child : widget.children()) {
+        if (child != nullptr && child->isVisible()) {
+            result.push_back(child);
+        }
+    }
+    return result;
+}
+
 }  // namespace
+
+class WidgetUiaProvider;
 
 class WindowUiaProvider final : public IRawElementProviderSimple,
                                 public IRawElementProviderFragment,
@@ -61,6 +125,11 @@ public:
     ULONG STDMETHODCALLTYPE Release() override {
         const ULONG remaining = --references_;
         if (remaining == 0) {
+            for (auto& [widget, provider] : widget_providers_) {
+                (void)widget;
+                static_cast<IUnknown*>(provider)->Release();
+            }
+            widget_providers_.clear();
 #pragma warning(suppress : 5205)
             delete this;
         }
@@ -72,7 +141,7 @@ public:
         if (options == nullptr) {
             return E_INVALIDARG;
         }
-        *options = ProviderOptions_ServerSideProvider | ProviderOptions_UseComThreading;
+        *options = ProviderOptions_ServerSideProvider;
         return S_OK;
     }
 
@@ -154,8 +223,20 @@ public:
             return E_INVALIDARG;
         }
         *fragment = nullptr;
-        (void)direction;
-        return S_OK;
+        switch (direction) {
+            case NavigateDirection_FirstChild:
+            case NavigateDirection_LastChild:
+                if (window_.content().isVisible()) {
+                    *fragment = static_cast<IRawElementProviderFragment*>(
+                        providerForWidget(&window_.content()));
+                    if (*fragment != nullptr) {
+                        (*fragment)->AddRef();
+                    }
+                }
+                return S_OK;
+            default:
+                return S_OK;
+        }
     }
 
     HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** runtime_id) override {
@@ -216,7 +297,7 @@ public:
 
     // IRawElementProviderFragmentRoot
     HRESULT STDMETHODCALLTYPE ElementProviderFromPoint(double x, double y,
-                                                   IRawElementProviderFragment** fragment) override {
+                                                       IRawElementProviderFragment** fragment) override {
         if (fragment == nullptr) {
             return E_INVALIDARG;
         }
@@ -234,10 +315,19 @@ public:
         if (fragment == nullptr) {
             return E_INVALIDARG;
         }
-        *fragment = this;
-        AddRef();
+        *fragment = nullptr;
+        Widget* focus = window_.focusWidget();
+        if (focus != nullptr) {
+            *fragment = static_cast<IRawElementProviderFragment*>(providerForWidget(focus));
+            if (*fragment != nullptr) {
+                (*fragment)->AddRef();
+            }
+        }
         return S_OK;
     }
+
+    [[nodiscard]] Window& window() noexcept { return window_; }
+    [[nodiscard]] IRawElementProviderFragment* providerForWidget(Widget* widget);
 
 private:
     ~WindowUiaProvider() = default;
@@ -245,8 +335,432 @@ private:
     Window& window_;
     HWND hwnd_ = nullptr;
     std::atomic<ULONG> references_{1};
+    std::mutex provider_mutex_;
+    std::unordered_map<Widget*, IRawElementProviderFragment*> widget_providers_;
 };
 
+class InvokePatternProvider final : public IInvokeProvider {
+public:
+    InvokePatternProvider(Window& window, Widget* widget) : window_(window), widget_(widget) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IInvokeProvider)) {
+            *object = static_cast<IInvokeProvider*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+#pragma warning(suppress : 5205)
+            delete this;
+        }
+        return remaining;
+    }
+    HRESULT STDMETHODCALLTYPE Invoke() override {
+        if (widget_ == nullptr) {
+            return UIA_E_ELEMENTNOTAVAILABLE;
+        }
+        const Point center = widget_->mapToWindow(widget_->rect().center());
+        window_.dispatchMousePress(center);
+        window_.dispatchMouseRelease(center);
+        return S_OK;
+    }
+
+private:
+    ~InvokePatternProvider() = default;
+    Window& window_;
+    Widget* widget_ = nullptr;
+    std::atomic<ULONG> references_{1};
+};
+
+class TogglePatternProvider final : public IToggleProvider {
+public:
+    explicit TogglePatternProvider(Widget* widget) : widget_(widget) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IToggleProvider)) {
+            *object = static_cast<IToggleProvider*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+#pragma warning(suppress : 5205)
+            delete this;
+        }
+        return remaining;
+    }
+    HRESULT STDMETHODCALLTYPE get_ToggleState(ToggleState* state) override {
+        if (state == nullptr) {
+            return E_INVALIDARG;
+        }
+        bool checked = false;
+        if (auto* box = dynamic_cast<CheckBox*>(widget_)) {
+            checked = box->isChecked();
+        } else if (auto* radio = dynamic_cast<RadioButton*>(widget_)) {
+            checked = radio->isChecked();
+        }
+        *state = checked ? ToggleState_On : ToggleState_Off;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Toggle() override {
+        if (auto* box = dynamic_cast<CheckBox*>(widget_)) {
+            box->toggle();
+        } else if (auto* radio = dynamic_cast<RadioButton*>(widget_)) {
+            radio->setChecked(true);
+        } else {
+            return UIA_E_ELEMENTNOTAVAILABLE;
+        }
+        return S_OK;
+    }
+
+private:
+    ~TogglePatternProvider() = default;
+    Widget* widget_ = nullptr;
+    std::atomic<ULONG> references_{1};
+};
+
+class ValuePatternProvider final : public IValueProvider {
+public:
+    explicit ValuePatternProvider(Widget* widget) : widget_(widget) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IValueProvider)) {
+            *object = static_cast<IValueProvider*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+#pragma warning(suppress : 5205)
+            delete this;
+        }
+        return remaining;
+    }
+    HRESULT STDMETHODCALLTYPE SetValue(LPCWSTR value) override {
+        auto* box = dynamic_cast<TextBox*>(widget_);
+        if (box == nullptr || value == nullptr) {
+            return UIA_E_ELEMENTNOTAVAILABLE;
+        }
+        if (box->isReadOnly()) {
+            return UIA_E_NOTSUPPORTED;
+        }
+        box->setText(wideToUtf8(std::wstring(value)));
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_Value(BSTR* value) override {
+        auto* box = dynamic_cast<TextBox*>(widget_);
+        if (box == nullptr || value == nullptr) {
+            return UIA_E_ELEMENTNOTAVAILABLE;
+        }
+        *value = toBstr(box->text());
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* read_only) override {
+        auto* box = dynamic_cast<TextBox*>(widget_);
+        if (box == nullptr || read_only == nullptr) {
+            return UIA_E_ELEMENTNOTAVAILABLE;
+        }
+        *read_only = box->isReadOnly() ? TRUE : FALSE;
+        return S_OK;
+    }
+
+private:
+    ~ValuePatternProvider() = default;
+    Widget* widget_ = nullptr;
+    std::atomic<ULONG> references_{1};
+};
+
+class WidgetUiaProvider final : public IRawElementProviderSimple,
+                                public IRawElementProviderFragment {
+public:
+    WidgetUiaProvider(Window& window, WindowUiaProvider& root, Widget* widget)
+        : window_(window), root_(root), widget_(widget) {}
+
+    // IUnknown
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IRawElementProviderSimple) ||
+            riid == __uuidof(IRawElementProviderFragment)) {
+            *object = static_cast<IRawElementProviderSimple*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+
+    ULONG STDMETHODCALLTYPE AddRef() override {
+        return ++references_;
+    }
+
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+#pragma warning(suppress : 5205)
+            delete this;
+        }
+        return remaining;
+    }
+
+    HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions* options) override {
+        if (options == nullptr) {
+            return E_INVALIDARG;
+        }
+        *options = ProviderOptions_ServerSideProvider;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID pattern_id, IUnknown** provider) override {
+        if (provider == nullptr) {
+            return E_INVALIDARG;
+        }
+        *provider = nullptr;
+        const std::string_view class_name = widget_->className();
+        if (pattern_id == UIA_InvokePatternId && class_name == "Button") {
+            *provider = static_cast<IUnknown*>(new InvokePatternProvider(window_, widget_));
+        } else if (pattern_id == UIA_TogglePatternId &&
+                   (class_name == "CheckBox" || class_name == "RadioButton")) {
+            *provider = static_cast<IUnknown*>(new TogglePatternProvider(widget_));
+        } else if (pattern_id == UIA_ValuePatternId && class_name == "TextBox") {
+            *provider = static_cast<IUnknown*>(new ValuePatternProvider(widget_));
+        }
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID property_id, VARIANT* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        ::VariantInit(value);
+        if (widget_ == nullptr) {
+            return S_OK;
+        }
+        switch (property_id) {
+            case UIA_NamePropertyId:
+                value->vt = VT_BSTR;
+                value->bstrVal = toBstr(widget_->name());
+                return S_OK;
+            case UIA_ClassNamePropertyId:
+                value->vt = VT_BSTR;
+                value->bstrVal = toBstr(widget_->className());
+                return S_OK;
+            case UIA_AutomationIdPropertyId:
+                value->vt = VT_BSTR;
+                value->bstrVal = toBstr(widget_->className());
+                return S_OK;
+            case UIA_HelpTextPropertyId:
+                value->vt = VT_BSTR;
+                value->bstrVal = toBstr(widget_->className());
+                return S_OK;
+            case UIA_ControlTypePropertyId:
+                value->vt = VT_I4;
+                value->lVal = controlTypeForClass(widget_->className());
+                return S_OK;
+            case UIA_IsEnabledPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = widget_->isEnabled() ? VARIANT_TRUE : VARIANT_FALSE;
+                return S_OK;
+            case UIA_IsKeyboardFocusablePropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = widget_->focusPolicy() != FocusPolicy::None ? VARIANT_TRUE : VARIANT_FALSE;
+                return S_OK;
+            case UIA_IsOffscreenPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = widget_->isVisible() ? VARIANT_FALSE : VARIANT_TRUE;
+                return S_OK;
+            case UIA_BoundingRectanglePropertyId: {
+                const Rect bounds = widget_->boundsInWindow();
+                const Point screen = window_.contentToScreen(bounds.position());
+                const float scale = window_.scale();
+                const double values[4] = {screen.x * scale, screen.y * scale, bounds.width * scale,
+                                          bounds.height * scale};
+                SAFEARRAY* array = ::SafeArrayCreateVector(VT_R8, 0, 4);
+                if (array == nullptr) {
+                    return E_OUTOFMEMORY;
+                }
+                for (LONG index = 0; index < 4; ++index) {
+                    ::SafeArrayPutElement(array, &index, const_cast<double*>(&values[index]));
+                }
+                value->vt = VT_ARRAY | VT_R8;
+                value->parray = array;
+                return S_OK;
+            }
+            default:
+                return S_OK;
+        }
+    }
+
+    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** provider) override {
+        if (provider == nullptr) {
+            return E_INVALIDARG;
+        }
+        *provider = nullptr;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction,
+                                       IRawElementProviderFragment** fragment) override {
+        if (fragment == nullptr) {
+            return E_INVALIDARG;
+        }
+        *fragment = nullptr;
+        if (widget_ == nullptr) {
+            return S_OK;
+        }
+        switch (direction) {
+            case NavigateDirection_Parent: {
+                if (widget_->parent() != nullptr) {
+                    *fragment = static_cast<IRawElementProviderFragment*>(
+                        root_.providerForWidget(widget_->parent()));
+                } else {
+                    *fragment = &root_;
+                }
+                break;
+            }
+            case NavigateDirection_FirstChild:
+            case NavigateDirection_LastChild: {
+                const std::vector<Widget*> children = visibleChildren(*widget_);
+                if (!children.empty()) {
+                    Widget* target =
+                        direction == NavigateDirection_FirstChild ? children.front() : children.back();
+                    *fragment =
+                        static_cast<IRawElementProviderFragment*>(root_.providerForWidget(target));
+                }
+                break;
+            }
+            case NavigateDirection_NextSibling:
+            case NavigateDirection_PreviousSibling: {
+                Widget* parent = widget_->parent();
+                if (parent == nullptr) {
+                    break;
+                }
+                const std::vector<Widget*> siblings = visibleChildren(*parent);
+                for (std::size_t index = 0; index < siblings.size(); ++index) {
+                    if (siblings[index] != widget_) {
+                        continue;
+                    }
+                    if (direction == NavigateDirection_NextSibling && index + 1 < siblings.size()) {
+                        *fragment = static_cast<IRawElementProviderFragment*>(
+                            root_.providerForWidget(siblings[index + 1]));
+                    } else if (direction == NavigateDirection_PreviousSibling && index > 0) {
+                        *fragment = static_cast<IRawElementProviderFragment*>(
+                            root_.providerForWidget(siblings[index - 1]));
+                    }
+                    break;
+                }
+                break;
+            }
+        }
+        if (*fragment != nullptr) {
+            (*fragment)->AddRef();
+        }
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** runtime_id) override {
+        if (runtime_id == nullptr) {
+            return E_INVALIDARG;
+        }
+        *runtime_id = ::SafeArrayCreateVector(VT_I4, 0, 2);
+        if (*runtime_id == nullptr) {
+            return E_OUTOFMEMORY;
+        }
+        LONG index = 0;
+        int value = UiaAppendRuntimeId;
+        ::SafeArrayPutElement(*runtime_id, &index, &value);
+        index = 1;
+        value = static_cast<int>(reinterpret_cast<std::intptr_t>(widget_));
+        ::SafeArrayPutElement(*runtime_id, &index, &value);
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect* rect) override {
+        if (rect == nullptr || widget_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        const Rect bounds = widget_->boundsInWindow();
+        const Point screen = window_.contentToScreen(bounds.position());
+        const float scale = window_.scale();
+        rect->left = screen.x * scale;
+        rect->top = screen.y * scale;
+        rect->width = bounds.width * scale;
+        rect->height = bounds.height * scale;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** roots) override {
+        if (roots == nullptr) {
+            return E_INVALIDARG;
+        }
+        *roots = nullptr;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE SetFocus() override {
+        if (widget_ != nullptr) {
+            widget_->setFocus();
+        }
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot** root) override {
+        if (root == nullptr) {
+            return E_INVALIDARG;
+        }
+        *root = &root_;
+        root_.AddRef();
+        return S_OK;
+    }
+
+private:
+    ~WidgetUiaProvider() = default;
+
+    Window& window_;
+    WindowUiaProvider& root_;
+    Widget* widget_ = nullptr;
+    std::atomic<ULONG> references_{1};
+};
+
+IRawElementProviderFragment* WindowUiaProvider::providerForWidget(Widget* widget) {
+    if (widget == nullptr) {
+        return nullptr;
+    }
+    std::scoped_lock lock(provider_mutex_);
+    const auto cached = widget_providers_.find(widget);
+    if (cached != widget_providers_.end()) {
+        return static_cast<IRawElementProviderFragment*>(cached->second);
+    }
+    auto* provider = new WidgetUiaProvider(window_, *this, widget);
+    widget_providers_.emplace(widget, static_cast<IRawElementProviderFragment*>(provider));
+    return provider;
+}
 void* createWindowUiaProvider(Window& window) {
     return static_cast<void*>(static_cast<IRawElementProviderSimple*>(new WindowUiaProvider(window)));
 }
@@ -266,5 +780,9 @@ void disconnectWindowUiaProvider(void* provider) {
 }
 
 }  // namespace aurora::detail
+
+
+
+
 
 
