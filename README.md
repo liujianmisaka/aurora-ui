@@ -524,8 +524,8 @@ aurora-ui/
 - **窗口坐标语义**：`MouseEvent/WheelEvent::globalPosition()` 当前是窗口内容区 DIP 坐标，`ContextMenuEvent` 是屏幕物理像素，统一语义留待 0.2。
 - **IME / 复杂文本**：已接入 `WM_IME_COMPOSITION` 与 `CompositionEvent`，`TextBox` 内联显示组合串；
   候选窗仍使用系统默认 UI，尚未做 BiDi / 字形簇级光标 / 复杂文本整形（DirectWrite 已负责布局度量与字体回退）。
-- **可访问性**：已提供顶层窗口 UIA provider 与高对比度主题；控件级 fragment、Invoke/Value Pattern、
-  屏幕阅读器验收尚未完成。
+- **可访问性**：已提供顶层窗口 UIA provider、控件级 fragment 树以及 Invoke/Toggle/Value Pattern；
+  屏幕阅读器实测与更完整的 UIA 属性/事件仍待补充。
 - **渲染后端**：形状仍走 GDI+ CPU 光栅；文本布局/度量/回退走 DirectWrite，`WindowOptions::direct2d_text`
   可选 Direct2D DC 文本合成。尚无完整 D2D 形状后端、硬件加速动画/合成器。
 - **其他非目标**：原生控件嵌入、多线程 UI、跨平台、可视化设计器、资源编译器、字符串国际化（预留位置，不实现）。
