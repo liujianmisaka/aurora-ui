@@ -179,6 +179,11 @@ public:
                 value->vt = VT_BOOL;
                 value->boolVal = VARIANT_TRUE;
                 return S_OK;
+            case UIA_IsControlElementPropertyId:
+            case UIA_IsContentElementPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = VARIANT_TRUE;
+                return S_OK;
             case UIA_IsKeyboardFocusablePropertyId:
                 value->vt = VT_BOOL;
                 value->boolVal = VARIANT_TRUE;
@@ -602,6 +607,11 @@ public:
             case UIA_IsOffscreenPropertyId:
                 value->vt = VT_BOOL;
                 value->boolVal = widget_->isVisible() ? VARIANT_FALSE : VARIANT_TRUE;
+                return S_OK;
+            case UIA_IsControlElementPropertyId:
+            case UIA_IsContentElementPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = VARIANT_TRUE;
                 return S_OK;
             case UIA_BoundingRectanglePropertyId: {
                 const Rect bounds = widget_->boundsInWindow();
