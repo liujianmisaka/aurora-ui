@@ -25,6 +25,8 @@ add_subdirectory(module)
 if(AURORA_BUILD_STRESS_TESTS)
     add_subdirectory(stress)
     add_subdirectory(fuzz)
+    add_subdirectory(memory)
 endif()
+
 
 
