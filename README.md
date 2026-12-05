@@ -4,7 +4,7 @@
 
 Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt**（Widget 树、布局、信号槽、主题、DPI）与 **MFC**（Win32 消息驱动），但**全部自绘**，不依赖 Qt / MFC / .NET / Direct2D。
 
-- **纯 C++23 + 真正的 C++ modules**：公共 API 是单个 `export module aurora;`（`src/aurora.cppm`，全部声明在 module purview）；实现由 `src/**/*.cpp` 的 36 个 module implementation units 提供。消费者只需 `import aurora;`，无 moc、无反射、无代码生成。
+- **纯 C++23 + 真正的 C++ modules**：公共 API 是单个 `export module aurora;`（`src/aurora.ixx`，全部声明在 module purview）；实现由 `src/**/*.cpp` 的 36 个 module implementation units 提供。消费者只需 `import aurora;`，无 moc、无反射、无代码生成。
 - **MSVC 19.51 + Ninja + import std**：真实 module 接口/实现单元与标准库模块；`/std:c++latest`、`/W4 /WX`。另外提供 `compile-commands` preset（clang-cl）生成 `compile_commands.json` 供编辑器智能提示。
 - **性能可测量**：内置 `aurora_benchmarks`（构造/布局/绘制/事件/文本/主题/局部重绘）；GDI+ 双缓冲、脏矩形 blit、文本测量/圆角路径/StringFormat 缓存。详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
 - **Win32 + GDI+**：窗口、消息、DPI、DWM 暗色标题栏走 Win32；绘制走 GDI+（抗锯齿、圆角、渐变、PNG 编解码）。公共头文件**不包含** `<windows.h>`。
@@ -52,7 +52,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **基准可复现**：`aurora_benchmarks` 覆盖构造/布局/绘制/事件/文本测量/主题切换/局部重绘；详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
 - **Release 关键数字**（MSVC 19.51 x64；1180×820 DIP 场景，约 90 控件）：鼠标事件 ~0.3 µs、Tab 焦点链 ~0.3 µs、重复文本测量 ~0.2 µs、场景构造 ~27.9 µs；全窗绘制 ~3.3 ms，主要成本仍是 GDI+ 软件光栅（500 次 DrawString ≈ 11 ms）。
 - **已优化路径**：GDI+ 画刷/画笔/StringFormat/圆角路径/文本测量缓存、backbuffer `Graphics` 复用、只 blit 脏矩形、`renderInto(Image&, dirty)` 局部渲染、无协程的 `forEachPreorder`、布局 dirty 标记、hover 命中复用、DWM 暗色标题状态缓存。
-- **模块化**：单个公共模块 `aurora`；`src/aurora.cppm` + 36 个 implementation units；`aurora_module_layers` CTest 校验模块结构，`aurora_module_smoke` 纯 `import aurora;` 冒烟。工具链/模块说明见 [docs/06-MSVC-工具链.md](docs/06-MSVC-工具链.md)。
+- **模块化**：单个公共模块 `aurora`；`src/aurora.ixx` + 36 个 implementation units；`aurora_module_layers` CTest 校验模块结构，`aurora_module_smoke` 纯 `import aurora;` 冒烟。工具链/模块说明见 [docs/06-MSVC-工具链.md](docs/06-MSVC-工具链.md)。
 
 ## 功能状态
 
@@ -76,7 +76,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.cppm`、`src/` 与 `tests/` 的实际内容为准；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 120 用例 / 1300 checks 全绿，gallery 截图人工审查通过。版本：`v0.3.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 120 用例 / 1300 checks 全绿，gallery 截图人工审查通过。版本：`v0.3.0`。
 
 ## 环境要求
 
@@ -160,7 +160,7 @@ MSVC 的 std/aurora BMI 是 MSVC 私有格式，clangd 对 module 语义的解�
 #include <windows.h>   // 需要 Win32 类型的入口 TU 照常包含系统头
 
 import std;            // 标准库模块
-import aurora;         // 公共 API 全部由 src/aurora.cppm 在 module purview 声明
+import aurora;         // 公共 API 全部由 src/aurora.ixx 在 module purview 声明
 
 int main() {
     aurora::Application application;
@@ -173,7 +173,7 @@ int main() {
 
 说明：
 
-- 模块接口是 **`src/aurora.cppm`**（`export module aurora; import std;`）；实现是 `src/**/*.cpp` 的
+- 模块接口是 **`src/aurora.ixx`**（`export module aurora; import std;`）；CMake 按 `src/**/*.ixx` / `src/**/*.cpp` 后缀收集；实现是 `src/**/*.cpp` 的
   module implementation units（`module aurora; import std;`）。
 - MSVC 允许 `#include <windows.h>` 与 `import std;` / `import aurora;` 出现在同一 TU；
   示例/测试都采用这种写法。
@@ -441,11 +441,11 @@ aurora-ui/
 ├─ cmake/msvc-toolchain.cmake          # 自动发现 MSVC/SDK，Ninja 构建
 ├─ .clangd                             # compile_commands -> build/compile-commands
 ├─ src/
-│  ├─ aurora.cppm                      # 公共 module 接口：export module aurora; import std;
+│  ├─ aurora.ixx                      # 公共 module 接口：export module aurora; import std;
 │  ├─ core/ paint/ theme/ layout/ widgets/ app/ detail/
 │  │                                   # 36 个 module implementation units（module aurora; import std;）
 │  └─ internal/                        # 文本内部头 + platform prelude
-├─ include/aurora/                     # 迁移参考/旧头文件（构建不读取，source of truth 是 src/aurora.cppm）
+├─ include/aurora/                     # 迁移参考/旧头文件（构建不读取，source of truth 是 src/aurora.ixx）
 ├─ tests/
 │  ├─ aurora_test.hpp                  # CTest 轻量框架
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
@@ -474,7 +474,7 @@ aurora-ui/
 | `[[nodiscard]]` / `constexpr` 几何 | ✅ 已使用 | 全库静态检查；`Point/Size/Rect/Insets` 为 `constexpr` 值类型 |
 | `std::flat_map` | ❌ 未采用 | 评估后认为主题/测量缓存收益不足，未列入实现（设计文档已同步） |
 | `std::print` / `std::println` | ❌ 禁用 | 当前输出统一使用 `std::format` + `std::fprintf` / `std::cout`，避免不同 STL/工具链差异 |
-| C++ modules | ✅ 真实模块实现 | `src/aurora.cppm` 在 module purview 声明全部 API；`src/**/*.cpp` 是 module implementation units；消费者 `import aurora;`，详见 [docs/06](docs/06-MSVC-工具链.md) |
+| C++ modules | ✅ 真实模块实现 | `src/aurora.ixx` 在 module purview 声明全部 API；`src/**/*.cpp` 是 module implementation units；消费者 `import aurora;`，详见 [docs/06](docs/06-MSVC-工具链.md) |
 
 其他约定：MSVC `/std:c++latest`、`/W4 /WX`；标准库以 `import std;` 使用。
 
@@ -521,7 +521,7 @@ aurora-ui/
 - **工程化**：仓库未提供 `install` / `find_package` 导出，集成方式是 `add_subdirectory`；无 CI 配置。
 - **日志**：暂无统一日志设施；需要时用 `std::format` + `std::fprintf` / `OutputDebugStringW`。
 - **工具链**：当前仅支持 **MSVC 19.40+ + Ninja**。CMake 的 Visual Studio 生成器不支持 `CXX_MODULE_STD`，因此不使用 VS 生成器；`compile-commands` preset 只生成 IntelliSense 数据库，不参与构建。
-- **旧头文件**：`include/aurora/` 保留作迁移参考，构建与消费者不再使用；API 的 source of truth 是 `src/aurora.cppm`。
+- **旧头文件**：`include/aurora/` 保留作迁移参考，构建与消费者不再使用；API 的 source of truth 是 `src/aurora.ixx`。
 - **构建警告**：库/示例/测试统一 `/W4 /WX`；新增代码必须零警告。
 
 ## Roadmap
@@ -570,12 +570,13 @@ aurora-ui/
       /D_WIN32_WINNT=0x0A00 /DWINVER=0x0A00 src\widgets\label.cpp
    ```
 4. **验证**：`cmake --build --preset msvc` + `ctest --preset msvc` 全绿；新控件/示例需可运行、可截图。
-5. **不要修改** 共享构建文件与模块接口（`CMakeLists.txt`、`src/aurora.cppm` 等）除非任务明确授权；新 `.cpp` 实现单元会被 CMake 的 GLOB 自动收集。
+5. **不要修改** 共享构建文件与模块接口（`CMakeLists.txt`、`src/aurora.ixx` 等）除非任务明确授权；CMake 按后缀收集 `src/**/*.ixx`（模块接口）与 `src/**/*.cpp`（实现单元），新增文件无需改 CMakeLists。
 6. 修 bug 请附最小复现；视觉问题附 light/dark + DPI 缩放截图。
 
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 

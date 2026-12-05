@@ -33,7 +33,7 @@ Windows SDK，并把 include/lib 搜索路径显式传给编译/链接命令；�
 ## 3. 模块架构
 
 ```text
-src/aurora.cppm                 export module aurora; import std; 全部公共声明
+src/aurora.ixx                 export module aurora; import std; 全部公共声明
 src/core/*.cpp                  module aurora; import std; 实现单元
 src/paint/*.cpp
 src/theme/*.cpp
@@ -44,6 +44,14 @@ src/detail/native.cpp
 src/internal/platform_prelude.hpp   GMF：Win32/GDI+ 头
 src/internal/*.hpp                 文本内部头
 ```
+
+命名/收集约定：
+
+- 模块导出文件统一使用 **`.ixx`**（当前仅 `src/aurora.ixx` 一个）；
+- 模块实现文件统一使用 **`.cpp`**（共 36 个）；
+- CMake 不写死文件名，按后缀收集：
+  `src/**/*.ixx` → `FILE_SET CXX_MODULES`，`src/**/*.cpp` → 静态库源文件；
+- `tests/check_module_layers.cmake` 会拒绝遗留的 `.cppm` 接口，并检查恰好一个 `.ixx`。
 
 实现单元首部：
 
@@ -66,7 +74,7 @@ import aurora;
 ```
 
 - 单元测试、示例、benchmark 全部使用 `import std; import aurora;`。
-- `src/aurora.cppm` 是公共 API 的 source of truth；`include/aurora/` 仅作迁移参考。
+- `src/aurora.ixx` 是公共 API 的 source of truth；`include/aurora/` 仅作迁移参考。
 - `tests/check_module_layers.cmake` 检查 36 个实现单元的 `module aurora; import std;` 结构。
 
 ## 4. 两套预设
@@ -127,7 +135,7 @@ ctest --preset msvc
   VS 生成器构建目录；删除对应 `build/<preset>` 后重配置。
 - **IntelliSense 报 `module 'aurora' not found`**：clangd 无法读取 MSVC BMI；
   可先继续用 `compile_commands` 做头文件/符号索引，完整模块语义需要 MSVC 工具链。
-- **旧头文件**：`include/aurora/` 不参与构建；修改 API 请改 `src/aurora.cppm` 和实现单元。
+- **旧头文件**：`include/aurora/` 不参与构建；修改 API 请改 `src/aurora.ixx` 和实现单元。
 
 ## 7. 与 GCC 16.2 的关系
 

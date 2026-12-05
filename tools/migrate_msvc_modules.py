@@ -2,7 +2,7 @@
 """One-shot migration to a real MSVC C++ module implementation.
 
 Creates:
-  src/aurora.cppm                 real module interface (all public declarations)
+  src/aurora.ixx                 real module interface (all public declarations)
   src/internal/*.hpp              textual internal headers stripped of includes
   src/internal/platform_prelude.hpp
   src/**/*.cpp                    module implementation units (module aurora;)
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INCLUDE = ROOT / "include" / "aurora"
 SRC = ROOT / "src"
-MODULE = SRC / "aurora.cppm"
+MODULE = SRC / "aurora.ixx"
 INTERNAL = SRC / "internal"
 
 CORE = ["core/types.hpp", "core/error.hpp", "core/strings.hpp", "core/signal.hpp",
@@ -186,7 +186,7 @@ def convert_source(path: Path) -> None:
 
 def main() -> None:
     if not MODULE.exists():
-        raise SystemExit("src/aurora.cppm missing")
+        raise SystemExit("src/aurora.ixx missing")
     generate_interface()
     generate_internal_headers()
     sources = sorted(

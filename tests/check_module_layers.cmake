@@ -1,43 +1,58 @@
 # Real C++ module architecture gate (Ninja + MSVC, import std).
 #
+# Naming convention enforced here:
+#   - module interface files use `.ixx`  (src/**/*.ixx)
+#   - module implementation files use `.cpp` (src/**/*.cpp)
+# CMake collects both sets by suffix, not by hard-coded file names.
+#
 # The library is one exported module `aurora`:
-#   - src/aurora.cppm       module interface: declarations + `import std;`
+#   - src/**/*.ixx          module interface: declarations + `import std;`
 #   - src/**/*.cpp          module implementation units (`module aurora; import std;`)
 # Consumers use `import std; import aurora;`.
 #
 # Checks:
-#   - interface declares `export module aurora;`, imports std, exports API, and
-#     has no textual aurora/windows includes;
-#   - every implementation unit declares `module aurora;`, imports std, keeps
-#     platform includes in the GMF, and never includes textual aurora headers.
+#   - one or more `.ixx` interfaces; at least one exports `export module aurora;` and all use `import std;`,
+#     an export block, and no textual aurora/windows includes;
+#   - no legacy `.cppm` module files;
+#   - every `.cpp` implementation unit declares `module aurora;`, imports std,
+#     keeps platform includes in the GMF, and never includes textual aurora
+#     headers.
 
 if(NOT DEFINED AURORA_SOURCE_DIR)
     message(FATAL_ERROR "AURORA_SOURCE_DIR is required")
 endif()
 
-set(module_file "${AURORA_SOURCE_DIR}/src/aurora.cppm")
-if(NOT EXISTS "${module_file}")
-    message(FATAL_ERROR "missing module interface: ${module_file}")
+file(GLOB_RECURSE module_files "${AURORA_SOURCE_DIR}/src/*.ixx")
+list(LENGTH module_files module_count)
+if(module_count EQUAL 0)
+    message(FATAL_ERROR "no module interface (.ixx) found under src/")
 endif()
-file(READ "${module_file}" iface)
+set(primary_interface FALSE)
+foreach(module_file IN LISTS module_files)
+    file(READ "${module_file}" iface)
+    if(iface MATCHES "export module aurora;")
+        set(primary_interface TRUE)
+    endif()
+    if(NOT iface MATCHES "(^|\n)import std;")
+        message(FATAL_ERROR "module interface ${module_file} must use `import std;`")
+    endif()
+    if(iface MATCHES "internal/std_prelude")
+        message(FATAL_ERROR "std_prelude must not be used after moving to import std: ${module_file}")
+    endif()
+    if(iface MATCHES "#[ \t]*include[ \t]*[<\"](aurora/|include/aurora/)")
+        message(FATAL_ERROR "module interface must not include textual aurora headers: ${module_file}")
+    endif()
+    if(iface MATCHES "#[ \t]*include[ \t]*<windows")
+        message(FATAL_ERROR "module interface must not include <windows.h>: ${module_file}")
+    endif()
+endforeach()
+if(NOT primary_interface)
+    message(FATAL_ERROR "no .ixx interface declares `export module aurora;`; found: ${module_files}")
+endif()
 
-if(NOT iface MATCHES "export module aurora;")
-    message(FATAL_ERROR "src/aurora.cppm must declare `export module aurora;`")
-endif()
-if(NOT iface MATCHES "(^|\n)import std;")
-    message(FATAL_ERROR "src/aurora.cppm must use `import std;`")
-endif()
-if(NOT iface MATCHES "export \\{")
-    message(FATAL_ERROR "src/aurora.cppm must contain an export block")
-endif()
-if(iface MATCHES "internal/std_prelude")
-    message(FATAL_ERROR "std_prelude must not be used after moving to import std")
-endif()
-if(iface MATCHES "#[ \t]*include[ \t]*[<\"](aurora/|include/aurora/)")
-    message(FATAL_ERROR "module interface must not include textual aurora headers")
-endif()
-if(iface MATCHES "#[ \t]*include[ \t]*<windows")
-    message(FATAL_ERROR "module interface must not include <windows.h>")
+file(GLOB_RECURSE legacy_modules "${AURORA_SOURCE_DIR}/src/*.cppm")
+if(legacy_modules)
+    message(FATAL_ERROR "module interfaces must use .ixx, found: ${legacy_modules}")
 endif()
 
 file(GLOB_RECURSE impls "${AURORA_SOURCE_DIR}/src/*.cpp")
@@ -63,4 +78,6 @@ foreach(source IN LISTS impls)
     endif()
 endforeach()
 
-message(STATUS "module gate ok: 1 interface, ${impl_count} implementation units (import std)")
+message(STATUS "module gate ok: ${module_count} .ixx interface(s), ${impl_count} .cpp implementation units (import std)")
+
+

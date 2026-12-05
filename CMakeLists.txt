@@ -63,7 +63,8 @@ target_compile_definitions(aurora_build_options INTERFACE
 # ---------------------------------------------------------------------------
 # Library: one exported module `aurora`, built with Ninja + MSVC.
 #
-#   src/aurora.cppm      module interface: public declarations + import std
+# Sources are collected by suffix, not by hard-coded paths:
+#   src/**/*.ixx         module interface: public declarations + import std
 #   src/**/*.cpp         module implementation units (`module aurora; import std;`)
 #   src/internal/        textual internal headers + platform prelude
 #
@@ -71,17 +72,19 @@ target_compile_definitions(aurora_build_options INTERFACE
 # public API itself is the module, and consumers use `import aurora;` +
 # `import std;`.
 # ---------------------------------------------------------------------------
-set(AURORA_MODULE_FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/aurora.cppm")
+file(GLOB_RECURSE AURORA_MODULE_FILES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.ixx")
+list(LENGTH AURORA_MODULE_FILES AURORA_MODULE_FILE_COUNT)
+if(AURORA_MODULE_FILE_COUNT EQUAL 0)
+    message(FATAL_ERROR "No module interface (.ixx) found under src/.")
+endif()
 
 file(GLOB_RECURSE AURORA_IMPLEMENTATION_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/paint/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/theme/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/detail/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/layout/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/widgets/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/app/*.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
+list(LENGTH AURORA_IMPLEMENTATION_SOURCES AURORA_IMPLEMENTATION_COUNT)
+if(AURORA_IMPLEMENTATION_COUNT EQUAL 0)
+    message(FATAL_ERROR "No module implementation units (.cpp) found under src/.")
+endif()
 
 add_library(aurora STATIC ${AURORA_IMPLEMENTATION_SOURCES})
 add_library(Aurora::aurora ALIAS aurora)
@@ -148,6 +151,7 @@ message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERS
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
 
 
 

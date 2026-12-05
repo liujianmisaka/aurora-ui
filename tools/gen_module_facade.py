@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate src/aurora.cppm (the public module facade).
+"""Regenerate src/aurora.ixx (the public module facade).
 
 GCC 16.2 MinGW cannot compile Win32 implementation units as C++ module units:
 `import std;` and <windows.h> conflict in the same TU (upstream MinGW/GCC
@@ -27,7 +27,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULE = ROOT / "src" / "aurora.cppm"
+MODULE = ROOT / "src" / "aurora.ixx"
 CLANGXX = os.environ.get("AURORA_CLANGXX", "clang++")
 GCC_ROOT = Path(os.environ.get("AURORA_GCC_ROOT", "D:/Tools/gcc"))
 
