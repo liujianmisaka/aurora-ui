@@ -284,10 +284,15 @@ namespace aurora::detail {
 [[nodiscard]] std::intptr_t returnWindowUiaProvider(void* hwnd, unsigned int wparam,
                                                     std::intptr_t lparam, void* provider);
 void disconnectWindowUiaProvider(void* provider);
+void notifyUiaNameChanged(Window* window, Widget* widget);
+void notifyUiaFocusChanged(void* provider, Widget* widget);
 
 }  // namespace aurora::detail
 
 }  // export
+
+
+
 
 
 

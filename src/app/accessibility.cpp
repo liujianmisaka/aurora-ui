@@ -94,6 +94,14 @@ namespace {
 }  // namespace
 
 class WidgetUiaProvider;
+class WindowUiaProvider;
+
+namespace {
+
+std::mutex g_provider_registry_mutex;
+std::unordered_map<Window*, WindowUiaProvider*> g_provider_registry;
+
+}  // namespace
 
 class WindowUiaProvider final : public IRawElementProviderSimple,
                                 public IRawElementProviderFragment,
@@ -762,7 +770,12 @@ IRawElementProviderFragment* WindowUiaProvider::providerForWidget(Widget* widget
     return provider;
 }
 void* createWindowUiaProvider(Window& window) {
-    return static_cast<void*>(static_cast<IRawElementProviderSimple*>(new WindowUiaProvider(window)));
+    auto* provider = new WindowUiaProvider(window);
+    {
+        std::scoped_lock lock(g_provider_registry_mutex);
+        g_provider_registry[&window] = provider;
+    }
+    return static_cast<void*>(static_cast<IRawElementProviderSimple*>(provider));
 }
 
 std::intptr_t returnWindowUiaProvider(void* hwnd, unsigned int wparam, std::intptr_t lparam, void* provider) {
@@ -775,8 +788,64 @@ void disconnectWindowUiaProvider(void* provider) {
     if (simple == nullptr) {
         return;
     }
+    {
+        std::scoped_lock lock(g_provider_registry_mutex);
+        for (auto iterator = g_provider_registry.begin(); iterator != g_provider_registry.end();) {
+            if (static_cast<void*>(iterator->second) == provider) {
+                iterator = g_provider_registry.erase(iterator);
+            } else {
+                ++iterator;
+            }
+        }
+    }
     ::UiaDisconnectProvider(simple);
     simple->Release();
+}
+
+void notifyUiaFocusChanged(void* provider, Widget* widget) {
+    auto* simple = static_cast<IRawElementProviderSimple*>(provider);
+    if (simple == nullptr) {
+        return;
+    }
+    auto* root = static_cast<WindowUiaProvider*>(simple);
+    IRawElementProviderFragment* fragment = root->providerForWidget(widget);
+    if (fragment == nullptr) {
+        return;
+    }
+    if (auto* element = dynamic_cast<IRawElementProviderSimple*>(fragment)) {
+        (void)::UiaRaiseAutomationEvent(element, UIA_AutomationFocusChangedEventId);
+    }
+}
+
+void notifyUiaNameChanged(Window* window, Widget* widget) {
+    if (window == nullptr || widget == nullptr) {
+        return;
+    }
+    WindowUiaProvider* root = nullptr;
+    {
+        std::scoped_lock lock(g_provider_registry_mutex);
+        const auto found = g_provider_registry.find(window);
+        if (found == g_provider_registry.end()) {
+            return;
+        }
+        root = found->second;
+    }
+    auto* fragment = root->providerForWidget(widget);
+    auto* element = dynamic_cast<IRawElementProviderSimple*>(fragment);
+    if (element == nullptr) {
+        return;
+    }
+    VARIANT old_value;
+    VARIANT new_value;
+    ::VariantInit(&old_value);
+    ::VariantInit(&new_value);
+    old_value.vt = VT_BSTR;
+    old_value.bstrVal = ::SysAllocString(L"");
+    new_value.vt = VT_BSTR;
+    new_value.bstrVal = toBstr(widget->name());
+    (void)::UiaRaiseAutomationPropertyChangedEvent(element, UIA_NamePropertyId, old_value, new_value);
+    ::VariantClear(&old_value);
+    ::VariantClear(&new_value);
 }
 
 }  // namespace aurora::detail

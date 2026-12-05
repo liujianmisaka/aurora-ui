@@ -40,6 +40,9 @@ std::string_view Widget::name() const noexcept {
 
 void Widget::setName(std::string name) {
     name_ = std::move(name);
+    if (window_ != nullptr) {
+        detail::notifyUiaNameChanged(window_, this);
+    }
 }
 
 std::string Widget::debugString() const {
