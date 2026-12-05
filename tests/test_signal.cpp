@@ -3,7 +3,7 @@
 import std;
 import aurora;
 
-#include "aurora_test.hpp"
+#include "aurora_test.inc"
 
 // Unit tests for the moc-free Signal/Connection implementation.
 //

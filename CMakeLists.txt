@@ -64,13 +64,13 @@ target_compile_definitions(aurora_build_options INTERFACE
 # Library: one exported module `aurora`, built with Ninja + MSVC.
 #
 # Sources are collected by suffix, not by hard-coded paths:
-#   src/**/*.ixx         module interface: public declarations + import std
-#   src/**/*.cpp         module implementation units (`module aurora; import std;`)
-#   src/internal/        textual internal headers + platform prelude
+#   src/**/*.ixx         module interface / private partitions (suffix-collected)
+#   src/**/*.cpp         module implementation units (suffix-collected)
+#   src/internal.ixx     private partition: Win32/GDI+ implementation helpers
 #
-# Public headers are textually included only on the platform side (GMF); the
-# public API itself is the module, and consumers use `import aurora;` +
-# `import std;`.
+# The public API is module-only; there are no .hpp files. Shared Win32/GDI+
+# helpers live in the private partition src/internal.ixx and are imported by
+# implementation units as `import :internal;`.
 # ---------------------------------------------------------------------------
 file(GLOB_RECURSE AURORA_MODULE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.ixx")
@@ -92,8 +92,6 @@ add_library(Aurora::aurora ALIAS aurora)
 if(NOT AURORA_TOOLING_ONLY)
     target_sources(aurora PUBLIC FILE_SET CXX_MODULES FILES ${AURORA_MODULE_FILES})
 endif()
-
-target_include_directories(aurora PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 target_link_libraries(aurora PRIVATE aurora_build_options)
 target_compile_features(aurora PUBLIC cxx_std_23)
@@ -151,6 +149,8 @@ message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERS
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
+
 
 
 

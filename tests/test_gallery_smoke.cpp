@@ -4,7 +4,7 @@
 import std;
 import aurora;
 
-#include "aurora_test.hpp"
+#include "aurora_test.inc"
 
 // Gallery screenshot smoke test.
 //

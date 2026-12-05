@@ -3,7 +3,7 @@
 import std;
 import aurora;
 
-#include "aurora_test.hpp"
+#include "aurora_test.inc"
 
 // Tests for the global text measurement helpers (GDI+ backed). These run under
 // the Application instance created in main; without GDI+ initialized the native

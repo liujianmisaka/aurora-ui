@@ -3,7 +3,7 @@
 import std;
 import aurora;
 
-#include "aurora_test.hpp"
+#include "aurora_test.inc"
 
 // Regression tests for defects found by the independent R1 review.
 //

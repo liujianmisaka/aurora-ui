@@ -1,15 +1,21 @@
 // Aurora module implementation unit: defines exported entities of module aurora.
 module;
 
-#include "internal/platform_prelude.hpp"
+#include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
+#include <dwmapi.h>
+#include <windowsx.h>
+#include <shellapi.h>
+#include <uxtheme.h>
+#include <imm.h>
+#include <objbase.h>
 
 module aurora;
 
 import std;
+import :internal;
 
-#include "internal/native.hpp"
-#include "internal/gdi_resources.hpp"
-#include "internal/window_private.hpp"
 
 namespace aurora {
 

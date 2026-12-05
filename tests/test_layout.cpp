@@ -3,7 +3,7 @@
 import std;
 import aurora;
 
-#include "aurora_test.hpp"
+#include "aurora_test.inc"
 
 // Numeric tests for the layout implementations: BoxLayout, GridLayout and
 // FlowLayout. Only the public Widget/Layout API is used: widgets provide their

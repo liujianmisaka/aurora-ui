@@ -3,7 +3,7 @@
 import std;
 import aurora;
 
-#include "aurora_test.hpp"
+#include "aurora_test.inc"
 
 // Unit tests for UTF-8 <-> UTF-16 conversion and ASCII string helpers.
 

@@ -3,7 +3,7 @@
 import std;
 import aurora;
 
-#include "aurora_test.hpp"
+#include "aurora_test.inc"
 
 // Tests for Error / ErrorCode / win32ErrorMessage and the std::expected based
 // Result/Status aliases.

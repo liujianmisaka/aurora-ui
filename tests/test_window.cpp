@@ -3,7 +3,7 @@
 import std;
 import aurora;
 
-#include "aurora_test.hpp"
+#include "aurora_test.inc"
 
 // Integration tests for aurora::Window using a hidden (never shown) window and
 // programmatic input dispatch. A single aurora::Application instance is created

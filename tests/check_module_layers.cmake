@@ -22,6 +22,16 @@ if(NOT DEFINED AURORA_SOURCE_DIR)
     message(FATAL_ERROR "AURORA_SOURCE_DIR is required")
 endif()
 
+# No textual headers are allowed: the public API is modules-only and internal
+# implementation helpers live in the private partition src/internal.ixx.
+file(GLOB_RECURSE hpp_files
+    "${AURORA_SOURCE_DIR}/src/*.hpp"
+    "${AURORA_SOURCE_DIR}/src/**/*.hpp"
+    "${AURORA_SOURCE_DIR}/include/*.hpp"
+    "${AURORA_SOURCE_DIR}/include/**/*.hpp")
+if(hpp_files)
+    message(FATAL_ERROR "no .hpp files are allowed (found: ${hpp_files})")
+endif()
 file(GLOB_RECURSE module_files "${AURORA_SOURCE_DIR}/src/*.ixx")
 list(LENGTH module_files module_count)
 if(module_count EQUAL 0)
@@ -32,18 +42,23 @@ foreach(module_file IN LISTS module_files)
     file(READ "${module_file}" iface)
     if(iface MATCHES "export module aurora;")
         set(primary_interface TRUE)
+        if(NOT iface MATCHES "export \\{")
+            message(FATAL_ERROR "primary interface ${module_file} must contain an export block")
+        endif()
+        if(iface MATCHES "#[ \t]*include[ \t]*<windows")
+            message(FATAL_ERROR "primary interface must not include <windows.h>: ${module_file}")
+        endif()
+    elseif(NOT iface MATCHES "export module aurora:[A-Za-z0-9_]+;")
+        message(FATAL_ERROR "unexpected .ixx module unit (expected aurora or aurora:partition): ${module_file}")
     endif()
     if(NOT iface MATCHES "(^|\n)import std;")
-        message(FATAL_ERROR "module interface ${module_file} must use `import std;`")
+        message(FATAL_ERROR "module unit ${module_file} must use `import std;`")
     endif()
     if(iface MATCHES "internal/std_prelude")
         message(FATAL_ERROR "std_prelude must not be used after moving to import std: ${module_file}")
     endif()
     if(iface MATCHES "#[ \t]*include[ \t]*[<\"](aurora/|include/aurora/)")
-        message(FATAL_ERROR "module interface must not include textual aurora headers: ${module_file}")
-    endif()
-    if(iface MATCHES "#[ \t]*include[ \t]*<windows")
-        message(FATAL_ERROR "module interface must not include <windows.h>: ${module_file}")
+        message(FATAL_ERROR "module unit must not include textual aurora headers: ${module_file}")
     endif()
 endforeach()
 if(NOT primary_interface)
@@ -78,6 +93,9 @@ foreach(source IN LISTS impls)
     endif()
 endforeach()
 
-message(STATUS "module gate ok: ${module_count} .ixx interface(s), ${impl_count} .cpp implementation units (import std)")
+message(STATUS "module gate ok: ${module_count} .ixx units (primary + private partitions), ${impl_count} .cpp implementation units (import std)")
+
+
+
 
 

@@ -1,5 +1,110 @@
+// Aurora private module partition: implementation-only Win32/GDI+ helpers.
+//
+// This partition is imported by module implementation units as
+// `import :internal;`. It is NOT imported/exported by the primary module
+// interface, so consumers of `import aurora;` never see these entities.
+module;
+
+#include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
+#include <dwmapi.h>
+#include <windowsx.h>
+#include <shellapi.h>
+#include <uxtheme.h>
+#include <imm.h>
+#include <objbase.h>
+
+export module aurora:internal;
+
+import std;
+import aurora;
+
+export {
+// ===== native.hpp (migrated to private partition) =====
 // Generated internal header (includes stripped).
-#pragma once
+
+// Internal platform/drawing helpers. Never installed into the public include
+// directory; only Aurora sources may include this header.
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+
+
+
+
+
+namespace aurora::detail {
+
+[[nodiscard]] inline Gdiplus::Color toGdiColor(Color color) {
+    return Gdiplus::Color(color.a, color.r, color.g, color.b);
+}
+
+[[nodiscard]] inline Gdiplus::RectF toRectF(Rect rect) {
+    return Gdiplus::RectF(rect.x, rect.y, rect.width, rect.height);
+}
+
+[[nodiscard]] inline Gdiplus::PointF toPointF(Point point) {
+    return Gdiplus::PointF(point.x, point.y);
+}
+
+[[nodiscard]] inline Rect fromRectF(const Gdiplus::RectF& rect) {
+    return {rect.X, rect.Y, rect.Width, rect.Height};
+}
+
+[[nodiscard]] inline std::wstring toWide(std::string_view text) {
+    return utf8ToWide(text);
+}
+
+// Finds the GDI+ encoder CLSID for a MIME type ("image/png").
+[[nodiscard]] bool findEncoderClsid(const wchar_t* mime_type, CLSID& clsid);
+
+// Converts a Win32 virtual-key code to the public Key enum (values are
+// intentionally identical; unknown codes map to Key::Unknown).
+[[nodiscard]] Key keyFromVirtualKey(WPARAM virtual_key);
+
+}  // namespace aurora::detail
+
+// ===== gdi_resources.hpp (migrated to private partition) =====
+// Generated internal header (includes stripped).
+
+
+// Internal GDI+ font resource. Defined outside the public headers so that
+// <windows.h>/<gdiplus.h> never leak to library consumers.
+
+
+
+namespace aurora::detail {
+
+struct FontData {
+    std::string family;
+    float size_dip = 14.0f;
+    FontWeight weight = FontWeight::Normal;
+    bool italic = false;
+    // Lazily created on first use and cached. Must be destroyed before
+    // GdiplusShutdown; all Font instances in user code must not outlive
+    // Application.
+    mutable std::unique_ptr<Gdiplus::Font> native;
+
+    [[nodiscard]] Gdiplus::Font* nativeFont() const;
+};
+
+struct ImageData {
+    std::unique_ptr<Gdiplus::Bitmap> bitmap;
+};
+
+// Releases painter caches (measurement surface, rounded-rect paths, text cache)
+// that own GDI+ objects. Must be called before GdiplusShutdown().
+void clearPainterCaches() noexcept;
+
+}  // namespace aurora::detail
+
+// ===== control_style.hpp (migrated to private partition) =====
+// Generated internal header (includes stripped).
 
 // Shared painting helpers for built-in controls. Internal header.
 //
@@ -99,3 +204,27 @@ inline void drawDot(Painter& painter, Point center, float radius, Color color) {
 }
 
 }  // namespace aurora::detail
+
+// ===== window_private.hpp (migrated to private partition) =====
+// Generated internal header (includes stripped).
+
+
+namespace aurora {
+
+class Window;
+
+namespace detail {
+
+// Window class name shared by Application (registration) and Window (creation).
+inline constexpr wchar_t kTopLevelWindowClass[] = L"AuroraUI.TopLevelWindow";
+
+// Native trampoline. Kept outside the public Window class so that <windows.h>
+// stays out of public headers while the WndProc can still reach Window internals.
+struct WindowPrivate {
+    static LRESULT CALLBACK wndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
+};
+
+}  // namespace detail
+}  // namespace aurora
+
+}  // export

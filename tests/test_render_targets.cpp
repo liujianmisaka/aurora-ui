@@ -3,7 +3,7 @@
 import std;
 import aurora;
 
-#include "aurora_test.hpp"
+#include "aurora_test.inc"
 
 // Render-target tests: Image::create + Window::renderInto, including partial
 // (dirty-region) rendering that backs animated repaints and the native dirty

@@ -76,7 +76,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 120 用例 / 1300 checks 全绿，gallery 截图人工审查通过。版本：`v0.3.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 120 用例 / 1300 checks 全绿，gallery 截图人工审查通过。版本：`v0.3.0`。
 
 ## 环境要求
 
@@ -441,13 +441,12 @@ aurora-ui/
 ├─ cmake/msvc-toolchain.cmake          # 自动发现 MSVC/SDK，Ninja 构建
 ├─ .clangd                             # compile_commands -> build/compile-commands
 ├─ src/
-│  ├─ aurora.ixx                      # 公共 module 接口：export module aurora; import std;
+│  ├─ aurora.ixx                       # 公共 module 接口：export module aurora; import std;
+│  ├─ internal.ixx                     # 私有分区 aurora:internal：Win32/GDI+ 实现辅助
 │  ├─ core/ paint/ theme/ layout/ widgets/ app/ detail/
 │  │                                   # 36 个 module implementation units（module aurora; import std;）
-│  └─ internal/                        # 文本内部头 + platform prelude
-├─ include/aurora/                     # 迁移参考/旧头文件（构建不读取，source of truth 是 src/aurora.ixx）
 ├─ tests/
-│  ├─ aurora_test.hpp                  # CTest 轻量框架
+│  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
 │  └─ *.cpp                            # 120 用例 / 1300 checks
 ├─ examples/hello, gallery, module_demo
@@ -456,6 +455,8 @@ aurora-ui/
 └─ scripts/                            # build/test/screenshot/bench 辅助
 ```
 
+**没有 `.hpp` 文件**：公共 API 全部在 `src/aurora.ixx`；实现共享的 Win32/GDI+ 辅助在私有分区
+`src/internal.ixx`（`import :internal;`，消费者不可见）；测试宏在 `tests/aurora_test.inc`。
 编译产物在 `build/msvc{,-release}/{bin,lib}`（已被 `.gitignore` 忽略）；IntelliSense 数据库在
 `build/compile-commands/compile_commands.json`。
 
@@ -463,7 +464,7 @@ aurora-ui/
 
 | 特性 | 状态 | 使用位置 / 说明 |
 |---|---|---|
-| `std::expected` / `Result<T>` | ✅ 已使用 | `core/error.hpp`；`Image::loadFromFile`、`saveScreenshot`、剪贴板等可恢复错误 |
+| `std::expected` / `Result<T>` | ✅ 已使用 | `src/aurora.ixx`（`core/error`）；`Image::loadFromFile`、`saveScreenshot`、剪贴板等可恢复错误 |
 | `std::format` | ✅ 已使用 | 错误消息、`Widget::debugString()`、字符串拼接 |
 | `std::generator` | ❌ 未采用 | 遍历曾用协程 generator，性能/编译实测后改为模板 `Widget::forEachPreorder`（无协程帧分配；Tab 焦点遍历 7.6→0.9 µs） |
 | `std::move_only_function` | ✅ 已使用 | `Signal::connect` 的槽类型（支持 move-only 捕获） |
@@ -496,13 +497,13 @@ aurora-ui/
 实现者与使用者都建议遵守（细节见 [docs/01-架构与设计.md](docs/01-架构与设计.md)）：
 
 - **分层依赖严格向下**：`widgets → layout → core → platform`；Win32/GDI+ 只出现在 `src/app/`、`src/paint/`、`src/detail/`。
-- **公共头不包含 `<windows.h>`**；需要原生句柄处使用 `void*`（如 `Window::nativeHandle()`）。
+- **模块接口不包含 `<windows.h>`**；Win32/GDI+ 只出现在实现单元与私有分区 `src/internal.ixx`，需要原生句柄处使用 `void*`（如 `Window::nativeHandle()`）。
 - **坐标与尺寸一律 DIP（`float`）**；Win32 物理像素只在平台层边界转换。
 - **字符串一律 UTF-8**（`std::string`）；内部需要 UTF-16 时才经 `utf8ToWide` / `wideToUtf8`。
 - **所有权清晰**：Widget 树用 `std::unique_ptr` 父子所有权；`Widget/Window/Application/Timer` 不可拷贝或不可移动，`Signal` 仅可移动；不用裸 `new/delete`。
 - **错误策略**：可恢复错误返回 `Result<T>` / `Status`；构造期致命错误抛 `std::runtime_error`；参数错误抛 `std::invalid_argument` / `std::logic_error`。
 - **零警告**：`-Wall -Wextra -Wshadow -Wnon-virtual-dtor -Wno-unused-parameter -Werror`（`AURORA_WARNINGS_AS_ERRORS=ON` 默认开启）。
-- **主题化**：颜色、圆角、控件高、间距一律来自 `Theme`，不硬编码；控件状态（hover/focus/disabled）统一从 `detail/control_style.hpp` 取视觉状态。
+- **主题化**：颜色、圆角、控件高、间距一律来自 `Theme`，不硬编码；控件状态（hover/focus/disabled）统一从私有分区 `aurora:internal` 的 `detail::ControlVisualState` 取视觉状态。
 - **生命周期**：`Application` 最先构造、最后析构；`Window` 及其 Widget 树必须先于 `Application` 销毁（GDI+ 在 Application 析构时关闭）。
 
 ## 已知限制
@@ -521,7 +522,6 @@ aurora-ui/
 - **工程化**：仓库未提供 `install` / `find_package` 导出，集成方式是 `add_subdirectory`；无 CI 配置。
 - **日志**：暂无统一日志设施；需要时用 `std::format` + `std::fprintf` / `OutputDebugStringW`。
 - **工具链**：当前仅支持 **MSVC 19.40+ + Ninja**。CMake 的 Visual Studio 生成器不支持 `CXX_MODULE_STD`，因此不使用 VS 生成器；`compile-commands` preset 只生成 IntelliSense 数据库，不参与构建。
-- **旧头文件**：`include/aurora/` 保留作迁移参考，构建与消费者不再使用；API 的 source of truth 是 `src/aurora.ixx`。
 - **构建警告**：库/示例/测试统一 `/W4 /WX`；新增代码必须零警告。
 
 ## Roadmap
@@ -576,6 +576,8 @@ aurora-ui/
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
+
 
 
 
