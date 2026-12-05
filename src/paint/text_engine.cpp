@@ -314,7 +314,129 @@ bool TextEngine::draw(void* native_dc, std::array<float, 6> transform, Rect clip
     return SUCCEEDED(draw_result);
 }
 
+bool TextEngine::beginD2D(void* native_dc, std::array<float, 6> transform, Rect clip) {
+    if (!available() || impl_->dc_target == nullptr || impl_->brush == nullptr ||
+        native_dc == nullptr) {
+        return false;
+    }
+    auto* hdc = static_cast<HDC>(native_dc);
+    RECT clip_box{};
+    if (::GetClipBox(hdc, &clip_box) == ERROR || clip_box.right <= clip_box.left ||
+        clip_box.bottom <= clip_box.top) {
+        return false;
+    }
+    const RECT target_rect{0, 0, clip_box.right - clip_box.left, clip_box.bottom - clip_box.top};
+    if (FAILED(impl_->dc_target->BindDC(hdc, &target_rect))) {
+        return false;
+    }
+    const D2D1_MATRIX_3X2_F d2d_transform{transform[0], transform[1], transform[2],
+                                          transform[3], transform[4], transform[5]};
+    impl_->dc_target->BeginDraw();
+    impl_->dc_target->SetTransform(&d2d_transform);
+    impl_->dc_target->PushAxisAlignedClip(
+        D2D1::RectF(clip.x, clip.y, clip.right(), clip.bottom()), D2D1_ANTIALIAS_MODE_ALIASED);
+    return true;
+}
+
+bool TextEngine::endD2D() {
+    impl_->dc_target->PopAxisAlignedClip();
+    return SUCCEEDED(impl_->dc_target->EndDraw());
+}
+
+bool TextEngine::fillRect(void* native_dc, std::array<float, 6> transform, Rect clip, Rect rect,
+                          Color color) {
+    if (!beginD2D(native_dc, transform, clip)) {
+        return false;
+    }
+    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                                        color.a / 255.0f));
+    impl_->dc_target->FillRectangle(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()),
+                                    impl_->brush);
+    return endD2D();
+}
+
+bool TextEngine::drawRect(void* native_dc, std::array<float, 6> transform, Rect clip, Rect rect,
+                          Color color, float width) {
+    if (!beginD2D(native_dc, transform, clip)) {
+        return false;
+    }
+    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                                        color.a / 255.0f));
+    impl_->dc_target->DrawRectangle(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()),
+                                    impl_->brush, std::max(width, 0.01f));
+    return endD2D();
+}
+bool TextEngine::fillRoundedRect(void* native_dc, std::array<float, 6> transform, Rect clip,
+                                 Rect rect, float radius, Color color) {
+    if (!beginD2D(native_dc, transform, clip)) {
+        return false;
+    }
+    const float r = std::max(0.0f, std::min(radius, std::min(rect.width, rect.height) * 0.5f));
+    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                                        color.a / 255.0f));
+    impl_->dc_target->FillRoundedRectangle(
+        D2D1::RoundedRect(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()), r, r),
+        impl_->brush);
+    return endD2D();
+}
+
+bool TextEngine::drawRoundedRect(void* native_dc, std::array<float, 6> transform, Rect clip,
+                                 Rect rect, float radius, Color color, float width) {
+    if (!beginD2D(native_dc, transform, clip)) {
+        return false;
+    }
+    const float r = std::max(0.0f, std::min(radius, std::min(rect.width, rect.height) * 0.5f));
+    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                                        color.a / 255.0f));
+    impl_->dc_target->DrawRoundedRectangle(
+        D2D1::RoundedRect(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()), r, r),
+        impl_->brush, std::max(width, 0.01f));
+    return endD2D();
+}
+
+bool TextEngine::drawLine(void* native_dc, std::array<float, 6> transform, Rect clip, Point from,
+                          Point to, Color color, float width) {
+    if (!beginD2D(native_dc, transform, clip)) {
+        return false;
+    }
+    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                                        color.a / 255.0f));
+    impl_->dc_target->DrawLine(D2D1::Point2F(from.x, from.y), D2D1::Point2F(to.x, to.y),
+                               impl_->brush, std::max(width, 0.01f));
+    return endD2D();
+}
+
+bool TextEngine::fillEllipse(void* native_dc, std::array<float, 6> transform, Rect clip, Rect rect,
+                             Color color) {
+    if (!beginD2D(native_dc, transform, clip)) {
+        return false;
+    }
+    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                                        color.a / 255.0f));
+    impl_->dc_target->FillEllipse(
+        D2D1::Ellipse(D2D1::Point2F(rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f),
+                      rect.width * 0.5f, rect.height * 0.5f),
+        impl_->brush);
+    return endD2D();
+}
+
+bool TextEngine::drawEllipse(void* native_dc, std::array<float, 6> transform, Rect clip, Rect rect,
+                             Color color, float width) {
+    if (!beginD2D(native_dc, transform, clip)) {
+        return false;
+    }
+    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                                        color.a / 255.0f));
+    impl_->dc_target->DrawEllipse(
+        D2D1::Ellipse(D2D1::Point2F(rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f),
+                      rect.width * 0.5f, rect.height * 0.5f),
+        impl_->brush, std::max(width, 0.01f));
+    return endD2D();
+}
 }  // namespace aurora::detail
+
+
+
 
 
 

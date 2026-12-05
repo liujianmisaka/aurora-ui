@@ -42,6 +42,24 @@ void appendRoundedRect(Gdiplus::GraphicsPath& path, Rect rect, float radius) {
     return static_cast<Gdiplus::Font*>(font.nativeFontHandle());
 }
 
+template <typename Draw>
+bool tryD2D(Gdiplus::Graphics& graphics, bool enabled, Draw&& draw) {
+    if (!enabled) {
+        return false;
+    }
+    Gdiplus::Matrix matrix;
+    if (graphics.GetTransform(&matrix) != Gdiplus::Ok) {
+        return false;
+    }
+    float elements[6]{};
+    matrix.GetElements(elements);
+    HDC dc = graphics.GetHDC();
+    const bool drawn = draw(dc, std::array<float, 6>{elements[0], elements[1], elements[2],
+                                                     elements[3], elements[4], elements[5]});
+    graphics.ReleaseHDC(dc);
+    return drawn;
+}
+
 [[nodiscard]] Gdiplus::StringAlignment horizontalAlignment(TextHAlign alignment) {
     switch (alignment) {
         case TextHAlign::Left:
@@ -564,12 +582,25 @@ void Painter::fillRect(Rect rect, Color color) {
     if (rect.isEmpty() || color.a == 0) {
         return;
     }
+    if (tryD2D(*impl_->graphics, impl_->direct2d_text,
+                 [&](HDC dc, std::array<float, 6> t) {
+                     return detail::TextEngine::instance().fillRect(dc, t, impl_->clip, rect, color);
+                 })) {
+        return;
+    }
     impl_->brush.SetColor(detail::toGdiColor(color));
     impl_->graphics->FillRectangle(&impl_->brush, detail::toRectF(rect));
 }
 
 void Painter::fillRoundedRect(Rect rect, float radius, Color color) {
     if (rect.isEmpty() || color.a == 0) {
+        return;
+    }
+    if (tryD2D(*impl_->graphics, impl_->direct2d_text,
+                 [&](HDC dc, std::array<float, 6> t) {
+                     return detail::TextEngine::instance().fillRoundedRect(dc, t, impl_->clip, rect,
+                                                                           radius, color);
+                 })) {
         return;
     }
     if (radius <= 0.0f) {
@@ -610,6 +641,13 @@ void Painter::drawRect(Rect rect, Color color, float width) {
     if (rect.isEmpty() || color.a == 0) {
         return;
     }
+    if (tryD2D(*impl_->graphics, impl_->direct2d_text,
+                 [&](HDC dc, std::array<float, 6> t) {
+                     return detail::TextEngine::instance().drawRect(dc, t, impl_->clip, rect, color,
+                                                                    width);
+                 })) {
+        return;
+    }
     impl_->pen.SetColor(detail::toGdiColor(color));
     impl_->pen.SetWidth(std::max(width, 0.01f));
     impl_->graphics->DrawRectangle(&impl_->pen, detail::toRectF(rect));
@@ -617,6 +655,13 @@ void Painter::drawRect(Rect rect, Color color, float width) {
 
 void Painter::drawRoundedRect(Rect rect, float radius, Color color, float width) {
     if (rect.isEmpty() || color.a == 0) {
+        return;
+    }
+    if (tryD2D(*impl_->graphics, impl_->direct2d_text,
+                 [&](HDC dc, std::array<float, 6> t) {
+                     return detail::TextEngine::instance().drawRoundedRect(dc, t, impl_->clip, rect,
+                                                                           radius, color, width);
+                 })) {
         return;
     }
     impl_->pen.SetColor(detail::toGdiColor(color));
@@ -632,6 +677,13 @@ void Painter::drawRoundedRect(Rect rect, float radius, Color color, float width)
 
 void Painter::drawLine(Point from, Point to, Color color, float width) {
     if (color.a == 0) {
+        return;
+    }
+    if (tryD2D(*impl_->graphics, impl_->direct2d_text,
+                 [&](HDC dc, std::array<float, 6> t) {
+                     return detail::TextEngine::instance().drawLine(dc, t, impl_->clip, from, to,
+                                                                    color, width);
+                 })) {
         return;
     }
     impl_->pen.SetColor(detail::toGdiColor(color));
@@ -651,12 +703,25 @@ void Painter::fillEllipse(Rect rect, Color color) {
     if (rect.isEmpty() || color.a == 0) {
         return;
     }
+    if (tryD2D(*impl_->graphics, impl_->direct2d_text,
+                 [&](HDC dc, std::array<float, 6> t) {
+                     return detail::TextEngine::instance().fillEllipse(dc, t, impl_->clip, rect, color);
+                 })) {
+        return;
+    }
     impl_->brush.SetColor(detail::toGdiColor(color));
     impl_->graphics->FillEllipse(&impl_->brush, detail::toRectF(rect));
 }
 
 void Painter::drawEllipse(Rect rect, Color color, float width) {
     if (rect.isEmpty() || color.a == 0) {
+        return;
+    }
+    if (tryD2D(*impl_->graphics, impl_->direct2d_text,
+                 [&](HDC dc, std::array<float, 6> t) {
+                     return detail::TextEngine::instance().drawEllipse(dc, t, impl_->clip, rect, color,
+                                                                       width);
+                 })) {
         return;
     }
     impl_->pen.SetColor(detail::toGdiColor(color));
@@ -775,6 +840,9 @@ void clearPainterCaches() noexcept {
 }
 
 }  // namespace aurora::detail
+
+
+
 
 
 

@@ -845,9 +845,12 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
         ::LocalFree(wide_argv);
     }
     std::filesystem::path screenshot_dir;
+    bool direct2d = false;
     for (std::size_t index = 0; index < args.size(); ++index) {
         if (args[index] == "--screenshot" && index + 1 < args.size()) {
             screenshot_dir = args[index + 1];
+        } else if (args[index] == "--direct2d") {
+            direct2d = true;
         }
     }
 
@@ -859,6 +862,7 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
             .minimumSize = {900.0f, 560.0f},
             .resizable = true,
             .centered = true,
+            .direct2d_text = direct2d,
         });
         auto gallery = std::make_unique<GalleryRoot>(window);
         GalleryRoot* gallery_ptr = gallery.get();
@@ -876,3 +880,4 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
         return 1;
     }
 }
+

@@ -140,3 +140,4 @@ TEST_CASE("direct2d_text_opt_in_renders") {
     CHECK(image.size().height > 0);
 }
 
+
