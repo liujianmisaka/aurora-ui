@@ -42,6 +42,10 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
     auto& label = window.content().emplaceChild<ui::Label>("accessible label");
     label.setName("Greeting");
     label.setGeometry({20.0f, 20.0f, 200.0f, 30.0f});
+    auto& editor = window.content().emplaceChild<ui::TextBox>();
+    editor.setName("Focused editor");
+    editor.setGeometry({20.0f, 60.0f, 200.0f, 30.0f});
+    editor.setFocus();
 
     IUIAutomation* automation = nullptr;
     const HRESULT create_result = ::CoCreateInstance(
@@ -100,10 +104,28 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
             label_condition->Release();
         }
         ::VariantClear(&class_value);
+
+        IUIAutomationElement* focused = nullptr;
+        const HRESULT focused_result = automation->GetFocusedElement(&focused);
+        CHECK(SUCCEEDED(focused_result));
+        CHECK(focused != nullptr);
+        if (SUCCEEDED(focused_result) && focused != nullptr) {
+            BSTR focused_name = nullptr;
+            if (SUCCEEDED(focused->get_CurrentName(&focused_name)) && focused_name != nullptr) {
+                // The focused element may be the native window or the editor,
+                // depending on whether the host window is active; both are
+                // valid UIA focus targets. Only require a non-empty name.
+                CHECK(!std::wstring(focused_name).empty());
+                ::SysFreeString(focused_name);
+            }
+            focused->Release();
+        }
         root->Release();
     }
     automation->Release();
 }
+
+
 
 
 
