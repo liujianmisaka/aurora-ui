@@ -132,12 +132,17 @@ TEST_CASE("direct2d_text_opt_in_renders") {
     ui::WindowOptions options = makeOptions();
     options.direct2d_text = true;
     ui::Window window(options);
-    auto& label = window.content().emplaceChild<ui::Label>("Direct2D text");
+    auto& panel = window.content().emplaceChild<ui::Panel>();
+    panel.setGeometry({8.0f, 8.0f, 360.0f, 180.0f});
+    auto& label = panel.emplaceChild<ui::Label>("Direct2D text");
     label.setGeometry({16.0f, 16.0f, 240.0f, 40.0f});
+    auto& button = panel.emplaceChild<ui::Button>("D2D button");
+    button.setGeometry({16.0f, 64.0f, 120.0f, 34.0f});
     const ui::Image image = window.renderToImage(1.0f);
     CHECK(!image.isNull());
     CHECK(image.size().width > 0);
     CHECK(image.size().height > 0);
+    CHECK(image.pixelAt(4, 4).a > 0);
 }
 
 

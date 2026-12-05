@@ -75,11 +75,11 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 | 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG)`、`Aurora::aurora`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) |
 | 模块化构建 | ✅ 已实现 | 公共 `export module aurora;`；`src/**/*.cpp` 全部是 module implementation units；`tests/module/aurora_module_smoke` 只使用 `import aurora;` |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
-| 测试套件 | ✅ 已建立 | 自研框架 + **128 用例 / 1345 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **128 用例 / 1346 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 128 用例 / 1345 checks 全绿，gallery 截图人工审查通过。版本：`v0.3.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 128 用例 / 1346 checks 全绿，gallery 截图人工审查通过。版本：`v0.3.0`。
 
 ## 环境要求
 
@@ -588,6 +588,7 @@ aurora-ui/
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 
