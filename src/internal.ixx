@@ -242,15 +242,18 @@ public:
     [[nodiscard]] std::optional<Size> measure(std::string_view utf8_text, const Font& font,
                                               std::optional<float> max_width);
     [[nodiscard]] std::optional<float> lineHeight(const Font& font);
-    [[nodiscard]] bool draw(void* native_dc, float scale, Rect bounds, std::string_view utf8_text,
-                            const Font& font, Color color, TextAlignment alignment, bool wrap,
-                            bool ellipsis);
+    [[nodiscard]] bool draw(void* native_dc, std::array<float, 6> transform, Rect clip,
+                            Rect bounds, std::string_view utf8_text, const Font& font,
+                            Color color, TextAlignment alignment, bool wrap, bool ellipsis);
 
 private:
     TextEngine();
     ~TextEngine() = default;
     TextEngine(const TextEngine&) = delete;
     TextEngine& operator=(const TextEngine&) = delete;
+
+    [[nodiscard]] std::wstring familyFor(const std::string& requested);
+    [[nodiscard]] void* formatFor(const Font& font);
 
     struct Impl;
     std::unique_ptr<Impl> impl_;
@@ -269,4 +272,7 @@ void disconnectWindowUiaProvider(void* provider);
 }  // namespace aurora::detail
 
 }  // export
+
+
+
 

@@ -65,29 +65,36 @@ void releaseCom(T*& value) noexcept {
     return SUCCEEDED(result) && exists;
 }
 
-[[nodiscard]] std::wstring pickFamily(IDWriteFactory* factory, const std::string& requested) {
-    const std::wstring wide = utf8ToWide(requested);
-    if (hasFamily(factory, wide.c_str())) {
-        return wide;
+[[nodiscard]] bool hasFamily(IDWriteFontCollection* collection, const wchar_t* family) {
+    if (collection == nullptr || family == nullptr || family[0] == L'\0') {
+        return false;
     }
-    for (const wchar_t* fallback : {L"Segoe UI", L"Microsoft YaHei UI", L"Arial"}) {
-        if (hasFamily(factory, fallback)) {
-            return fallback;
-        }
-    }
-    return L"Segoe UI";
+    UINT32 index = 0;
+    BOOL exists = FALSE;
+    const HRESULT result = collection->FindFamilyName(family, &index, &exists);
+    return SUCCEEDED(result) && exists;
+}
+
+[[nodiscard]] std::string formatKey(const Font& font) {
+    return font.family() + "|" + std::to_string(font.size()) + "|" +
+           std::to_string(static_cast<int>(font.weight())) + "|" + (font.italic() ? "1" : "0");
 }
 
 }  // namespace
 
 struct TextEngine::Impl {
     IDWriteFactory* write_factory = nullptr;
+    IDWriteFontCollection* font_collection = nullptr;
     IDWriteTextFormat* base_format = nullptr;
     IDWriteTextFormat* strong_format = nullptr;
     ID2D1Factory* d2d_factory = nullptr;
     ID2D1DCRenderTarget* dc_target = nullptr;
     ID2D1SolidColorBrush* brush = nullptr;
     IDWriteInlineObject* ellipsis = nullptr;
+    std::unordered_map<std::string, IDWriteTextFormat*> formats;
+    std::unordered_map<std::string, std::wstring> families;
+    std::unordered_map<std::string, Size> measures;
+    std::unordered_map<std::string, IDWriteTextLayout*> layouts;
 };
 
 TextEngine& TextEngine::instance() {
@@ -104,7 +111,8 @@ TextEngine::TextEngine() : impl_(std::make_unique<Impl>()) {
         impl_->d2d_factory = nullptr;
     }
     if (impl_->write_factory != nullptr) {
-        const std::wstring family = pickFamily(impl_->write_factory, "Segoe UI");
+        impl_->write_factory->GetSystemFontCollection(&impl_->font_collection, FALSE);
+        const std::wstring family = L"Segoe UI";
         impl_->write_factory->CreateTextFormat(family.c_str(), nullptr, DWRITE_FONT_WEIGHT_NORMAL,
                                                 DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 14.0f,
                                                 L"", &impl_->base_format);
@@ -134,6 +142,45 @@ bool TextEngine::available() const noexcept {
     return impl_ != nullptr && impl_->write_factory != nullptr;
 }
 
+std::wstring TextEngine::familyFor(const std::string& requested) {
+    const auto cached = impl_->families.find(requested);
+    if (cached != impl_->families.end()) {
+        return cached->second;
+    }
+    std::wstring wide = utf8ToWide(requested);
+    if (!hasFamily(impl_->font_collection, wide.c_str())) {
+        wide = L"Segoe UI";
+        for (const wchar_t* fallback : {L"Segoe UI", L"Microsoft YaHei UI", L"Arial"}) {
+            if (hasFamily(impl_->font_collection, fallback)) {
+                wide = fallback;
+                break;
+            }
+        }
+    }
+    impl_->families.emplace(requested, wide);
+    return wide;
+}
+
+void* TextEngine::formatFor(const Font& font) {
+    const std::string key = formatKey(font);
+    const auto cached = impl_->formats.find(key);
+    if (cached != impl_->formats.end()) {
+        return cached->second;
+    }
+    const std::wstring family = familyFor(font.family());
+    IDWriteTextFormat* format = nullptr;
+    if (FAILED(impl_->write_factory->CreateTextFormat(
+            family.c_str(), nullptr, toDWriteWeight(font.weight()),
+            font.italic() ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
+            DWRITE_FONT_STRETCH_NORMAL, font.size(), L"", &format))) {
+        return nullptr;
+    }
+    format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+    format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    impl_->formats.emplace(key, format);
+    return format;
+}
+
 std::optional<float> TextEngine::lineHeight(const Font& font) {
     return measure("Ag", font, std::nullopt).transform([](Size size) { return size.height; });
 }
@@ -143,13 +190,15 @@ std::optional<Size> TextEngine::measure(std::string_view utf8_text, const Font& 
     if (!available() || impl_->base_format == nullptr) {
         return std::nullopt;
     }
+    const std::string key = formatKey(font) + "|" +
+                            (max_width.has_value() ? std::to_string(*max_width) : "n") + "|" +
+                            std::string(utf8_text);
+    if (const auto cached = impl_->measures.find(key); cached != impl_->measures.end()) {
+        return cached->second;
+    }
     const std::wstring wide = utf8ToWide(utf8_text);
-    IDWriteTextFormat* format = nullptr;
-    const std::wstring family = pickFamily(impl_->write_factory, font.family());
-    if (FAILED(impl_->write_factory->CreateTextFormat(
-            family.c_str(), nullptr, toDWriteWeight(font.weight()),
-            font.italic() ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
-            DWRITE_FONT_STRETCH_NORMAL, font.size(), L"", &format))) {
+    auto* format = static_cast<IDWriteTextFormat*>(formatFor(font));
+    if (format == nullptr) {
         return std::nullopt;
     }
     format->SetWordWrapping(max_width.has_value() ? DWRITE_WORD_WRAPPING_WRAP
@@ -159,19 +208,23 @@ std::optional<Size> TextEngine::measure(std::string_view utf8_text, const Font& 
     const HRESULT result = impl_->write_factory->CreateTextLayout(
         wide.c_str(), static_cast<UINT32>(wide.size()), format, std::max(layout_width, 1.0f),
         1.0e7f, &layout);
-    format->Release();
     if (FAILED(result) || layout == nullptr) {
         return std::nullopt;
     }
     DWRITE_TEXT_METRICS metrics{};
     layout->GetMetrics(&metrics);
     layout->Release();
-    return Size{metrics.width, metrics.height};
+    const Size size{metrics.width, metrics.height};
+    if (impl_->measures.size() > 4096) {
+        impl_->measures.clear();
+    }
+    impl_->measures.emplace(key, size);
+    return size;
 }
 
-bool TextEngine::draw(void* native_dc, float scale, Rect bounds, std::string_view utf8_text,
-                      const Font& font, Color color, TextAlignment alignment, bool wrap,
-                      bool ellipsis) {
+bool TextEngine::draw(void* native_dc, std::array<float, 6> transform, Rect clip, Rect bounds,
+                      std::string_view utf8_text, const Font& font, Color color,
+                      TextAlignment alignment, bool wrap, bool ellipsis) {
     if (!available() || impl_->dc_target == nullptr || impl_->brush == nullptr ||
         native_dc == nullptr) {
         return false;
@@ -187,28 +240,35 @@ bool TextEngine::draw(void* native_dc, float scale, Rect bounds, std::string_vie
         return false;
     }
 
-    const std::wstring wide = utf8ToWide(utf8_text);
-    IDWriteTextFormat* format = nullptr;
-    const std::wstring family = pickFamily(impl_->write_factory, font.family());
-    if (FAILED(impl_->write_factory->CreateTextFormat(
-            family.c_str(), nullptr, toDWriteWeight(font.weight()),
-            font.italic() ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
-            DWRITE_FONT_STRETCH_NORMAL, font.size(), L"", &format))) {
-        return false;
-    }
-    format->SetWordWrapping(wrap ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
+    const std::string layout_key =
+        formatKey(font) + "|" + std::to_string(static_cast<int>(std::max(bounds.width, 1.0f))) + "|" +
+        (wrap ? "w" : "n") + (ellipsis ? "e" : "d") + "|" + std::string(utf8_text);
     IDWriteTextLayout* layout = nullptr;
-    const HRESULT layout_result = impl_->write_factory->CreateTextLayout(
-        wide.c_str(), static_cast<UINT32>(wide.size()), format, std::max(bounds.width, 1.0f),
-        1.0e7f, &layout);
-    if (FAILED(layout_result) || layout == nullptr) {
-        format->Release();
-        return false;
-    }
-    if (!wrap && ellipsis && impl_->ellipsis != nullptr) {
-        DWRITE_TRIMMING trimming{};
-        trimming.granularity = DWRITE_TRIMMING_GRANULARITY_CHARACTER;
-        layout->SetTrimming(&trimming, impl_->ellipsis);
+    const auto cached = impl_->layouts.find(layout_key);
+    if (cached != impl_->layouts.end()) {
+        layout = cached->second;
+    } else {
+        const std::wstring wide = utf8ToWide(utf8_text);
+        auto* format = static_cast<IDWriteTextFormat*>(formatFor(font));
+        if (format == nullptr) {
+            return false;
+        }
+        format->SetWordWrapping(wrap ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
+        const HRESULT layout_result = impl_->write_factory->CreateTextLayout(
+            wide.c_str(), static_cast<UINT32>(wide.size()), format, std::max(bounds.width, 1.0f),
+            1.0e7f, &layout);
+        if (FAILED(layout_result) || layout == nullptr) {
+            return false;
+        }
+        if (!wrap && ellipsis && impl_->ellipsis != nullptr) {
+            DWRITE_TRIMMING trimming{};
+            trimming.granularity = DWRITE_TRIMMING_GRANULARITY_CHARACTER;
+            layout->SetTrimming(&trimming, impl_->ellipsis);
+        }
+        if (impl_->layouts.size() > 4096) {
+            impl_->layouts.clear();
+        }
+        impl_->layouts.emplace(layout_key, layout);
     }
     DWRITE_TEXT_METRICS metrics{};
     layout->GetMetrics(&metrics);
@@ -236,19 +296,31 @@ bool TextEngine::draw(void* native_dc, float scale, Rect bounds, std::string_vie
             break;
     }
 
-    const D2D1_MATRIX_3X2_F transform = D2D1::Matrix3x2F::Scale(scale, scale);
-
+    // Painter draws in widget-local DIPs and applies a GDI+ world transform
+    // (scale + widget translation). GDI+ does not expose that transform on the
+    // HDC, so replicate it for Direct2D.
+    const D2D1_MATRIX_3X2_F d2d_transform{transform[0], transform[1], transform[2],
+                                          transform[3], transform[4], transform[5]};
     impl_->dc_target->BeginDraw();
-    impl_->dc_target->SetTransform(&transform);
+    impl_->dc_target->SetTransform(&d2d_transform);
+    impl_->dc_target->PushAxisAlignedClip(
+        D2D1::RectF(clip.x, clip.y, clip.right(), clip.bottom()), D2D1_ANTIALIAS_MODE_ALIASED);
     impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
     impl_->dc_target->DrawTextLayout(D2D1::Point2F(origin_x, origin_y), layout, impl_->brush,
                                      D2D1_DRAW_TEXT_OPTIONS_NONE);
+    impl_->dc_target->PopAxisAlignedClip();
     const HRESULT draw_result = impl_->dc_target->EndDraw();
-    layout->Release();
-    format->Release();
     return SUCCEEDED(draw_result);
 }
 
 }  // namespace aurora::detail
+
+
+
+
+
+
+
+
 

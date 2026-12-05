@@ -1,0 +1,11 @@
+@PACKAGE_INIT@
+
+# Consumers of Aurora build C++23 modules and `import std;`. CMake still gates
+# `import std` behind an experimental feature UUID; the consuming project must
+# set CMAKE_EXPERIMENTAL_CXX_IMPORT_STD before project() on CMake versions that
+# require it (see docs/06-MSVC-工具链.md).
+set(CMAKE_CXX_MODULE_STD ON)
+
+include("${CMAKE_CURRENT_LIST_DIR}/AuroraTargets.cmake")
+
+check_required_components(Aurora)

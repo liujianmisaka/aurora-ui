@@ -22,3 +22,9 @@ add_test(NAME aurora_module_layers
         -P "${CMAKE_CURRENT_SOURCE_DIR}/check_module_layers.cmake")
 add_subdirectory(module)
 
+if(AURORA_BUILD_STRESS_TESTS)
+    add_subdirectory(stress)
+    add_subdirectory(fuzz)
+endif()
+
+

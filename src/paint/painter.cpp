@@ -505,6 +505,7 @@ struct Painter::Impl {
 
     Gdiplus::Graphics* graphics = nullptr;
     float scale = 1.0f;
+    bool direct2d_text = false;
     Rect clip{-kClipInfinity, -kClipInfinity, kClipInfinity * 2.0f, kClipInfinity * 2.0f};
     std::vector<SavedState> stack;
     // Reused by every primitive draw; avoids a GDI+ object allocation per call.
@@ -512,10 +513,11 @@ struct Painter::Impl {
     Gdiplus::Pen pen{Gdiplus::Color(0, 0, 0, 0), 1.0f};
 };
 
-Painter::Painter(void* native_graphics, float scale)
+Painter::Painter(void* native_graphics, float scale, bool direct2d_text)
     : impl_(std::make_unique<Impl>()) {
     impl_->graphics = static_cast<Gdiplus::Graphics*>(native_graphics);
     impl_->scale = scale;
+    impl_->direct2d_text = direct2d_text;
 }
 
 Painter::~Painter() = default;
@@ -684,6 +686,22 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
     if (bounds.isEmpty() || text.empty() || color.a == 0) {
         return;
     }
+    if (impl_->direct2d_text && detail::TextEngine::instance().available()) {
+        Gdiplus::Matrix matrix;
+        if (impl_->graphics->GetTransform(&matrix) == Gdiplus::Ok) {
+            float elements[6]{};
+            matrix.GetElements(elements);
+            HDC dc = impl_->graphics->GetHDC();
+            const bool drawn = detail::TextEngine::instance().draw(
+                dc, std::array<float, 6>{elements[0], elements[1], elements[2], elements[3],
+                                        elements[4], elements[5]},
+                impl_->clip, bounds, text, font, color, alignment, wrap, ellipsis);
+            impl_->graphics->ReleaseHDC(dc);
+            if (drawn) {
+                return;
+            }
+        }
+    }
     Gdiplus::Font* native = nativeFontOf(font);
     if (native == nullptr) {
         return;
@@ -757,5 +775,8 @@ void clearPainterCaches() noexcept {
 }
 
 }  // namespace aurora::detail
+
+
+
 
 

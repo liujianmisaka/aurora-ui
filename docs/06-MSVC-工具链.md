@@ -47,7 +47,7 @@ src/internal.ixx                 私有分区 aurora:internal（Win32/GDI+ 实�
 命名/收集约定：
 
 - 模块接口/分区统一使用 **`.ixx`**：`src/aurora.ixx`（公共接口）+ `src/internal.ixx`（私有分区）；
-- 模块实现文件统一使用 **`.cpp`**（共 36 个）；
+- 模块实现文件统一使用 **`.cpp`**（共 40 个）；
 - CMake 不写死文件名，按后缀收集：
   `src/**/*.ixx` → `FILE_SET CXX_MODULES`，`src/**/*.cpp` → 静态库源文件；
 - `tests/check_module_layers.cmake` 会拒绝 `.cppm`/`.hpp`，检查 `.ixx` 接口/分区与 36 个 `.cpp` 实现单元。
@@ -144,5 +144,6 @@ ctest --preset msvc
 仓库历史中曾完成 GCC 16.2.0 源码构建并验证 `import std`；但 GCC 16.2 MinGW 的
 `import std` 与 `<windows.h>` 无法在同一 TU 共存。当前只保留 MSVC + Ninja；
 GCC presets/脚本已移除。
+
 
 

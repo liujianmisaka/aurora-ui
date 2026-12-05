@@ -1,0 +1,7 @@
+add_executable(aurora_fuzz_smoke main.cpp)
+target_link_libraries(aurora_fuzz_smoke PRIVATE Aurora::aurora)
+target_compile_features(aurora_fuzz_smoke PRIVATE cxx_std_23)
+aurora_apply_default_flags(aurora_fuzz_smoke)
+set_target_properties(aurora_fuzz_smoke PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+add_test(NAME aurora_fuzz_smoke COMMAND aurora_fuzz_smoke)
+set_tests_properties(aurora_fuzz_smoke PROPERTIES LABELS "fuzz" TIMEOUT 180)

@@ -780,7 +780,7 @@ void Window::paintScene(void* native_graphics, float render_scale, Rect dirty) {
     graphics.ResetClip();
     configureGraphics(graphics);
     graphics.ScaleTransform(render_scale, render_scale);
-    Painter painter(static_cast<void*>(&graphics), render_scale);
+    Painter painter(static_cast<void*>(&graphics), render_scale, impl_->options.direct2d_text);
     const Size client_size = impl_->client_dip;
     painter.clipRect({0.0f, 0.0f, client_size.width, client_size.height});
     const Rect full{0.0f, 0.0f, client_size.width, client_size.height};
@@ -1597,4 +1597,5 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+
 

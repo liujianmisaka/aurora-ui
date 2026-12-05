@@ -36,7 +36,7 @@ else()
 endif()
 if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
-    add_compile_options(/utf-8 /Zc:__cplusplus /permissive-)
+    add_compile_options(/source-charset:utf-8 /execution-charset:utf-8 /Zc:__cplusplus /permissive-)
 endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -48,7 +48,9 @@ include(AuroraHelpers)
 option(AURORA_BUILD_EXAMPLES "Build Aurora UI example applications" ON)
 option(AURORA_BUILD_TESTS "Build Aurora UI tests" ON)
 option(AURORA_BUILD_BENCHMARKS "Build Aurora UI micro-benchmarks" ON)
+option(AURORA_BUILD_STRESS_TESTS "Build stress/fuzz smoke executables" ON)
 option(AURORA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
+option(AURORA_INSTALL "Generate install rules and find_package(Aurora) support" ON)
 
 add_library(aurora_build_options INTERFACE)
 target_compile_features(aurora_build_options INTERFACE cxx_std_23)
@@ -93,7 +95,7 @@ if(NOT AURORA_TOOLING_ONLY)
     target_sources(aurora PUBLIC FILE_SET CXX_MODULES FILES ${AURORA_MODULE_FILES})
 endif()
 
-target_link_libraries(aurora PRIVATE aurora_build_options)
+target_link_libraries(aurora PUBLIC aurora_build_options)
 target_compile_features(aurora PUBLIC cxx_std_23)
 aurora_apply_default_flags(aurora)
 
@@ -147,11 +149,44 @@ if(AURORA_BUILD_BENCHMARKS)
     add_subdirectory(benchmarks)
 endif()
 
+# ---------------------------------------------------------------------------
+# Install / find_package. The module file set is installed alongside the static
+# library so consumers can rebuild the C++23 BMI with their own toolchain.
+# ---------------------------------------------------------------------------
+if(AURORA_INSTALL)
+    include(GNUInstallDirs)
+    include(CMakePackageConfigHelpers)
+
+    install(TARGETS aurora aurora_build_options
+        EXPORT AuroraTargets
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        FILE_SET CXX_MODULES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/aurora")
+    install(EXPORT AuroraTargets
+        FILE AuroraTargets.cmake
+        NAMESPACE Aurora::
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Aurora")
+
+    configure_package_config_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/AuroraConfig.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/AuroraConfig.cmake"
+        INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Aurora")
+    write_basic_package_version_file(
+        "${CMAKE_CURRENT_BINARY_DIR}/AuroraConfigVersion.cmake"
+        VERSION "${PROJECT_VERSION}"
+        COMPATIBILITY SameMinorVersion)
+    install(FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/AuroraConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/AuroraConfigVersion.cmake"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Aurora")
+endif()
+
 message(STATUS "Aurora UI ${PROJECT_VERSION} (C++ modules)")
 message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
+
 
 
 

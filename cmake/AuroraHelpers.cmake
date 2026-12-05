@@ -2,7 +2,7 @@ include_guard(GLOBAL)
 
 # Shared warning/flag policy for every Aurora-owned target.
 function(aurora_apply_default_flags target)
-    target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 /Zc:__cplusplus)
+    target_compile_options(${target} PRIVATE /W4 /permissive- /source-charset:utf-8 /execution-charset:utf-8 /Zc:__cplusplus)
     if(AURORA_WARNINGS_AS_ERRORS)
         target_compile_options(${target} PRIVATE /WX)
     endif()
@@ -33,4 +33,5 @@ function(aurora_add_console_example name)
             RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/bin")
     endforeach()
 endfunction()
+
 

@@ -1,0 +1,229 @@
+// Aurora module implementation unit: model/view table widget.
+module;
+
+#include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
+#include <dwmapi.h>
+#include <windowsx.h>
+#include <shellapi.h>
+#include <uxtheme.h>
+#include <imm.h>
+#include <objbase.h>
+
+module aurora;
+
+import std;
+import :internal;
+
+namespace aurora {
+
+namespace {
+constexpr float kHeaderHeight = 32.0f;
+constexpr float kCellPadding = 8.0f;
+constexpr float kScrollbarWidth = 8.0f;
+}
+
+TableView::TableView() : Widget("TableView") {
+    setFocusPolicy(FocusPolicy::StrongFocus);
+}
+
+TableView::~TableView() = default;
+
+void TableView::setModel(std::shared_ptr<TableModel> model) {
+    model_ = std::move(model);
+    current_row_ = -1;
+    first_visible_row_ = 0;
+    update();
+}
+
+void TableView::refresh() {
+    clampCurrentRow();
+    update();
+}
+
+void TableView::setCurrentRow(int row) {
+    if (model_ == nullptr) {
+        return;
+    }
+    const int clamped = std::clamp(row, -1, std::max(-1, model_->rowCount() - 1));
+    if (clamped == current_row_) {
+        return;
+    }
+    current_row_ = clamped;
+    scrollToCurrent();
+    update();
+    currentChanged.emit(current_row_);
+}
+
+void TableView::setRowHeight(float row_height) {
+    row_height_ = std::max(16.0f, row_height);
+    update();
+}
+
+Size TableView::sizeHint() const {
+    return {480.0f, 320.0f};
+}
+
+int TableView::rowAt(Point position) const {
+    if (model_ == nullptr || position.y < kHeaderHeight) {
+        return -1;
+    }
+    const int visible_row = static_cast<int>((position.y - kHeaderHeight) / row_height_);
+    if (visible_row < 0) {
+        return -1;
+    }
+    const int row = first_visible_row_ + visible_row;
+    return row < model_->rowCount() ? row : -1;
+}
+
+void TableView::clampCurrentRow() {
+    if (model_ == nullptr) {
+        current_row_ = -1;
+        first_visible_row_ = 0;
+        return;
+    }
+    current_row_ = std::clamp(current_row_, -1, std::max(-1, model_->rowCount() - 1));
+    first_visible_row_ = std::clamp(first_visible_row_, 0, std::max(0, model_->rowCount() - 1));
+}
+
+void TableView::scrollToCurrent() {
+    if (current_row_ < 0) {
+        return;
+    }
+    const int visible_rows = std::max(1, static_cast<int>((rect().height - kHeaderHeight) / row_height_));
+    if (current_row_ < first_visible_row_) {
+        first_visible_row_ = current_row_;
+    } else if (current_row_ >= first_visible_row_ + visible_rows) {
+        first_visible_row_ = current_row_ - visible_rows + 1;
+    }
+}
+
+void TableView::paintEvent(PaintEvent& event) {
+    Painter& painter = event.painter();
+    const Theme& current_theme = theme();
+    const Rect area = rect();
+    if (area.isEmpty()) {
+        return;
+    }
+    painter.fillRect(area, current_theme.palette.surface);
+
+    const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 0;
+    const float row_area_top = area.y + kHeaderHeight;
+    const float row_area_height = std::max(0.0f, area.height - kHeaderHeight);
+    const int visible_rows = row_height_ > 0.0f
+                                 ? static_cast<int>(std::ceil(row_area_height / row_height_))
+                                 : 0;
+    clampCurrentRow();
+
+    // Header
+    const Rect header{area.x, area.y, area.width, kHeaderHeight};
+    painter.fillRect(header, current_theme.palette.surfaceAlt);
+    painter.drawLine({area.x, header.bottom() - 0.5f}, {area.right(), header.bottom() - 0.5f},
+                     current_theme.palette.separator);
+    if (model_ != nullptr && columns > 0) {
+        const float column_width = area.width / static_cast<float>(columns);
+        for (int column = 0; column < columns; ++column) {
+            const Rect cell{area.x + column * column_width, area.y, column_width, kHeaderHeight};
+            painter.drawText(cell.deflated(Insets::all(kCellPadding)), model_->headerText(column),
+                             current_theme.fonts.bodyStrong, current_theme.palette.textSecondary,
+                             TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
+            if (column + 1 < columns) {
+                painter.drawLine({cell.right() - 0.5f, area.y + 6.0f},
+                                 {cell.right() - 0.5f, header.bottom() - 6.0f},
+                                 current_theme.palette.separator);
+            }
+        }
+    }
+
+    if (model_ != nullptr) {
+        const int row_count = model_->rowCount();
+        const int last_row = std::min(row_count, first_visible_row_ + visible_rows + 1);
+        const float column_width = columns > 0 ? area.width / static_cast<float>(columns) : area.width;
+        for (int row = first_visible_row_; row < last_row; ++row) {
+            const Rect row_rect{area.x, row_area_top + (row - first_visible_row_) * row_height_, area.width,
+                                row_height_};
+            if (row == current_row_) {
+                painter.fillRect(row_rect, current_theme.palette.selection);
+            } else if (row % 2 != 0) {
+                painter.fillRect(row_rect, current_theme.palette.surfaceAlt);
+            }
+            for (int column = 0; column < columns; ++column) {
+                const Rect cell{area.x + column * column_width, row_rect.y, column_width, row_height_};
+                const Color color = row == current_row_ ? current_theme.palette.text : current_theme.palette.text;
+                painter.drawText(cell.deflated(Insets::all(kCellPadding)), model_->cellText(row, column),
+                                 current_theme.fonts.body, color,
+                                 TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
+            }
+        }
+    }
+
+    painter.drawRect(area, current_theme.palette.border, 1.0f);
+}
+
+void TableView::mousePressEvent(MouseEvent& event) {
+    const int row = rowAt(event.position());
+    if (row >= 0) {
+        setFocus();
+        setCurrentRow(row);
+        event.accept();
+    }
+    Widget::mousePressEvent(event);
+}
+
+void TableView::mouseDoubleClickEvent(MouseEvent& event) {
+    const int row = rowAt(event.position());
+    if (row >= 0) {
+        rowActivated.emit(row);
+        event.accept();
+    }
+    Widget::mouseDoubleClickEvent(event);
+}
+
+void TableView::wheelEvent(WheelEvent& event) {
+    if (model_ == nullptr) {
+        return;
+    }
+    const int visible_rows = std::max(1, static_cast<int>((rect().height - kHeaderHeight) / row_height_));
+    const int max_first = std::max(0, model_->rowCount() - visible_rows);
+    first_visible_row_ = std::clamp(first_visible_row_ - static_cast<int>(event.deltaY()), 0, max_first);
+    update();
+    event.accept();
+}
+
+void TableView::keyPressEvent(KeyEvent& event) {
+    if (model_ == nullptr) {
+        return;
+    }
+    const int row_count = model_->rowCount();
+    int next = current_row_;
+    switch (event.key()) {
+        case Key::Up:
+            next = std::max(0, current_row_ < 0 ? 0 : current_row_ - 1);
+            break;
+        case Key::Down:
+            next = std::min(row_count - 1, current_row_ + 1);
+            break;
+        case Key::Home:
+            next = 0;
+            break;
+        case Key::End:
+            next = row_count - 1;
+            break;
+        case Key::Enter:
+            if (current_row_ >= 0) {
+                rowActivated.emit(current_row_);
+                event.accept();
+                return;
+            }
+            break;
+        default:
+            break;
+    }
+    if (next != current_row_ && next >= 0) {
+        setCurrentRow(next);
+        event.accept();
+    }
+}
+
+}  // namespace aurora

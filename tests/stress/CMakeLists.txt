@@ -1,0 +1,7 @@
+add_executable(aurora_stress main.cpp)
+target_link_libraries(aurora_stress PRIVATE Aurora::aurora)
+target_compile_features(aurora_stress PRIVATE cxx_std_23)
+aurora_apply_default_flags(aurora_stress)
+set_target_properties(aurora_stress PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+add_test(NAME aurora_stress COMMAND aurora_stress --quick)
+set_tests_properties(aurora_stress PROPERTIES LABELS "stress" TIMEOUT 120)

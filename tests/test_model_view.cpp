@@ -1,0 +1,142 @@
+#include <cstdio>
+
+import std;
+import aurora;
+
+#include "aurora_test.inc"
+
+// Model/view and tree widget integration tests.
+
+namespace {
+
+namespace ui = aurora;
+
+ui::WindowOptions makeOptions() {
+    return ui::WindowOptions{
+        .title = "Aurora UI model/view test window",
+        .size = {520.0f, 420.0f},
+        .minimumSize = {200.0f, 160.0f},
+        .resizable = false,
+        .centered = false,
+        .startMaximized = false,
+        .darkTitleBar = false,
+        .frame = ui::WindowFrame::Standard,
+        .topMost = false,
+        .toolWindow = true,
+    };
+}
+
+class TestTableModel final : public ui::TableModel {
+public:
+    [[nodiscard]] int rowCount() const override { return 3; }
+    [[nodiscard]] int columnCount() const override { return 2; }
+    [[nodiscard]] std::string cellText(int row, int column) const override {
+        return std::to_string(row) + ":" + std::to_string(column);
+    }
+    [[nodiscard]] std::string headerText(int column) const override {
+        return column == 0 ? "Name" : "Value";
+    }
+};
+
+}  // namespace
+
+TEST_CASE("table_view.model_and_selection") {
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({10.0f, 10.0f, 400.0f, 300.0f});
+
+    auto model = std::make_shared<TestTableModel>();
+    table.setModel(model);
+    CHECK(table.model() == model);
+    CHECK_EQ(table.currentRow(), -1);
+
+    int changes = 0;
+    int last_row = -1;
+    ui::Connection connection = table.currentChanged.connect([&](int row) {
+        ++changes;
+        last_row = row;
+    });
+    CHECK(connection.connected());
+
+    table.setCurrentRow(1);
+    CHECK_EQ(table.currentRow(), 1);
+    CHECK_EQ(changes, 1);
+    CHECK_EQ(last_row, 1);
+
+    table.setCurrentRow(99);
+    CHECK_EQ(table.currentRow(), 2);
+    CHECK_EQ(changes, 2);
+
+    table.refresh();
+    CHECK_EQ(table.currentRow(), 2);
+    CHECK(table.sizeHint().width > 0.0f);
+}
+
+TEST_CASE("table_view.mouse_and_keyboard") {
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({0.0f, 0.0f, 400.0f, 300.0f});
+    table.setModel(std::make_shared<TestTableModel>());
+
+    // Header is 32 DIP; first row spans y in [32, 62).
+    window.dispatchMousePress({40.0f, 32.0f + 15.0f});
+    window.dispatchMouseRelease({40.0f, 32.0f + 15.0f});
+    CHECK_EQ(table.currentRow(), 0);
+
+    window.dispatchKeyPress(ui::Key::Down);
+    CHECK_EQ(table.currentRow(), 1);
+    window.dispatchKeyPress(ui::Key::End);
+    CHECK_EQ(table.currentRow(), 2);
+    window.dispatchKeyPress(ui::Key::Home);
+    CHECK_EQ(table.currentRow(), 0);
+}
+
+TEST_CASE("tree_view.structure_and_expansion") {
+    ui::Window window(makeOptions());
+    auto& tree = window.content().emplaceChild<ui::TreeView>();
+    tree.setGeometry({0.0f, 0.0f, 400.0f, 300.0f});
+
+    ui::TreeNode& a = tree.root().addChild("A", true);
+    ui::TreeNode& b = tree.root().addChild("B", false);
+    (void)a.addChild("A1");
+    (void)a.addChild("A2");
+    CHECK_EQ(tree.root().children().size(), 2);
+    CHECK_EQ(a.children().size(), 2);
+    CHECK_EQ(b.children().size(), 0);
+
+    int changes = 0;
+    ui::TreeNode* last = nullptr;
+    tree.currentChanged.connect([&](ui::TreeNode* node) {
+        ++changes;
+        last = node;
+    });
+    tree.setCurrentNode(&b);
+    CHECK_EQ(tree.currentNode(), &b);
+    CHECK_EQ(changes, 1);
+    CHECK(last == &b);
+
+    b.setExpanded(true);
+    tree.refresh();
+    CHECK(b.isExpanded());
+    CHECK_EQ(b.children().size(), 0);
+}
+
+TEST_CASE("theme.high_contrast_uses_system_colors") {
+    const ui::Theme theme = ui::Theme::highContrast();
+    CHECK_EQ(theme.name, std::string("high-contrast"));
+    CHECK(theme.palette.text.a == 255);
+    CHECK(theme.palette.window.a == 255);
+}
+
+TEST_CASE("direct2d_text_opt_in_renders") {
+    ui::WindowOptions options = makeOptions();
+    options.direct2d_text = true;
+    ui::Window window(options);
+    auto& label = window.content().emplaceChild<ui::Label>("Direct2D text");
+    label.setGeometry({16.0f, 16.0f, 240.0f, 40.0f});
+    const ui::Image image = window.renderToImage(1.0f);
+    CHECK(!image.isNull());
+    CHECK(image.size().width > 0);
+    CHECK(image.size().height > 0);
+}
+
