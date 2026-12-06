@@ -11,6 +11,7 @@ module;
 #include <imm.h>
 #include <objbase.h>
 #include <uiautomationcore.h>
+#include <uiautomationcoreapi.h>
 
 module aurora;
 
@@ -1304,7 +1305,21 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
         }
         case WM_CREATE:
             return 0;
+        case WM_GETOBJECT:
+            if (static_cast<LONG>(lparam) == UiaRootObjectId) {
+                if (impl_->uia_provider == nullptr) {
+                    impl_->uia_provider = detail::createWindowUiaProvider(*this);
+                }
+                return detail::returnWindowUiaProvider(static_cast<void*>(impl_->hwnd),
+                                                       static_cast<unsigned int>(wparam), lparam,
+                                                       impl_->uia_provider);
+            }
+            break;
         case WM_DESTROY: {
+            if (impl_->uia_provider != nullptr) {
+                detail::disconnectWindowUiaProvider(impl_->uia_provider);
+                impl_->uia_provider = nullptr;
+            }
             if (impl_->registered) {
                 if (Application* application = Application::instance(); application != nullptr) {
                     application->unregisterWindow(*this);
@@ -1629,6 +1644,7 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+
 
 
 

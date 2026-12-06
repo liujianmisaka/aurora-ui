@@ -116,14 +116,19 @@ public:
             return E_INVALIDARG;
         }
         *object = nullptr;
-        if (riid == __uuidof(IUnknown) || riid == __uuidof(IRawElementProviderSimple) ||
-            riid == __uuidof(IRawElementProviderFragment) ||
-            riid == __uuidof(IRawElementProviderFragmentRoot)) {
+        if (riid == __uuidof(IUnknown)) {
+            *object = static_cast<IUnknown*>(static_cast<IRawElementProviderSimple*>(this));
+        } else if (riid == __uuidof(IRawElementProviderSimple)) {
             *object = static_cast<IRawElementProviderSimple*>(this);
-            AddRef();
-            return S_OK;
+        } else if (riid == __uuidof(IRawElementProviderFragment)) {
+            *object = static_cast<IRawElementProviderFragment*>(this);
+        } else if (riid == __uuidof(IRawElementProviderFragmentRoot)) {
+            *object = static_cast<IRawElementProviderFragmentRoot*>(this);
+        } else {
+            return E_NOINTERFACE;
         }
-        return E_NOINTERFACE;
+        AddRef();
+        return S_OK;
     }
 
     ULONG STDMETHODCALLTYPE AddRef() override {
@@ -225,8 +230,10 @@ public:
         if (provider == nullptr) {
             return E_INVALIDARG;
         }
+        // A fragment root must not expose the native HWND provider; otherwise
+        // UIA merges the native title-bar/child tree with our fragment tree.
         *provider = nullptr;
-        return ::UiaHostProviderFromHwnd(hwnd_, provider);
+        return S_OK;
     }
 
     // IRawElementProviderFragment
@@ -577,13 +584,17 @@ public:
             return E_INVALIDARG;
         }
         *object = nullptr;
-        if (riid == __uuidof(IUnknown) || riid == __uuidof(IRawElementProviderSimple) ||
-            riid == __uuidof(IRawElementProviderFragment)) {
+        if (riid == __uuidof(IUnknown)) {
+            *object = static_cast<IUnknown*>(static_cast<IRawElementProviderSimple*>(this));
+        } else if (riid == __uuidof(IRawElementProviderSimple)) {
             *object = static_cast<IRawElementProviderSimple*>(this);
-            AddRef();
-            return S_OK;
+        } else if (riid == __uuidof(IRawElementProviderFragment)) {
+            *object = static_cast<IRawElementProviderFragment*>(this);
+        } else {
+            return E_NOINTERFACE;
         }
-        return E_NOINTERFACE;
+        AddRef();
+        return S_OK;
     }
 
     ULONG STDMETHODCALLTYPE AddRef() override {
@@ -918,6 +929,7 @@ void notifyUiaNameChanged(Window* window, Widget* widget) {
 }
 
 }  // namespace aurora::detail
+
 
 
 

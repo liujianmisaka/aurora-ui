@@ -37,6 +37,44 @@ ui::WindowOptions makeOptions() {
 
 }  // namespace
 
+namespace {
+
+// Recursively walks the UIA *children* view. Descendants on an HWND root can
+// include native window chrome (title bar, etc.), so tests that need Aurora
+// widgets traverse children explicitly.
+IUIAutomationElement* findChildByType(IUIAutomationTreeWalker* walker,
+                                      IUIAutomationElement* parent, CONTROLTYPEID target,
+                                      int depth) {
+    if (walker == nullptr || parent == nullptr || depth > 12) {
+        return nullptr;
+    }
+    IUIAutomationElement* child = nullptr;
+    if (FAILED(walker->GetFirstChildElement(parent, &child)) || child == nullptr) {
+        return nullptr;
+    }
+    IUIAutomationElement* current = child;
+    while (current != nullptr) {
+        CONTROLTYPEID type = 0;
+        (void)current->get_CurrentControlType(&type);
+        if (type == target) {
+            return current;
+        }
+        if (IUIAutomationElement* nested =
+                findChildByType(walker, current, target, depth + 1);
+            nested != nullptr) {
+            current->Release();
+            return nested;
+        }
+        IUIAutomationElement* next = nullptr;
+        (void)walker->GetNextSiblingElement(current, &next);
+        current->Release();
+        current = next;
+    }
+    return nullptr;
+}
+
+}  // namespace
+
 TEST_CASE("uia.element_tree_has_child_fragment") {
     ui::Window window(makeOptions());
     auto& label = window.content().emplaceChild<ui::Label>("accessible label");
@@ -126,10 +164,34 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
             focused->Release();
         }
 
+        IUIAutomationTreeWalker* walker = nullptr;
+        CHECK(SUCCEEDED(automation->get_RawViewWalker(&walker)));
+        IUIAutomationElement* combo_element = nullptr;
+        if (walker != nullptr) {
+            combo_element = findChildByType(walker, root, UIA_ComboBoxControlTypeId, 0);
+        }
+        CHECK(combo_element != nullptr);
+        if (combo_element != nullptr) {
+            IUIAutomationExpandCollapsePattern* pattern = nullptr;
+            const HRESULT pattern_result = combo_element->GetCurrentPatternAs(
+                UIA_ExpandCollapsePatternId, __uuidof(IUIAutomationExpandCollapsePattern),
+                reinterpret_cast<void**>(&pattern));
+            CHECK(SUCCEEDED(pattern_result));
+            CHECK(pattern != nullptr);
+            if (SUCCEEDED(pattern_result) && pattern != nullptr) {
+                ExpandCollapseState state = ExpandCollapseState_LeafNode;
+                CHECK(SUCCEEDED(pattern->get_CurrentExpandCollapseState(&state)));
+                CHECK(state == ExpandCollapseState_Collapsed);
+                CHECK(SUCCEEDED(pattern->Collapse()));
+                pattern->Release();
+            }
+            combo_element->Release();
+        }
         root->Release();
     }
     automation->Release();
 }
+
 
 
 
