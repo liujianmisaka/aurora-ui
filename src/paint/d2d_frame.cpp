@@ -379,4 +379,190 @@ bool D2DFrameRenderer::drawText(Rect bounds, std::string_view utf8_text, const F
     return true;
 }
 
+bool D2DFrameRenderer::fillLinearGradient(Rect rect, Color from, Color to,
+                                          Orientation orientation, float radius) {
+    if (!impl_->active || impl_->d2d_factory == nullptr) {
+        return false;
+    }
+    const D2D1_GRADIENT_STOP stops[2] = {
+        {0.0f, D2D1::ColorF(from.r / 255.0f, from.g / 255.0f, from.b / 255.0f, from.a / 255.0f)},
+        {1.0f, D2D1::ColorF(to.r / 255.0f, to.g / 255.0f, to.b / 255.0f, to.a / 255.0f)}};
+    ID2D1GradientStopCollection* collection = nullptr;
+    if (FAILED(impl_->target->CreateGradientStopCollection(stops, 2, &collection)) ||
+        collection == nullptr) {
+        return false;
+    }
+    const D2D1_POINT_2F start =
+        orientation == Orientation::Vertical
+            ? D2D1::Point2F(rect.x, rect.y)
+            : D2D1::Point2F(rect.x, rect.y);
+    const D2D1_POINT_2F end =
+        orientation == Orientation::Vertical
+            ? D2D1::Point2F(rect.x, rect.bottom())
+            : D2D1::Point2F(rect.right(), rect.y);
+    ID2D1LinearGradientBrush* brush = nullptr;
+    if (FAILED(impl_->target->CreateLinearGradientBrush(
+            D2D1::LinearGradientBrushProperties(start, end), collection, &brush)) ||
+        brush == nullptr) {
+        collection->Release();
+        return false;
+    }
+    if (radius <= 0.0f) {
+        impl_->target->FillRectangle(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()),
+                                     brush);
+    } else {
+        const float r = std::max(0.0f, std::min(radius, std::min(rect.width, rect.height) * 0.5f));
+        ID2D1RoundedRectangleGeometry* geometry = nullptr;
+        if (FAILED(impl_->d2d_factory->CreateRoundedRectangleGeometry(
+                D2D1::RoundedRect(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()), r, r),
+                &geometry)) ||
+            geometry == nullptr) {
+            brush->Release();
+            collection->Release();
+            return false;
+        }
+        impl_->target->FillGeometry(geometry, brush);
+        geometry->Release();
+    }
+    brush->Release();
+    collection->Release();
+    return true;
+}
+namespace {
+
+[[nodiscard]] ID2D1PathGeometry* buildGeometry(ID2D1Factory* factory,
+                                               std::span<const Point> points,
+                                               std::span<const std::uint8_t> types) {
+    if (factory == nullptr || points.empty() || points.size() != types.size()) {
+        return nullptr;
+    }
+    ID2D1PathGeometry* geometry = nullptr;
+    if (FAILED(factory->CreatePathGeometry(&geometry)) || geometry == nullptr) {
+        return nullptr;
+    }
+    ID2D1GeometrySink* sink = nullptr;
+    if (FAILED(geometry->Open(&sink)) || sink == nullptr) {
+        geometry->Release();
+        return nullptr;
+    }
+    std::size_t index = 0;
+    bool figure_open = false;
+    while (index < points.size()) {
+        const std::uint8_t type = types[index];
+        if ((type & Gdiplus::PathPointTypePathTypeMask) == Gdiplus::PathPointTypeStart) {
+            if (figure_open) {
+                sink->EndFigure(D2D1_FIGURE_END_OPEN);
+                figure_open = false;
+            }
+            sink->BeginFigure(D2D1::Point2F(points[index].x, points[index].y),
+                              D2D1_FIGURE_BEGIN_FILLED);
+            figure_open = true;
+            ++index;
+            continue;
+        }
+        if (!figure_open) {
+            ++index;
+            continue;
+        }
+        const bool closed = (type & Gdiplus::PathPointTypeCloseSubpath) != 0;
+        if (closed) {
+            sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+            figure_open = false;
+            ++index;
+            continue;
+        }
+        switch (type & Gdiplus::PathPointTypePathTypeMask) {
+            case Gdiplus::PathPointTypeLine:
+                if (index < points.size()) {
+                    sink->AddLine(D2D1::Point2F(points[index].x, points[index].y));
+                }
+                ++index;
+                break;
+            case Gdiplus::PathPointTypeBezier:
+                if (index + 2 < points.size()) {
+                    sink->AddBezier(D2D1::BezierSegment(
+                        D2D1::Point2F(points[index].x, points[index].y),
+                        D2D1::Point2F(points[index + 1].x, points[index + 1].y),
+                        D2D1::Point2F(points[index + 2].x, points[index + 2].y)));
+                    index += 3;
+                } else {
+                    index = points.size();
+                }
+                break;
+            default:
+                ++index;
+                break;
+        }
+    }
+    if (figure_open) {
+        sink->EndFigure(D2D1_FIGURE_END_OPEN);
+    }
+    const HRESULT close_result = sink->Close();
+    sink->Release();
+    if (FAILED(close_result)) {
+        geometry->Release();
+        return nullptr;
+    }
+    return geometry;
+}
+
+}  // namespace
+
+bool D2DFrameRenderer::fillPath(std::span<const Point> points,
+                                std::span<const std::uint8_t> types, Color color) {
+    if (!impl_->active) {
+        return false;
+    }
+    ID2D1PathGeometry* geometry = buildGeometry(impl_->d2d_factory, points, types);
+    if (geometry == nullptr) {
+        return false;
+    }
+    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                                         color.a / 255.0f));
+    impl_->target->FillGeometry(geometry, impl_->brush);
+    geometry->Release();
+    return true;
+}
+
+bool D2DFrameRenderer::drawPath(std::span<const Point> points,
+                                std::span<const std::uint8_t> types, Color color, float width) {
+    if (!impl_->active) {
+        return false;
+    }
+    ID2D1PathGeometry* geometry = buildGeometry(impl_->d2d_factory, points, types);
+    if (geometry == nullptr) {
+        return false;
+    }
+    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                                         color.a / 255.0f));
+    impl_->target->DrawGeometry(geometry, impl_->brush, std::max(width, 0.01f));
+    geometry->Release();
+    return true;
+}
+bool D2DFrameRenderer::drawImage(Rect bounds, int width, int height, const void* pixels,
+                                 int stride, bool smooth) {
+    if (!impl_->active || pixels == nullptr || width <= 0 || height <= 0 || stride <= 0) {
+        return false;
+    }
+    D2D1_BITMAP_PROPERTIES properties = D2D1::BitmapProperties(
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.0f,
+        96.0f);
+    ID2D1Bitmap* bitmap = nullptr;
+    if (FAILED(impl_->target->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(width),
+                                                        static_cast<UINT32>(height)),
+                                           pixels, static_cast<UINT32>(stride), &properties,
+                                           &bitmap)) ||
+        bitmap == nullptr) {
+        return false;
+    }
+    impl_->target->DrawBitmap(
+        bitmap, D2D1::RectF(bounds.x, bounds.y, bounds.right(), bounds.bottom()), 1.0f,
+        smooth ? D2D1_BITMAP_INTERPOLATION_MODE_LINEAR : D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+        D2D1::RectF(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)));
+    bitmap->Release();
+    return true;
+}
 }  // namespace aurora::detail
+
+
+

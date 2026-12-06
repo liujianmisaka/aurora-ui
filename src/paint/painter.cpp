@@ -42,6 +42,26 @@ void appendRoundedRect(Gdiplus::GraphicsPath& path, Rect rect, float radius) {
     return static_cast<Gdiplus::Font*>(font.nativeFontHandle());
 }
 
+void extractPathData(const Gdiplus::GraphicsPath& gdi_path, std::vector<Point>& points,
+                     std::vector<std::uint8_t>& types) {
+    const int count = gdi_path.GetPointCount();
+    if (count <= 0) {
+        return;
+    }
+    std::vector<Gdiplus::PointF> gdi_points(static_cast<std::size_t>(count));
+    std::vector<BYTE> gdi_types(static_cast<std::size_t>(count));
+    if (gdi_path.GetPathPoints(gdi_points.data(), count) != Gdiplus::Ok ||
+        gdi_path.GetPathTypes(gdi_types.data(), count) != Gdiplus::Ok) {
+        return;
+    }
+    points.reserve(gdi_points.size());
+    types.reserve(gdi_types.size());
+    for (std::size_t index = 0; index < gdi_points.size(); ++index) {
+        points.push_back(Point{gdi_points[index].X, gdi_points[index].Y});
+        types.push_back(static_cast<std::uint8_t>(gdi_types[index]));
+    }
+}
+
 [[nodiscard]] Gdiplus::StringAlignment horizontalAlignment(TextHAlign alignment) {
     switch (alignment) {
         case TextHAlign::Left:
@@ -643,6 +663,11 @@ void Painter::fillLinearGradient(Rect rect, Color from, Color to, Orientation or
     if (rect.isEmpty()) {
         return;
     }
+    if (impl_->ensureD2DFrame() && impl_->updateD2DFrameState() &&
+        detail::D2DFrameRenderer::instance().fillLinearGradient(rect, from, to, orientation, radius)) {
+        return;
+    }
+    impl_->flushD2DFrame();
     const auto mode = orientation == Orientation::Vertical ? Gdiplus::LinearGradientModeVertical
                                                            : Gdiplus::LinearGradientModeHorizontal;
     Gdiplus::LinearGradientBrush brush(detail::toRectF(rect), detail::toGdiColor(from), detail::toGdiColor(to), mode);
@@ -735,6 +760,15 @@ void Painter::fillPath(const Path& path, Color color) {
     if (color.a == 0) {
         return;
     }
+    if (impl_->ensureD2DFrame() && impl_->updateD2DFrameState()) {
+        std::vector<Point> points;
+        std::vector<std::uint8_t> types;
+        extractPathData(path.impl_->path, points, types);
+        if (!points.empty() && detail::D2DFrameRenderer::instance().fillPath(points, types, color)) {
+            return;
+        }
+        impl_->flushD2DFrame();
+    }
     impl_->brush.SetColor(detail::toGdiColor(color));
     impl_->graphics->FillPath(&impl_->brush, &path.impl_->path);
 }
@@ -742,6 +776,16 @@ void Painter::fillPath(const Path& path, Color color) {
 void Painter::drawPath(const Path& path, Color color, float width) {
     if (color.a == 0) {
         return;
+    }
+    if (impl_->ensureD2DFrame() && impl_->updateD2DFrameState()) {
+        std::vector<Point> points;
+        std::vector<std::uint8_t> types;
+        extractPathData(path.impl_->path, points, types);
+        if (!points.empty() &&
+            detail::D2DFrameRenderer::instance().drawPath(points, types, color, width)) {
+            return;
+        }
+        impl_->flushD2DFrame();
     }
     impl_->pen.SetColor(detail::toGdiColor(color));
     impl_->pen.SetWidth(std::max(width, 0.01f));
@@ -807,6 +851,21 @@ void Painter::drawImage(Rect bounds, const Image& image, bool smooth) {
         return;
     }
     Gdiplus::Bitmap* bitmap = image.data_->bitmap.get();
+    if (impl_->ensureD2DFrame() && impl_->updateD2DFrameState()) {
+        Gdiplus::Rect lock_rect(0, 0, bitmap->GetWidth(), bitmap->GetHeight());
+        Gdiplus::BitmapData data{};
+        if (bitmap->LockBits(&lock_rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB,
+                             &data) == Gdiplus::Ok) {
+            const bool drawn = detail::D2DFrameRenderer::instance().drawImage(
+                bounds, static_cast<int>(data.Width), static_cast<int>(data.Height), data.Scan0,
+                static_cast<int>(data.Stride), smooth);
+            bitmap->UnlockBits(&data);
+            if (drawn) {
+                return;
+            }
+        }
+        impl_->flushD2DFrame();
+    }
     impl_->graphics->SetInterpolationMode(smooth ? Gdiplus::InterpolationModeHighQualityBicubic
                                                  : Gdiplus::InterpolationModeNearestNeighbor);
     impl_->graphics->DrawImage(bitmap, detail::toRectF(bounds));
@@ -817,10 +876,26 @@ void Painter::drawImage(Rect bounds, const Image& image, Rect source, bool smoot
         return;
     }
     Gdiplus::Bitmap* bitmap = image.data_->bitmap.get();
+    if (impl_->ensureD2DFrame() && impl_->updateD2DFrameState()) {
+        Gdiplus::Rect lock_rect(static_cast<INT>(source.x), static_cast<INT>(source.y),
+                                static_cast<INT>(source.width), static_cast<INT>(source.height));
+        Gdiplus::BitmapData data{};
+        if (bitmap->LockBits(&lock_rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB,
+                             &data) == Gdiplus::Ok) {
+            const bool drawn = detail::D2DFrameRenderer::instance().drawImage(
+                bounds, static_cast<int>(data.Width), static_cast<int>(data.Height), data.Scan0,
+                static_cast<int>(data.Stride), smooth);
+            bitmap->UnlockBits(&data);
+            if (drawn) {
+                return;
+            }
+        }
+        impl_->flushD2DFrame();
+    }
     impl_->graphics->SetInterpolationMode(smooth ? Gdiplus::InterpolationModeHighQualityBicubic
                                                  : Gdiplus::InterpolationModeNearestNeighbor);
-    impl_->graphics->DrawImage(bitmap, detail::toRectF(bounds), source.x, source.y, source.width, source.height,
-                               Gdiplus::UnitPixel);
+    impl_->graphics->DrawImage(bitmap, detail::toRectF(bounds), source.x, source.y, source.width,
+                               source.height, Gdiplus::UnitPixel);
 }
 
 }  // namespace aurora
@@ -849,6 +924,9 @@ void clearPainterCaches() noexcept {
 }
 
 }  // namespace aurora::detail
+
+
+
 
 
 

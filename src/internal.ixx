@@ -296,6 +296,14 @@ public:
     [[nodiscard]] bool drawEllipse(Rect rect, Color color, float width);
     [[nodiscard]] bool drawText(Rect bounds, std::string_view utf8_text, const Font& font,
                                 Color color, TextAlignment alignment, bool wrap, bool ellipsis);
+    [[nodiscard]] bool fillLinearGradient(Rect rect, Color from, Color to,
+                                          Orientation orientation, float radius);
+    [[nodiscard]] bool fillPath(std::span<const Point> points,
+                                std::span<const std::uint8_t> types, Color color);
+    [[nodiscard]] bool drawPath(std::span<const Point> points,
+                                std::span<const std::uint8_t> types, Color color, float width);
+    [[nodiscard]] bool drawImage(Rect bounds, int width, int height, const void* pixels,
+                                 int stride, bool smooth);
 
 private:
     D2DFrameRenderer();
@@ -322,6 +330,9 @@ void notifyUiaFocusChanged(void* provider, Widget* widget);
 }  // namespace aurora::detail
 
 }  // export
+
+
+
 
 
 
