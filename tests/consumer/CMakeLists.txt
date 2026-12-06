@@ -6,4 +6,4 @@ set(CMAKE_CXX_MODULE_STD ON)
 find_package(Aurora CONFIG REQUIRED)
 
 add_executable(consumer main.cpp)
-target_link_libraries(consumer PRIVATE Aurora::aurora)
+target_link_libraries(consumer PRIVATE Aurora::aurora Aurora::aurora_abi)

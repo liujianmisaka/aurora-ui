@@ -77,6 +77,7 @@ target_compile_definitions(aurora_build_options INTERFACE
 # ---------------------------------------------------------------------------
 file(GLOB_RECURSE AURORA_MODULE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.ixx")
+list(FILTER AURORA_MODULE_FILES EXCLUDE REGEX "/src/abi/")
 list(LENGTH AURORA_MODULE_FILES AURORA_MODULE_FILE_COUNT)
 if(AURORA_MODULE_FILE_COUNT EQUAL 0)
     message(FATAL_ERROR "No module interface (.ixx) found under src/.")
@@ -144,6 +145,36 @@ foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     set_target_properties(aurora PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/lib")
 endforeach()
 
+# ---------------------------------------------------------------------------
+# Stable C ABI module. This is a separate module/target so its surface stays
+# small and independent from the experimental C++ module ABI.
+# ---------------------------------------------------------------------------
+if(AURORA_BUILD_SHARED)
+    add_library(aurora_abi SHARED)
+    set_target_properties(aurora_abi PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+else()
+    add_library(aurora_abi STATIC)
+endif()
+add_library(Aurora::aurora_abi ALIAS aurora_abi)
+if(NOT AURORA_TOOLING_ONLY)
+    target_sources(aurora_abi PUBLIC FILE_SET CXX_MODULES FILES src/abi/abi.ixx)
+endif()
+target_link_libraries(aurora_abi PUBLIC aurora_build_options)
+target_compile_features(aurora_abi PUBLIC cxx_std_23)
+aurora_apply_default_flags(aurora_abi)
+target_compile_definitions(aurora_abi PRIVATE
+    AURORA_VERSION_STRING="${PROJECT_VERSION}"
+    $<$<BOOL:${AURORA_BUILD_SHARED}>:AURORA_ABI_SHARED=1>)
+set_target_properties(aurora_abi PROPERTIES OUTPUT_NAME aurora_abi)
+if(AURORA_TOOLING_ONLY)
+    set_target_properties(aurora_abi PROPERTIES CXX_SCAN_FOR_MODULES OFF)
+else()
+    set_target_properties(aurora_abi PROPERTIES CXX_SCAN_FOR_MODULES ON)
+endif()
+foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set_target_properties(aurora_abi PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/lib")
+endforeach()
+
 if(AURORA_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
@@ -165,7 +196,7 @@ if(AURORA_INSTALL)
     include(GNUInstallDirs)
     include(CMakePackageConfigHelpers)
 
-    install(TARGETS aurora aurora_build_options
+    install(TARGETS aurora aurora_abi aurora_build_options
         EXPORT AuroraTargets
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
@@ -195,6 +226,8 @@ message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERS
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
+
 
 
 
