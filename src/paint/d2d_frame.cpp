@@ -50,23 +50,30 @@ namespace {
 }  // namespace
 
 struct D2DFrameRenderer::Impl {
+    struct Surface {
+        IWICBitmap* bitmap = nullptr;
+        ID2D1RenderTarget* target = nullptr;
+        ID2D1SolidColorBrush* brush = nullptr;
+        HDC dib_dc = nullptr;
+        HBITMAP dib = nullptr;
+        void* dib_bits = nullptr;
+        HGDIOBJ old_bitmap = nullptr;
+        int width = 0;
+        int height = 0;
+    };
+
     ID2D1Factory* d2d_factory = nullptr;
     IDWriteFactory* write_factory = nullptr;
     IWICImagingFactory* wic_factory = nullptr;
-    IWICBitmap* bitmap = nullptr;
-    ID2D1RenderTarget* target = nullptr;
-    ID2D1SolidColorBrush* brush = nullptr;
     IDWriteInlineObject* ellipsis = nullptr;
-    HDC dib_dc = nullptr;
-    HBITMAP dib = nullptr;
-    void* dib_bits = nullptr;
-    HGDIOBJ old_bitmap = nullptr;
-    int width = 0;
-    int height = 0;
+    std::array<Surface, 2> surfaces;
+    int surface_index = 1;  // begin() toggles before first use
     bool active = false;
     bool clip_pushed = false;
     std::unordered_map<std::string, IDWriteTextFormat*> formats;
     std::unordered_map<std::string, IDWriteTextLayout*> layouts;
+
+    [[nodiscard]] Surface& surface() { return surfaces[static_cast<std::size_t>(surface_index)]; }
 };
 
 D2DFrameRenderer& D2DFrameRenderer::instance() {
@@ -103,43 +110,43 @@ bool D2DFrameRenderer::begin(int width, int height) {
         width <= 0 || height <= 0) {
         return false;
     }
-    if (impl_->target == nullptr || impl_->width != width || impl_->height != height) {
-        if (impl_->target != nullptr) {
-            impl_->target->Release();
-            impl_->target = nullptr;
+    if (impl_->surface().target == nullptr || impl_->surface().width != width || impl_->surface().height != height) {
+        if (impl_->surface().target != nullptr) {
+            impl_->surface().target->Release();
+            impl_->surface().target = nullptr;
         }
-        if (impl_->bitmap != nullptr) {
-            impl_->bitmap->Release();
-            impl_->bitmap = nullptr;
+        if (impl_->surface().bitmap != nullptr) {
+            impl_->surface().bitmap->Release();
+            impl_->surface().bitmap = nullptr;
         }
-        if (impl_->dib_dc != nullptr) {
-            if (impl_->old_bitmap != nullptr) {
-                ::SelectObject(impl_->dib_dc, impl_->old_bitmap);
-                impl_->old_bitmap = nullptr;
+        if (impl_->surface().dib_dc != nullptr) {
+            if (impl_->surface().old_bitmap != nullptr) {
+                ::SelectObject(impl_->surface().dib_dc, impl_->surface().old_bitmap);
+                impl_->surface().old_bitmap = nullptr;
             }
-            ::DeleteDC(impl_->dib_dc);
-            impl_->dib_dc = nullptr;
+            ::DeleteDC(impl_->surface().dib_dc);
+            impl_->surface().dib_dc = nullptr;
         }
-        if (impl_->dib != nullptr) {
-            ::DeleteObject(impl_->dib);
-            impl_->dib = nullptr;
-            impl_->dib_bits = nullptr;
+        if (impl_->surface().dib != nullptr) {
+            ::DeleteObject(impl_->surface().dib);
+            impl_->surface().dib = nullptr;
+            impl_->surface().dib_bits = nullptr;
         }
         if (FAILED(impl_->wic_factory->CreateBitmap(
                 static_cast<UINT>(width), static_cast<UINT>(height), GUID_WICPixelFormat32bppPBGRA,
-                WICBitmapCacheOnLoad, &impl_->bitmap))) {
+                WICBitmapCacheOnLoad, &impl_->surface().bitmap))) {
             return false;
         }
         const D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
             D2D1_RENDER_TARGET_TYPE_DEFAULT,
             D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.0f,
             96.0f);
-        if (FAILED(impl_->d2d_factory->CreateWicBitmapRenderTarget(impl_->bitmap, properties,
-                                                                    &impl_->target))) {
+        if (FAILED(impl_->d2d_factory->CreateWicBitmapRenderTarget(impl_->surface().bitmap, properties,
+                                                                    &impl_->surface().target))) {
             return false;
         }
-        impl_->target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-        impl_->target->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Black), &impl_->brush);
+        impl_->surface().target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+        impl_->surface().target->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Black), &impl_->surface().brush);
         BITMAPINFO info{};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
         info.bmiHeader.biWidth = width;
@@ -147,17 +154,17 @@ bool D2DFrameRenderer::begin(int width, int height) {
         info.bmiHeader.biPlanes = 1;
         info.bmiHeader.biBitCount = 32;
         info.bmiHeader.biCompression = BI_RGB;
-        impl_->dib = ::CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &impl_->dib_bits, nullptr, 0);
-        impl_->dib_dc = ::CreateCompatibleDC(nullptr);
-        if (impl_->dib == nullptr || impl_->dib_dc == nullptr) {
+        impl_->surface().dib = ::CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &impl_->surface().dib_bits, nullptr, 0);
+        impl_->surface().dib_dc = ::CreateCompatibleDC(nullptr);
+        if (impl_->surface().dib == nullptr || impl_->surface().dib_dc == nullptr) {
             return false;
         }
-        impl_->old_bitmap = ::SelectObject(impl_->dib_dc, impl_->dib);
-        impl_->width = width;
-        impl_->height = height;
+        impl_->surface().old_bitmap = ::SelectObject(impl_->surface().dib_dc, impl_->surface().dib);
+        impl_->surface().width = width;
+        impl_->surface().height = height;
     }
-    impl_->target->BeginDraw();
-    impl_->target->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
+    impl_->surface().target->BeginDraw();
+    impl_->surface().target->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
     impl_->active = true;
     impl_->clip_pushed = false;
     return true;
@@ -169,11 +176,11 @@ bool D2DFrameRenderer::setState(std::array<float, 6> transform, Rect clip) {
     }
     const D2D1_MATRIX_3X2_F d2d_transform{transform[0], transform[1], transform[2],
                                           transform[3], transform[4], transform[5]};
-    impl_->target->SetTransform(&d2d_transform);
+    impl_->surface().target->SetTransform(&d2d_transform);
     if (impl_->clip_pushed) {
-        impl_->target->PopAxisAlignedClip();
+        impl_->surface().target->PopAxisAlignedClip();
     }
-    impl_->target->PushAxisAlignedClip(
+    impl_->surface().target->PushAxisAlignedClip(
         D2D1::RectF(clip.x, clip.y, clip.right(), clip.bottom()), D2D1_ANTIALIAS_MODE_ALIASED);
     impl_->clip_pushed = true;
     return true;
@@ -184,15 +191,15 @@ bool D2DFrameRenderer::end(void* native_dc, Rect dirty) {
         return false;
     }
     if (impl_->clip_pushed) {
-        impl_->target->PopAxisAlignedClip();
+        impl_->surface().target->PopAxisAlignedClip();
         impl_->clip_pushed = false;
     }
     impl_->active = false;
-    if (FAILED(impl_->target->EndDraw())) {
+    if (FAILED(impl_->surface().target->EndDraw())) {
         return false;
     }
     IWICBitmapLock* lock = nullptr;
-    if (FAILED(impl_->bitmap->Lock(nullptr, WICBitmapLockRead, &lock)) || lock == nullptr) {
+    if (FAILED(impl_->surface().bitmap->Lock(nullptr, WICBitmapLockRead, &lock)) || lock == nullptr) {
         return false;
     }
     UINT width = 0;
@@ -220,7 +227,7 @@ bool D2DFrameRenderer::end(void* native_dc, Rect dirty) {
         return false;
     }
 
-    auto* destination = static_cast<BYTE*>(impl_->dib_bits);
+    auto* destination = static_cast<BYTE*>(impl_->surface().dib_bits);
     const UINT destination_stride = width * 4U;
     const UINT source_x_bytes = static_cast<UINT>(left) * 4U;
     const UINT copy_bytes = dirty_width * 4U;
@@ -237,7 +244,7 @@ bool D2DFrameRenderer::end(void* native_dc, Rect dirty) {
     blend.AlphaFormat = AC_SRC_ALPHA;
     const BOOL blended = ::AlphaBlend(static_cast<HDC>(native_dc), left, top,
                                       static_cast<int>(dirty_width),
-                                      static_cast<int>(dirty_height), impl_->dib_dc, left, top,
+                                      static_cast<int>(dirty_height), impl_->surface().dib_dc, left, top,
                                       static_cast<int>(dirty_width),
                                       static_cast<int>(dirty_height), blend);
     return blended != FALSE;
@@ -247,10 +254,10 @@ bool D2DFrameRenderer::fillRect(Rect rect, Color color) {
     if (!impl_->active) {
         return false;
     }
-    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+    impl_->surface().brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
-    impl_->target->FillRectangle(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()),
-                                 impl_->brush);
+    impl_->surface().target->FillRectangle(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()),
+                                 impl_->surface().brush);
     return true;
 }
 
@@ -258,10 +265,10 @@ bool D2DFrameRenderer::drawRect(Rect rect, Color color, float width) {
     if (!impl_->active) {
         return false;
     }
-    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+    impl_->surface().brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
-    impl_->target->DrawRectangle(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()),
-                                 impl_->brush, std::max(width, 0.01f));
+    impl_->surface().target->DrawRectangle(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()),
+                                 impl_->surface().brush, std::max(width, 0.01f));
     return true;
 }
 
@@ -270,11 +277,11 @@ bool D2DFrameRenderer::fillRoundedRect(Rect rect, float radius, Color color) {
         return false;
     }
     const float r = std::max(0.0f, std::min(radius, std::min(rect.width, rect.height) * 0.5f));
-    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+    impl_->surface().brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
-    impl_->target->FillRoundedRectangle(
+    impl_->surface().target->FillRoundedRectangle(
         D2D1::RoundedRect(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()), r, r),
-        impl_->brush);
+        impl_->surface().brush);
     return true;
 }
 
@@ -283,11 +290,11 @@ bool D2DFrameRenderer::drawRoundedRect(Rect rect, float radius, Color color, flo
         return false;
     }
     const float r = std::max(0.0f, std::min(radius, std::min(rect.width, rect.height) * 0.5f));
-    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+    impl_->surface().brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
-    impl_->target->DrawRoundedRectangle(
+    impl_->surface().target->DrawRoundedRectangle(
         D2D1::RoundedRect(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()), r, r),
-        impl_->brush, std::max(width, 0.01f));
+        impl_->surface().brush, std::max(width, 0.01f));
     return true;
 }
 
@@ -295,9 +302,9 @@ bool D2DFrameRenderer::drawLine(Point from, Point to, Color color, float width) 
     if (!impl_->active) {
         return false;
     }
-    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+    impl_->surface().brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
-    impl_->target->DrawLine(D2D1::Point2F(from.x, from.y), D2D1::Point2F(to.x, to.y), impl_->brush,
+    impl_->surface().target->DrawLine(D2D1::Point2F(from.x, from.y), D2D1::Point2F(to.x, to.y), impl_->surface().brush,
                             std::max(width, 0.01f));
     return true;
 }
@@ -306,12 +313,12 @@ bool D2DFrameRenderer::fillEllipse(Rect rect, Color color) {
     if (!impl_->active) {
         return false;
     }
-    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+    impl_->surface().brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
-    impl_->target->FillEllipse(
+    impl_->surface().target->FillEllipse(
         D2D1::Ellipse(D2D1::Point2F(rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f),
                       rect.width * 0.5f, rect.height * 0.5f),
-        impl_->brush);
+        impl_->surface().brush);
     return true;
 }
 
@@ -319,12 +326,12 @@ bool D2DFrameRenderer::drawEllipse(Rect rect, Color color, float width) {
     if (!impl_->active) {
         return false;
     }
-    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+    impl_->surface().brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
-    impl_->target->DrawEllipse(
+    impl_->surface().target->DrawEllipse(
         D2D1::Ellipse(D2D1::Point2F(rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f),
                       rect.width * 0.5f, rect.height * 0.5f),
-        impl_->brush, std::max(width, 0.01f));
+        impl_->surface().brush, std::max(width, 0.01f));
     return true;
 }
 
@@ -394,9 +401,9 @@ bool D2DFrameRenderer::drawText(Rect bounds, std::string_view utf8_text, const F
             y = bounds.y + bounds.height - metrics.height;
             break;
     }
-    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+    impl_->surface().brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
-    impl_->target->DrawTextLayout(D2D1::Point2F(x, y), layout, impl_->brush,
+    impl_->surface().target->DrawTextLayout(D2D1::Point2F(x, y), layout, impl_->surface().brush,
                                   D2D1_DRAW_TEXT_OPTIONS_NONE);
     return true;
 }
@@ -410,7 +417,7 @@ bool D2DFrameRenderer::fillLinearGradient(Rect rect, Color from, Color to,
         {0.0f, D2D1::ColorF(from.r / 255.0f, from.g / 255.0f, from.b / 255.0f, from.a / 255.0f)},
         {1.0f, D2D1::ColorF(to.r / 255.0f, to.g / 255.0f, to.b / 255.0f, to.a / 255.0f)}};
     ID2D1GradientStopCollection* collection = nullptr;
-    if (FAILED(impl_->target->CreateGradientStopCollection(stops, 2, &collection)) ||
+    if (FAILED(impl_->surface().target->CreateGradientStopCollection(stops, 2, &collection)) ||
         collection == nullptr) {
         return false;
     }
@@ -423,14 +430,14 @@ bool D2DFrameRenderer::fillLinearGradient(Rect rect, Color from, Color to,
             ? D2D1::Point2F(rect.x, rect.bottom())
             : D2D1::Point2F(rect.right(), rect.y);
     ID2D1LinearGradientBrush* brush = nullptr;
-    if (FAILED(impl_->target->CreateLinearGradientBrush(
+    if (FAILED(impl_->surface().target->CreateLinearGradientBrush(
             D2D1::LinearGradientBrushProperties(start, end), collection, &brush)) ||
         brush == nullptr) {
         collection->Release();
         return false;
     }
     if (radius <= 0.0f) {
-        impl_->target->FillRectangle(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()),
+        impl_->surface().target->FillRectangle(D2D1::RectF(rect.x, rect.y, rect.right(), rect.bottom()),
                                      brush);
     } else {
         const float r = std::max(0.0f, std::min(radius, std::min(rect.width, rect.height) * 0.5f));
@@ -443,7 +450,7 @@ bool D2DFrameRenderer::fillLinearGradient(Rect rect, Color from, Color to,
             collection->Release();
             return false;
         }
-        impl_->target->FillGeometry(geometry, brush);
+        impl_->surface().target->FillGeometry(geometry, brush);
         geometry->Release();
     }
     brush->Release();
@@ -539,9 +546,9 @@ bool D2DFrameRenderer::fillPath(std::span<const Point> points,
     if (geometry == nullptr) {
         return false;
     }
-    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+    impl_->surface().brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
-    impl_->target->FillGeometry(geometry, impl_->brush);
+    impl_->surface().target->FillGeometry(geometry, impl_->surface().brush);
     geometry->Release();
     return true;
 }
@@ -555,9 +562,9 @@ bool D2DFrameRenderer::drawPath(std::span<const Point> points,
     if (geometry == nullptr) {
         return false;
     }
-    impl_->brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+    impl_->surface().brush->SetColor(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
                                          color.a / 255.0f));
-    impl_->target->DrawGeometry(geometry, impl_->brush, std::max(width, 0.01f));
+    impl_->surface().target->DrawGeometry(geometry, impl_->surface().brush, std::max(width, 0.01f));
     geometry->Release();
     return true;
 }
@@ -570,14 +577,14 @@ bool D2DFrameRenderer::drawImage(Rect bounds, int width, int height, const void*
         D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96.0f,
         96.0f);
     ID2D1Bitmap* bitmap = nullptr;
-    if (FAILED(impl_->target->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(width),
+    if (FAILED(impl_->surface().target->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(width),
                                                         static_cast<UINT32>(height)),
                                            pixels, static_cast<UINT32>(stride), &properties,
                                            &bitmap)) ||
         bitmap == nullptr) {
         return false;
     }
-    impl_->target->DrawBitmap(
+    impl_->surface().target->DrawBitmap(
         bitmap, D2D1::RectF(bounds.x, bounds.y, bounds.right(), bounds.bottom()), 1.0f,
         smooth ? D2D1_BITMAP_INTERPOLATION_MODE_LINEAR : D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
         D2D1::RectF(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)));
@@ -585,6 +592,9 @@ bool D2DFrameRenderer::drawImage(Rect bounds, int width, int height, const void*
     return true;
 }
 }  // namespace aurora::detail
+
+
+
 
 
 
