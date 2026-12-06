@@ -168,6 +168,16 @@ void TextBox::setCaretPosition(int position) {
     update();
 }
 
+void TextBox::selectRange(int start, int end) {
+    const int length = static_cast<int>(text_.size());
+    const int first = std::clamp(std::min(start, end), 0, length);
+    const int last = std::clamp(std::max(start, end), 0, length);
+    setCaret(first, false);
+    setCaret(last, true);
+    scroll_offset_ = 0.0f;
+    update();
+}
+
 int TextBox::displayIndex(int caret) const {
     const int clamped = std::clamp(caret, 0, static_cast<int>(text_.size()));
     if (!password_) {

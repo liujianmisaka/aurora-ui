@@ -381,3 +381,17 @@ TEST_CASE("controls.tool_bar_composition") {
     const ui::Image image = window.renderToImage(1.0f);
     REQUIRE(!image.isNull());
 }
+
+TEST_CASE("controls.ribbon_tab_contains_toolbar") {
+    ui::Window window(makeOptions());
+    auto& ribbon = window.content().emplaceChild<ui::Ribbon>();
+    ribbon.setGeometry({0.0f, 0.0f, 320.0f, 100.0f});
+    auto& home = ribbon.addTab("Home");
+    auto& run = home.addButton("Run");
+    CHECK_EQ(ribbon.tabCount(), 1);
+    CHECK_EQ(ribbon.tabTitle(0), std::string_view("Home"));
+    CHECK_EQ(home.childCount(), 1);
+    CHECK_EQ(run.text(), std::string("Run"));
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+}

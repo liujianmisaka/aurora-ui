@@ -618,3 +618,75 @@ TEST_CASE("uia.table_and_grid_pattern") {
     automation->Release();
 }
 
+
+TEST_CASE("uia.text_pattern_document_range") {
+    ui::Window window(makeOptions());
+    auto& box = window.content().emplaceChild<ui::TextBox>();
+    box.setName("Text editor");
+    box.setGeometry({20.0f, 20.0f, 260.0f, 34.0f});
+    box.setText("hello");
+    auto& area = window.content().emplaceChild<ui::TextArea>("line1\nline2");
+    area.setName("Text area");
+    area.setGeometry({20.0f, 70.0f, 260.0f, 100.0f});
+
+    IUIAutomation* automation = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&automation))) ||
+        automation == nullptr) {
+        return;
+    }
+    IUIAutomationElement* root = nullptr;
+    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
+        root != nullptr) {
+        IUIAutomationElement* edit = findByName(automation, root, L"Text editor");
+        CHECK(edit != nullptr);
+        if (edit != nullptr) {
+            IUIAutomationTextPattern* pattern = nullptr;
+            if (SUCCEEDED(edit->GetCurrentPatternAs(
+                    UIA_TextPatternId, __uuidof(IUIAutomationTextPattern),
+                    reinterpret_cast<void**>(&pattern))) &&
+                pattern != nullptr) {
+                IUIAutomationTextRange* range = nullptr;
+                CHECK(SUCCEEDED(pattern->get_DocumentRange(&range)));
+                CHECK(range != nullptr);
+                if (range != nullptr) {
+                    BSTR text = nullptr;
+                    CHECK(SUCCEEDED(range->GetText(-1, &text)));
+                    CHECK(text != nullptr && std::wstring(text) == L"hello");
+                    if (text != nullptr) {
+                        ::SysFreeString(text);
+                    }
+                    range->Release();
+                }
+                pattern->Release();
+            }
+            edit->Release();
+        }
+        IUIAutomationElement* area_element = findByName(automation, root, L"Text area");
+        CHECK(area_element != nullptr);
+        if (area_element != nullptr) {
+            IUIAutomationTextPattern* pattern = nullptr;
+            if (SUCCEEDED(area_element->GetCurrentPatternAs(
+                    UIA_TextPatternId, __uuidof(IUIAutomationTextPattern),
+                    reinterpret_cast<void**>(&pattern))) &&
+                pattern != nullptr) {
+                IUIAutomationTextRange* range = nullptr;
+                CHECK(SUCCEEDED(pattern->get_DocumentRange(&range)));
+                CHECK(range != nullptr);
+                if (range != nullptr) {
+                    BSTR text = nullptr;
+                    CHECK(SUCCEEDED(range->GetText(-1, &text)));
+                    CHECK(text != nullptr && std::wstring(text) == L"line1\nline2");
+                    if (text != nullptr) {
+                        ::SysFreeString(text);
+                    }
+                    range->Release();
+                }
+                pattern->Release();
+            }
+            area_element->Release();
+        }
+        root->Release();
+    }
+    automation->Release();
+}

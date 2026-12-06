@@ -264,3 +264,44 @@ TEST_CASE("tree_view.drag_node_onto_node") {
     CHECK_EQ(first.parent(), &second);
     CHECK_EQ(tree.root().children().size(), 1u);
 }
+
+TEST_CASE("table_view.header_sorting") {
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({10.0f, 10.0f, 400.0f, 300.0f});
+
+    class SortModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 3; }
+        [[nodiscard]] int columnCount() const override { return 2; }
+        [[nodiscard]] std::string cellText(int row, int column) const override {
+            return std::to_string(row) + ":" + std::to_string(column);
+        }
+        [[nodiscard]] std::string headerText(int column) const override {
+            return column == 0 ? "Name" : "Value";
+        }
+        void sort(int column, bool ascending) override {
+            sorted_column = column;
+            sorted_ascending = ascending;
+        }
+        int sorted_column = -1;
+        bool sorted_ascending = true;
+    };
+
+    auto model = std::make_shared<SortModel>();
+    table.setModel(model);
+    table.setSortingEnabled(true);
+    bool notified = false;
+    table.sortChanged.connect([&](int column, bool ascending) {
+        notified = column == 0 && ascending;
+    });
+
+    const ui::Point header = table.mapToWindow({50.0f, 10.0f});
+    window.dispatchMousePress(header);
+    CHECK_EQ(model->sorted_column, 0);
+    CHECK(model->sorted_ascending);
+    CHECK(notified);
+    window.dispatchMousePress(header);
+    CHECK(!model->sorted_ascending);
+    CHECK(!table.sortAscending());
+}

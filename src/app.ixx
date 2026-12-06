@@ -342,6 +342,10 @@ public:
 
     [[nodiscard]] Status saveScreenshot(const std::filesystem::path& file, float scale_override = 0.0f);
 
+    // Opens the system print dialog and prints the current window content at
+    // 96-DPI pixel size. Cancel is a successful no-op.
+    [[nodiscard]] Status print(std::string document_name = "Aurora UI");
+
 
 
     // -- Programmatic input (automation, tests, deterministic screenshots) ---

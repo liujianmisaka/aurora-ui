@@ -82,3 +82,34 @@ TEST_CASE("text_area.read_only_blocks_edits") {
     CHECK_EQ(area.lineCount(), 1);
 }
 
+
+TEST_CASE("text_area.undo_redo") {
+    ui::Window window(makeOptions());
+    auto& area = window.content().emplaceChild<ui::TextArea>();
+    area.setGeometry({20.0f, 20.0f, 360.0f, 180.0f});
+    area.setFocus();
+    window.dispatchTextInput("abc");
+    CHECK_EQ(area.text(), std::string("abc"));
+    CHECK(area.canUndo());
+    area.undo();
+    CHECK_EQ(area.text(), std::string());
+    CHECK(area.canRedo());
+    area.redo();
+    CHECK_EQ(area.text(), std::string("abc"));
+}
+
+TEST_CASE("text_area.grapheme_navigation") {
+    ui::Window window(makeOptions());
+    auto& area = window.content().emplaceChild<ui::TextArea>();
+    area.setGeometry({20.0f, 20.0f, 360.0f, 180.0f});
+    const std::string emoji = "\xF0\x9F\x98\x80";
+    area.setText(emoji);
+    area.setFocus();
+    area.setCursorPosition(0, 2);
+    window.dispatchKeyPress(ui::Key::Left);
+    CHECK_EQ(area.cursorColumn(), 0);
+    window.dispatchKeyPress(ui::Key::Right);
+    CHECK_EQ(area.cursorColumn(), 2);
+    window.dispatchKeyPress(ui::Key::Backspace);
+    CHECK_EQ(area.text(), std::string());
+}

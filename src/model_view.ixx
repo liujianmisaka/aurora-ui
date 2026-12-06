@@ -110,6 +110,15 @@ public:
 
     void cancelEdit();
 
+    // Header click sorting (calls TableModel::sort and emits sortChanged).
+    void setSortingEnabled(bool enabled);
+
+    [[nodiscard]] bool isSortingEnabled() const noexcept { return sorting_enabled_; }
+
+    [[nodiscard]] int sortColumn() const noexcept { return sort_column_; }
+
+    [[nodiscard]] bool sortAscending() const noexcept { return sort_ascending_; }
+
 
 
     [[nodiscard]] Size sizeHint() const override;
@@ -123,6 +132,8 @@ public:
     Signal<void(int)> rowActivated;
 
     Signal<void(int, int, std::string)> cellEdited;
+
+    Signal<void(int, bool)> sortChanged;
 
 
 
@@ -167,6 +178,12 @@ private:
     int edit_row_ = -1;
 
     int edit_column_ = -1;
+
+    bool sorting_enabled_ = false;
+
+    int sort_column_ = -1;
+
+    bool sort_ascending_ = true;
 
     float row_height_ = 30.0f;
 
@@ -363,6 +380,7 @@ private:
 
 
 }  // export
+
 
 
 

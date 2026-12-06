@@ -511,6 +511,9 @@ public:
     // IME candidate/composition window positioning.
     [[nodiscard]] Rect caretRect() const override;
     [[nodiscard]] bool wantsImeInput() const noexcept override { return true; }
+    [[nodiscard]] int selectionStartIndex() const noexcept { return selectionStart(); }
+    [[nodiscard]] int selectionEndIndex() const noexcept { return selectionEnd(); }
+    void selectRange(int start, int end);
     [[nodiscard]] bool isPassword() const noexcept { return password_; }
     void setPassword(bool password);
 
@@ -611,6 +614,14 @@ public:
     [[nodiscard]] int cursorColumn() const noexcept { return caret_column_; }
     void setCursorPosition(int line, int column);
 
+    void undo();
+
+    void redo();
+
+    [[nodiscard]] bool canUndo() const noexcept { return !undo_stack_.empty(); }
+
+    [[nodiscard]] bool canRedo() const noexcept { return !redo_stack_.empty(); }
+
     [[nodiscard]] bool isComposing() const noexcept { return !composition_.empty(); }
     [[nodiscard]] std::string composition() const;
     [[nodiscard]] int compositionCursor() const noexcept { return composition_cursor_; }
@@ -638,15 +649,77 @@ private:
     void scrollToCursor();
     void notifyTextChanged();
 
+    struct Snapshot {
+        std::vector<std::wstring> lines;
+        int caret_line = 0;
+        int caret_column = 0;
+    };
+
+    void pushUndo();
+    void restoreSnapshot(const Snapshot& snapshot);
+
     std::vector<std::wstring> lines_;
     std::wstring placeholder_;
     std::wstring composition_;
     int composition_cursor_ = 0;
+    std::vector<Snapshot> undo_stack_;
+    std::vector<Snapshot> redo_stack_;
     int caret_line_ = 0;
     int caret_column_ = 0;
     int scroll_line_ = 0;
     bool read_only_ = false;
     float cached_line_height_ = 0.0f;
+};
+
+}  // namespace aurora
+
+// ===== widgets/date_picker.hpp =====
+namespace aurora {
+
+class Window;
+
+struct Date {
+    int year = 1970;
+    int month = 1;
+    int day = 1;
+
+    [[nodiscard]] bool operator==(const Date&) const noexcept = default;
+};
+
+// Date field with a borderless month-grid popup. The popup is created lazily and
+// reused; choosing a day emits dateChanged and closes the popup.
+class DatePicker final : public Widget {
+public:
+    explicit DatePicker(Date date = Date{0, 1, 1});
+    ~DatePicker() override;
+
+    [[nodiscard]] Date date() const noexcept { return date_; }
+    void setDate(Date date);
+
+    [[nodiscard]] bool isPopupOpen() const noexcept;
+
+    void openPopup();
+    void closePopup();
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+    Signal<void(Date)> dateChanged;
+
+protected:
+    void mousePressEvent(MouseEvent& event) override;
+    void keyPressEvent(KeyEvent& event) override;
+
+private:
+    class CalendarPopup;
+    friend class CalendarPopup;
+
+    void changeMonth(int delta);
+    void changeDay(int delta);
+
+    Date date_;
+    std::unique_ptr<Window> popup_;
+    CalendarPopup* calendar_ = nullptr;
 };
 
 }  // namespace aurora
@@ -937,6 +1010,21 @@ private:
 
 }  // namespace aurora
 
+// ===== widgets/ribbon.hpp =====
+namespace aurora {
+
+// Tabbed command ribbon: each tab is a ToolBar page. A compact stand-in for
+// the MFC/Qt ribbon/toolbar pattern.
+class Ribbon final : public TabView {
+public:
+    Ribbon();
+    ~Ribbon() override = default;
+
+    ToolBar& addTab(std::string title);
+};
+
+}  // namespace aurora
+
 // ===== widgets/menu_bar.hpp =====
 namespace aurora {
 
@@ -1050,6 +1138,7 @@ private:
 
 
 }  // export
+
 
 
 

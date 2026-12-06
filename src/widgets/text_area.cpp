@@ -1,10 +1,64 @@
 // Aurora UI: multi-line plain-text editor.
+module;
+
+#include <windows.h>
+
 module aurora;
 
 import std;
 import :internal;
 
 namespace aurora {
+
+namespace {
+
+bool isHighSurrogate(wchar_t character) {
+    return character >= 0xD800 && character <= 0xDBFF;
+}
+
+bool isLowSurrogate(wchar_t character) {
+    return character >= 0xDC00 && character <= 0xDFFF;
+}
+
+bool isCombiningMark(wchar_t character) {
+    const std::uint32_t code = static_cast<std::uint32_t>(character);
+    return (code >= 0x0300 && code <= 0x036F) || (code >= 0x1AB0 && code <= 0x1AFF) ||
+           (code >= 0x1DC0 && code <= 0x1DFF) || (code >= 0x20D0 && code <= 0x20FF) ||
+           (code >= 0xFE20 && code <= 0xFE2F);
+}
+
+int previousGrapheme(const std::wstring& line, int position) {
+    if (position <= 0) {
+        return 0;
+    }
+    int start = position - 1;
+    if (start > 0 && isLowSurrogate(line[static_cast<std::size_t>(start)]) &&
+        isHighSurrogate(line[static_cast<std::size_t>(start - 1)])) {
+        --start;
+    }
+    while (start > 0 && isCombiningMark(line[static_cast<std::size_t>(start - 1)])) {
+        --start;
+    }
+    return start;
+}
+
+int nextGrapheme(const std::wstring& line, int position) {
+    const int length = static_cast<int>(line.size());
+    if (position >= length) {
+        return length;
+    }
+    int next = position + 1;
+    if (next < length && isHighSurrogate(line[static_cast<std::size_t>(position)]) &&
+        isLowSurrogate(line[static_cast<std::size_t>(next)])) {
+        ++next;
+    }
+    while (next < length && isCombiningMark(line[static_cast<std::size_t>(next)])) {
+        ++next;
+    }
+    return next;
+}
+
+}  // namespace
 
 TextArea::TextArea(std::string text) : Widget("TextArea") {
     setFocusPolicy(FocusPolicy::StrongFocus);
@@ -68,6 +122,8 @@ void TextArea::setText(std::string text) {
     caret_line_ = 0;
     caret_column_ = 0;
     scroll_line_ = 0;
+    undo_stack_.clear();
+    redo_stack_.clear();
     update();
 }
 
@@ -253,16 +309,23 @@ void TextArea::wheelEvent(WheelEvent& event) {
 
 void TextArea::keyPressEvent(KeyEvent& event) {
     const bool editable = !read_only_ && isEnabled();
+    if (hasModifier(event.modifiers(), Modifier::Control)) {
+        if (event.key() == Key::Z) {
+            undo();
+            event.accept();
+            return;
+        }
+        if (event.key() == Key::Y) {
+            redo();
+            event.accept();
+            return;
+        }
+    }
     const std::wstring& current = lineAt(caret_line_);
     switch (event.key()) {
         case Key::Left:
             if (caret_column_ > 0) {
-                --caret_column_;
-                if (caret_column_ > 0 &&
-                    current[static_cast<std::size_t>(caret_column_ - 1)] >= 0xDC00 &&
-                    current[static_cast<std::size_t>(caret_column_ - 1)] <= 0xDFFF) {
-                    --caret_column_;
-                }
+                caret_column_ = previousGrapheme(current, caret_column_);
             } else if (caret_line_ > 0) {
                 --caret_line_;
                 caret_column_ = static_cast<int>(lineAt(caret_line_).size());
@@ -270,12 +333,7 @@ void TextArea::keyPressEvent(KeyEvent& event) {
             break;
         case Key::Right:
             if (caret_column_ < static_cast<int>(current.size())) {
-                ++caret_column_;
-                if (caret_column_ < static_cast<int>(current.size()) &&
-                    current[static_cast<std::size_t>(caret_column_)] >= 0xDC00 &&
-                    current[static_cast<std::size_t>(caret_column_)] <= 0xDFFF) {
-                    ++caret_column_;
-                }
+                caret_column_ = nextGrapheme(current, caret_column_);
             } else if (caret_line_ + 1 < lineCount()) {
                 ++caret_line_;
                 caret_column_ = 0;
@@ -301,6 +359,7 @@ void TextArea::keyPressEvent(KeyEvent& event) {
             break;
         case Key::Enter:
             if (editable) {
+                pushUndo();
                 std::wstring& line = lineAt(caret_line_);
                 std::wstring tail = line.substr(static_cast<std::size_t>(caret_column_));
                 line.erase(static_cast<std::size_t>(caret_column_));
@@ -312,16 +371,13 @@ void TextArea::keyPressEvent(KeyEvent& event) {
             break;
         case Key::Backspace:
             if (editable) {
+                pushUndo();
                 if (caret_column_ > 0) {
                     std::wstring& line = lineAt(caret_line_);
-                    int erase_count = 1;
-                    if (caret_column_ >= 2 && line[static_cast<std::size_t>(caret_column_ - 1)] >= 0xDC00 &&
-                        line[static_cast<std::size_t>(caret_column_ - 1)] <= 0xDFFF) {
-                        erase_count = 2;
-                    }
-                    line.erase(static_cast<std::size_t>(caret_column_ - erase_count),
-                               static_cast<std::size_t>(erase_count));
-                    caret_column_ -= erase_count;
+                    const int previous = previousGrapheme(line, caret_column_);
+                    line.erase(static_cast<std::size_t>(previous),
+                               static_cast<std::size_t>(caret_column_ - previous));
+                    caret_column_ = previous;
                 } else if (caret_line_ > 0) {
                     const std::wstring tail = lineAt(caret_line_);
                     const int previous_length = static_cast<int>(lineAt(caret_line_ - 1).size());
@@ -335,9 +391,12 @@ void TextArea::keyPressEvent(KeyEvent& event) {
             break;
         case Key::Delete:
             if (editable) {
+                pushUndo();
                 std::wstring& line = lineAt(caret_line_);
                 if (caret_column_ < static_cast<int>(line.size())) {
-                    line.erase(static_cast<std::size_t>(caret_column_), 1);
+                    const int next = nextGrapheme(line, caret_column_);
+                    line.erase(static_cast<std::size_t>(caret_column_),
+                               static_cast<std::size_t>(next - caret_column_));
                 } else if (caret_line_ + 1 < lineCount()) {
                     line.append(lineAt(caret_line_ + 1));
                     lines_.erase(lines_.begin() + caret_line_ + 1);
@@ -347,6 +406,7 @@ void TextArea::keyPressEvent(KeyEvent& event) {
             break;
         case Key::Tab:
             if (editable) {
+                pushUndo();
                 lineAt(caret_line_).insert(static_cast<std::size_t>(caret_column_), L"    ");
                 caret_column_ += 4;
                 notifyTextChanged();
@@ -381,6 +441,7 @@ void TextArea::textInputEvent(TextInputEvent& event) {
         return;
     }
     std::wstring& line = lineAt(caret_line_);
+    pushUndo();
     line.insert(static_cast<std::size_t>(caret_column_), filtered);
     caret_column_ += static_cast<int>(filtered.size());
     scrollToCursor();
@@ -398,6 +459,43 @@ void TextArea::focusOutEvent(FocusEvent& event) {
     composition_cursor_ = 0;
     Widget::focusOutEvent(event);
     update();
+}
+
+void TextArea::pushUndo() {
+    undo_stack_.push_back(Snapshot{lines_, caret_line_, caret_column_});
+    if (undo_stack_.size() > 100) {
+        undo_stack_.erase(undo_stack_.begin());
+    }
+    redo_stack_.clear();
+}
+
+void TextArea::restoreSnapshot(const Snapshot& snapshot) {
+    lines_ = snapshot.lines;
+    caret_line_ = snapshot.caret_line;
+    caret_column_ = snapshot.caret_column;
+    clampCursor();
+    scrollToCursor();
+    notifyTextChanged();
+}
+
+void TextArea::undo() {
+    if (undo_stack_.empty()) {
+        return;
+    }
+    redo_stack_.push_back(Snapshot{lines_, caret_line_, caret_column_});
+    const Snapshot snapshot = std::move(undo_stack_.back());
+    undo_stack_.pop_back();
+    restoreSnapshot(snapshot);
+}
+
+void TextArea::redo() {
+    if (redo_stack_.empty()) {
+        return;
+    }
+    undo_stack_.push_back(Snapshot{lines_, caret_line_, caret_column_});
+    const Snapshot snapshot = std::move(redo_stack_.back());
+    redo_stack_.pop_back();
+    restoreSnapshot(snapshot);
 }
 
 void TextArea::notifyTextChanged() {

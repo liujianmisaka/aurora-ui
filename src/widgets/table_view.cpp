@@ -41,6 +41,14 @@ void TableView::setModel(std::shared_ptr<TableModel> model) {
     update();
 }
 
+void TableView::setSortingEnabled(bool enabled) {
+    sorting_enabled_ = enabled;
+    if (!enabled) {
+        sort_column_ = -1;
+        update();
+    }
+}
+
 void TableView::setEditable(bool editable) {
     editable_ = editable;
     if (!editable_) {
@@ -210,7 +218,11 @@ void TableView::paintEvent(PaintEvent& event) {
         const float column_width = area.width / static_cast<float>(columns);
         for (int column = 0; column < columns; ++column) {
             const Rect cell{area.x + column * column_width, area.y, column_width, kHeaderHeight};
-            painter.drawText(cell.deflated(Insets::all(kCellPadding)), model_->headerText(column),
+            std::string title = model_->headerText(column);
+            if (sorting_enabled_ && sort_column_ == column) {
+                title += sort_ascending_ ? "  ↑" : "  ↓";
+            }
+            painter.drawText(cell.deflated(Insets::all(kCellPadding)), title,
                              current_theme.fonts.bodyStrong, current_theme.palette.textSecondary,
                              TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
             if (column + 1 < columns) {
@@ -247,6 +259,25 @@ void TableView::paintEvent(PaintEvent& event) {
 }
 
 void TableView::mousePressEvent(MouseEvent& event) {
+    if (sorting_enabled_ && model_ != nullptr && event.position().y < kHeaderHeight) {
+        const Rect area = rect();
+        const int columns = std::max(1, model_->columnCount());
+        const float column_width = area.width / static_cast<float>(columns);
+        const int column = std::clamp(
+            static_cast<int>((event.position().x - area.x) / std::max(1.0f, column_width)), 0,
+            columns - 1);
+        if (column == sort_column_) {
+            sort_ascending_ = !sort_ascending_;
+        } else {
+            sort_column_ = column;
+            sort_ascending_ = true;
+        }
+        model_->sort(sort_column_, sort_ascending_);
+        sortChanged.emit(sort_column_, sort_ascending_);
+        refresh();
+        event.accept();
+        return;
+    }
     const int row = rowAt(event.position());
     if (row >= 0) {
         setFocus();
