@@ -144,8 +144,10 @@ Rect TextArea::caretRect() const {
     const int column = std::clamp(caret_column_, 0, static_cast<int>(line.size()));
     const Size prefix = measureText(wideToUtf8(line.substr(0, static_cast<std::size_t>(column))),
                                     font());
-    return {area.x + 8.0f + prefix.width,
-            area.y + 8.0f + static_cast<float>(caret_line_ - scroll_line_) * line_height,
+    const float x = direction_ == TextDirection::RightToLeft
+                        ? area.x + area.width - 8.0f - prefix.width
+                        : area.x + 8.0f + prefix.width;
+    return {x, area.y + 8.0f + static_cast<float>(caret_line_ - scroll_line_) * line_height,
             2.0f, line_height};
 }
 
@@ -174,6 +176,11 @@ void TextArea::setCursorPosition(int line, int column) {
     caret_line_ = std::clamp(line, 0, lineCount() - 1);
     caret_column_ = std::clamp(column, 0, static_cast<int>(lineAt(caret_line_).size()));
     scrollToCursor();
+    update();
+}
+
+void TextArea::setTextDirection(TextDirection direction) {
+    direction_ = direction;
     update();
 }
 
@@ -235,33 +242,42 @@ void TextArea::paintEvent(PaintEvent& event) {
     }
 
     const int last = std::min(lineCount(), scroll_line_ + visible);
+    const bool right_to_left = direction_ == TextDirection::RightToLeft;
+    const TextHAlign line_alignment = right_to_left ? TextHAlign::Right : TextHAlign::Left;
     for (int line = scroll_line_; line < last; ++line) {
         const float y = text_area.y + static_cast<float>(line - scroll_line_) * line_height;
         const std::wstring& content = lineAt(line);
         if (!content.empty()) {
             painter.drawText({text_area.x, y, text_area.width, line_height},
                              wideToUtf8(content), font(), text_color,
-                             TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, false);
+                             TextAlignment{line_alignment, TextVAlign::Middle}, false, false);
         }
     }
 
     if (hasFocus() && isEnabled() && !read_only_) {
         const std::wstring& line = lineAt(caret_line_);
         const int column = std::clamp(caret_column_, 0, static_cast<int>(line.size()));
-        const float caret_x =
-            text_area.x + painter.measureText(wideToUtf8(line.substr(0, static_cast<std::size_t>(column))),
-                                              font())
-                                  .width;
+        const float prefix_width =
+            painter.measureText(wideToUtf8(line.substr(0, static_cast<std::size_t>(column))), font())
+                .width;
+        const float caret_x = right_to_left ? text_area.right() - prefix_width
+                                            : text_area.x + prefix_width;
         const float caret_y =
             text_area.y + static_cast<float>(caret_line_ - scroll_line_) * line_height;
         if (!composition_.empty()) {
             const std::string composition_text = wideToUtf8(composition_);
             const Size composition_size = painter.measureText(composition_text, font());
-            painter.drawText({caret_x, caret_y, text_area.right() - caret_x, line_height},
-                             composition_text, font(), current_theme.palette.accent,
-                             TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, false);
-            painter.drawLine({caret_x, caret_y + line_height - 1.0f},
-                             {caret_x + composition_size.width, caret_y + line_height - 1.0f},
+            const Rect composition_rect =
+                right_to_left
+                    ? Rect{caret_x - composition_size.width, caret_y, composition_size.width,
+                           line_height}
+                    : Rect{caret_x, caret_y, text_area.right() - caret_x, line_height};
+            painter.drawText(composition_rect, composition_text, font(),
+                             current_theme.palette.accent,
+                             TextAlignment{line_alignment, TextVAlign::Middle}, false, false);
+            painter.drawLine({composition_rect.x, caret_y + line_height - 1.0f},
+                             {composition_rect.x + composition_size.width,
+                              caret_y + line_height - 1.0f},
                              current_theme.palette.accent);
         }
         painter.drawLine({caret_x, caret_y}, {caret_x, caret_y + line_height},
@@ -281,7 +297,9 @@ void TextArea::mousePressEvent(MouseEvent& event) {
     const int line = std::clamp(scroll_line_ + static_cast<int>((event.position().y - area.y) / line_height),
                                 0, std::max(0, lineCount() - 1));
     const std::wstring& content = lineAt(line);
-    const float target_x = event.position().x - area.x;
+    const float target_x = direction_ == TextDirection::RightToLeft
+                               ? area.right() - event.position().x
+                               : event.position().x - area.x;
     int column = 0;
     float best = std::numeric_limits<float>::max();
     for (int index = 0; index <= static_cast<int>(content.size()); ++index) {

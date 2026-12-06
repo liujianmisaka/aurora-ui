@@ -644,6 +644,10 @@ public:
     [[nodiscard]] int cursorColumn() const noexcept { return caret_column_; }
     void setCursorPosition(int line, int column);
 
+    void setTextDirection(TextDirection direction);
+
+    [[nodiscard]] TextDirection textDirection() const noexcept { return direction_; }
+
     void undo();
 
     void redo();
@@ -698,6 +702,7 @@ private:
     int caret_column_ = 0;
     int scroll_line_ = 0;
     bool read_only_ = false;
+    TextDirection direction_ = TextDirection::Auto;
     float cached_line_height_ = 0.0f;
 };
 

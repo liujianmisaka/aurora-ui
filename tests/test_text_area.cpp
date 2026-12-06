@@ -113,3 +113,18 @@ TEST_CASE("text_area.grapheme_navigation") {
     window.dispatchKeyPress(ui::Key::Backspace);
     CHECK_EQ(area.text(), std::string());
 }
+
+TEST_CASE("text_area.rtl_direction") {
+    ui::Window window(makeOptions());
+    auto& area = window.content().emplaceChild<ui::TextArea>();
+    area.setGeometry({20.0f, 20.0f, 360.0f, 120.0f});
+    area.setText("\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D");
+    area.setTextDirection(ui::TextDirection::RightToLeft);
+    CHECK(area.textDirection() == ui::TextDirection::RightToLeft);
+    area.setFocus();
+    area.setCursorPosition(0, 4);
+    const ui::Rect caret = area.caretRect();
+    CHECK(caret.x > area.boundsInWindow().x + area.boundsInWindow().width * 0.5f);
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+}

@@ -466,6 +466,8 @@ enum class TextHAlign : std::uint8_t { Left, Center, Right };
 
 enum class TextVAlign : std::uint8_t { Top, Middle, Bottom };
 
+enum class TextDirection : std::uint8_t { Auto, LeftToRight, RightToLeft };
+
 
 
 struct TextAlignment {
