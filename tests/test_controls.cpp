@@ -395,3 +395,20 @@ TEST_CASE("controls.ribbon_tab_contains_toolbar") {
     const ui::Image image = window.renderToImage(1.0f);
     REQUIRE(!image.isNull());
 }
+
+TEST_CASE("controls.rich_text_label_runs") {
+    ui::Window window(makeOptions());
+    auto& label = window.content().emplaceChild<ui::RichTextLabel>();
+    label.setGeometry({10.0f, 10.0f, 280.0f, 24.0f});
+    label.setRuns({
+        ui::TextRun{.text = "Normal "},
+        ui::TextRun{.text = "bold", .bold = true},
+        ui::TextRun{.text = " red", .color = ui::Color::fromRgb(200, 0, 0)},
+    });
+    CHECK_EQ(label.runs().size(), 3u);
+    CHECK(label.sizeHint().width > 0.0f);
+    label.appendRun(ui::TextRun{.text = "!"});
+    CHECK_EQ(label.runs().size(), 4u);
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+}

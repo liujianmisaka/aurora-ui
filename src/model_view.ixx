@@ -65,6 +65,39 @@ public:
 
 
 
+// Filtering proxy over a source TableModel. TableView paints only visible rows,
+// so this also provides a simple virtualization/filter contract.
+class FilteredTableModel final : public TableModel {
+public:
+    using RowFilter = std::function<bool(int source_row)>;
+
+    explicit FilteredTableModel(std::shared_ptr<TableModel> source,
+                                RowFilter filter = {});
+
+    void setSource(std::shared_ptr<TableModel> source);
+
+    void setFilter(RowFilter filter);
+
+    void refresh();
+
+    [[nodiscard]] int sourceRow(int visible_row) const;
+
+    [[nodiscard]] int rowCount() const override;
+    [[nodiscard]] int columnCount() const override;
+    [[nodiscard]] std::string cellText(int row, int column) const override;
+    [[nodiscard]] std::string headerText(int column) const override;
+    void sort(int column, bool ascending) override;
+    bool setCellText(int row, int column, std::string text) override;
+
+private:
+    void rebuild();
+
+    std::shared_ptr<TableModel> source_;
+    RowFilter filter_;
+    std::vector<int> rows_;
+    ScopedConnection source_changed_;
+};
+
 class TableView : public Widget {
 
 public:

@@ -108,6 +108,36 @@ private:
 
 }  // namespace aurora
 
+// ===== widgets/rich_text.hpp =====
+namespace aurora {
+
+struct TextRun {
+    std::string text;
+    std::optional<Color> color;
+    bool bold = false;
+    bool italic = false;
+};
+
+// Lightweight inline rich-text display: a sequence of styled runs on one line.
+// Intended for labels/status text; a full rich-text editor remains future work.
+class RichTextLabel final : public Widget {
+public:
+    RichTextLabel();
+    ~RichTextLabel() override = default;
+
+    void setRuns(std::vector<TextRun> runs);
+    [[nodiscard]] const std::vector<TextRun>& runs() const noexcept { return runs_; }
+    void appendRun(TextRun run);
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+private:
+    std::vector<TextRun> runs_;
+};
+
+}  // namespace aurora
+
 // ===== widgets/button.hpp =====
 namespace aurora {
 

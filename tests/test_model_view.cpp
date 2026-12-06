@@ -305,3 +305,39 @@ TEST_CASE("table_view.header_sorting") {
     CHECK(!model->sorted_ascending);
     CHECK(!table.sortAscending());
 }
+
+TEST_CASE("table_view.filtered_model") {
+    class SourceModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 4; }
+        [[nodiscard]] int columnCount() const override { return 1; }
+        [[nodiscard]] std::string cellText(int row, int) const override {
+            return "row" + std::to_string(row);
+        }
+        [[nodiscard]] std::string headerText(int) const override { return "Name"; }
+        bool setCellText(int row, int, std::string text) override {
+            values[static_cast<std::size_t>(row)] = std::move(text);
+            notifyChanged();
+            return true;
+        }
+        std::array<std::string, 4> values{"row0", "row1", "row2", "row3"};
+    };
+
+    auto source = std::make_shared<SourceModel>();
+    auto filtered = std::make_shared<ui::FilteredTableModel>(
+        source, [](int row) { return row % 2 == 0; });
+    CHECK_EQ(filtered->rowCount(), 2);
+    CHECK_EQ(filtered->cellText(0, 0), std::string("row0"));
+    CHECK_EQ(filtered->sourceRow(1), 2);
+    CHECK_EQ(filtered->cellText(1, 0), std::string("row2"));
+
+    filtered->setFilter({});
+    CHECK_EQ(filtered->rowCount(), 4);
+    CHECK(filtered->setCellText(1, 0, "changed"));
+    CHECK_EQ(source->values[1], std::string("changed"));
+
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setModel(filtered);
+    CHECK_EQ(table.model()->rowCount(), 4);
+}
