@@ -75,11 +75,11 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 | 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG)`、`Aurora::aurora`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) |
 | 模块化构建 | ✅ 已实现 | 公共 `export module aurora;`；`src/**/*.cpp` 全部是 module implementation units；`tests/module/aurora_module_smoke` 只使用 `import aurora;` |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
-| 测试套件 | ✅ 已建立 | 自研框架 + **129 用例 / 1352 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **131 用例 / 1361 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 129 用例 / 1352 checks 全绿，gallery 截图人工审查通过。版本：`v0.3.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 131 用例 / 1361 checks 全绿，gallery 截图人工审查通过。版本：`v0.3.0`。
 
 ## 环境要求
 
@@ -523,9 +523,9 @@ aurora-ui/
   实际使用请 `setLayoutStretch(1)` 或 `setFixedSize`。
 - **窗口坐标语义**：`MouseEvent/WheelEvent::globalPosition()` 当前是窗口内容区 DIP 坐标，`ContextMenuEvent` 是屏幕物理像素，统一语义留待 0.2。
 - **IME / 复杂文本**：已接入 `WM_IME_COMPOSITION` 与 `CompositionEvent`，`TextBox` 内联显示组合串；
-  候选窗仍使用系统默认 UI，尚未做 BiDi / 字形簇级光标 / 复杂文本整形（DirectWrite 已负责布局度量与字体回退）。
+  候选窗通过 `ImmSetCandidateWindow` 定位到 TextBox 光标，仍未做 BiDi / 字形簇级光标 / 复杂文本整形（DirectWrite 已负责布局度量与字体回退）。
 - **可访问性**：已提供顶层窗口 UIA provider、控件级 fragment 树以及 Invoke/Toggle/Value Pattern；
-  屏幕阅读器实测与更完整的 UIA 属性/事件仍待补充。
+  已补充 ExpandCollapse Pattern；屏幕阅读器实测与更完整的 UIA 属性/事件仍待补充。
 - **渲染后端**：默认 GDI+ CPU 光栅；文本布局/度量/回退走 DirectWrite；`WindowOptions::direct2d_text`
   可选 Direct2D 批处理后端（`gallery --direct2d`）：形状/渐变/Path/图像/文本批量画到 WIC bitmap，
   再一次性合成到 GDI+ backbuffer；硬件加速动画/合成器未做。
@@ -588,6 +588,7 @@ aurora-ui/
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 
