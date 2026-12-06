@@ -85,6 +85,23 @@ void TreeView::setRowHeight(float row_height) {
     update();
 }
 
+Rect TreeView::nodeRect(TreeNode* node) const {
+    if (node == nullptr) {
+        return {};
+    }
+    const std::vector<VisibleRow> rows = visibleRows();
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        if (rows[index].node == node) {
+            const Rect area = rect();
+            return {area.x,
+                    area.y + static_cast<float>(static_cast<int>(index) - first_visible_row_) *
+                                 row_height_,
+                    area.width, row_height_};
+        }
+    }
+    return {};
+}
+
 void TreeView::setEditable(bool editable) {
     editable_ = editable;
     if (!editable_) {

@@ -1040,6 +1040,673 @@ private:
     std::atomic<ULONG> references_{1};
 };
 
+class TableRowProvider final : public IRawElementProviderSimple,
+                               public IRawElementProviderFragment,
+                               public ISelectionItemProvider {
+public:
+    TableRowProvider(Window& window, WindowUiaProvider& root, TableView* table, int row)
+        : window_(window), root_(root), table_(table), row_(row) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (riid == __uuidof(IUnknown)) {
+            *object = static_cast<IUnknown*>(static_cast<IRawElementProviderSimple*>(this));
+        } else if (riid == __uuidof(IRawElementProviderSimple)) {
+            *object = static_cast<IRawElementProviderSimple*>(this);
+        } else if (riid == __uuidof(IRawElementProviderFragment)) {
+            *object = static_cast<IRawElementProviderFragment*>(this);
+        } else if (riid == __uuidof(ISelectionItemProvider)) {
+            *object = static_cast<ISelectionItemProvider*>(this);
+        } else {
+            return E_NOINTERFACE;
+        }
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+#pragma warning(suppress : 5205)
+            delete this;
+        }
+        return remaining;
+    }
+    HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions* options) override {
+        if (options == nullptr) {
+            return E_INVALIDARG;
+        }
+        *options = ProviderOptions_ServerSideProvider;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID pattern_id,
+                                                 IUnknown** provider) override {
+        if (provider == nullptr) {
+            return E_INVALIDARG;
+        }
+        *provider = nullptr;
+        if (pattern_id == UIA_SelectionItemPatternId) {
+            *provider = static_cast<ISelectionItemProvider*>(this);
+            AddRef();
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID property_id, VARIANT* value) override {
+        if (value == nullptr || table_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        ::VariantInit(value);
+        switch (property_id) {
+            case UIA_NamePropertyId:
+                value->vt = VT_BSTR;
+                value->bstrVal = toBstr(rowName());
+                return S_OK;
+            case UIA_ControlTypePropertyId:
+                value->vt = VT_I4;
+                value->lVal = UIA_DataItemControlTypeId;
+                return S_OK;
+            case UIA_SelectionItemIsSelectedPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = table_->currentRow() == row_ ? VARIANT_TRUE : VARIANT_FALSE;
+                return S_OK;
+            case UIA_IsEnabledPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = table_->isEnabled() ? VARIANT_TRUE : VARIANT_FALSE;
+                return S_OK;
+            case UIA_IsOffscreenPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = table_->rowRect(row_).isEmpty() ? VARIANT_TRUE : VARIANT_FALSE;
+                return S_OK;
+            case UIA_BoundingRectanglePropertyId: {
+                const Rect bounds = table_->boundsInWindow();
+                const Rect row = table_->rowRect(row_);
+                const Point screen = window_.contentToScreen({bounds.x + row.x, bounds.y + row.y});
+                const float scale = window_.scale();
+                const double values[4] = {screen.x * scale, screen.y * scale, row.width * scale,
+                                          row.height * scale};
+                SAFEARRAY* array = ::SafeArrayCreateVector(VT_R8, 0, 4);
+                if (array == nullptr) {
+                    return E_OUTOFMEMORY;
+                }
+                for (LONG index = 0; index < 4; ++index) {
+                    ::SafeArrayPutElement(array, &index, const_cast<double*>(&values[index]));
+                }
+                value->vt = VT_ARRAY | VT_R8;
+                value->parray = array;
+                return S_OK;
+            }
+            default:
+                return S_OK;
+        }
+    }
+    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(
+        IRawElementProviderSimple** provider) override {
+        if (provider == nullptr) {
+            return E_INVALIDARG;
+        }
+        *provider = nullptr;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction,
+                                       IRawElementProviderFragment** fragment) override {
+        if (fragment == nullptr || table_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        *fragment = nullptr;
+        if (direction == NavigateDirection_Parent) {
+            *fragment = root_.providerForWidget(table_);
+        } else if (direction == NavigateDirection_NextSibling && table_->model() != nullptr &&
+                   row_ + 1 < table_->model()->rowCount()) {
+            *fragment = new TableRowProvider(window_, root_, table_, row_ + 1);
+        } else if (direction == NavigateDirection_PreviousSibling && row_ > 0) {
+            *fragment = new TableRowProvider(window_, root_, table_, row_ - 1);
+        }
+        if (*fragment != nullptr) {
+            (*fragment)->AddRef();
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** runtime_id) override {
+        if (runtime_id == nullptr) {
+            return E_INVALIDARG;
+        }
+        *runtime_id = ::SafeArrayCreateVector(VT_I4, 0, 3);
+        if (*runtime_id == nullptr) {
+            return E_OUTOFMEMORY;
+        }
+        LONG position = 0;
+        int value = UiaAppendRuntimeId;
+        ::SafeArrayPutElement(*runtime_id, &position, &value);
+        position = 1;
+        value = static_cast<int>(reinterpret_cast<std::intptr_t>(table_));
+        ::SafeArrayPutElement(*runtime_id, &position, &value);
+        position = 2;
+        value = row_;
+        ::SafeArrayPutElement(*runtime_id, &position, &value);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect* rect) override {
+        if (rect == nullptr || table_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        const Rect bounds = table_->boundsInWindow();
+        const Rect row = table_->rowRect(row_);
+        const Point screen = window_.contentToScreen({bounds.x + row.x, bounds.y + row.y});
+        const float scale = window_.scale();
+        rect->left = screen.x * scale;
+        rect->top = screen.y * scale;
+        rect->width = row.width * scale;
+        rect->height = row.height * scale;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** roots) override {
+        if (roots == nullptr) {
+            return E_INVALIDARG;
+        }
+        *roots = nullptr;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetFocus() override {
+        if (table_ != nullptr) {
+            table_->setFocus();
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_FragmentRoot(
+        IRawElementProviderFragmentRoot** root) override {
+        if (root == nullptr) {
+            return E_INVALIDARG;
+        }
+        root_.get_FragmentRoot(root);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Select() override {
+        if (table_ == nullptr) {
+            return UIA_E_ELEMENTNOTAVAILABLE;
+        }
+        table_->setCurrentRow(row_);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE AddToSelection() override { return Select(); }
+    HRESULT STDMETHODCALLTYPE RemoveFromSelection() override {
+        if (table_ != nullptr && table_->currentRow() == row_) {
+            table_->setCurrentRow(-1);
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL* selected) override {
+        if (selected == nullptr || table_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        *selected = table_->currentRow() == row_ ? TRUE : FALSE;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_SelectionContainer(
+        IRawElementProviderSimple** container) override {
+        if (container == nullptr || table_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        *container = nullptr;
+        if (IRawElementProviderFragment* fragment = root_.providerForWidget(table_);
+            fragment != nullptr) {
+            return fragment->QueryInterface(__uuidof(IRawElementProviderSimple),
+                                            reinterpret_cast<void**>(container));
+        }
+        return S_OK;
+    }
+
+private:
+    std::string rowName() const {
+        if (table_ == nullptr || table_->model() == nullptr) {
+            return "Row";
+        }
+        const std::string text = table_->model()->cellText(row_, 0);
+        return text.empty() ? "Row " + std::to_string(row_) : text;
+    }
+    ~TableRowProvider() = default;
+    Window& window_;
+    WindowUiaProvider& root_;
+    TableView* table_ = nullptr;
+    int row_ = 0;
+    std::atomic<ULONG> references_{1};
+};
+
+class TableSelectionProvider final : public ISelectionProvider {
+public:
+    TableSelectionProvider(Window& window, WindowUiaProvider& root, TableView* table)
+        : window_(window), root_(root), table_(table) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(ISelectionProvider)) {
+            *object = static_cast<ISelectionProvider*>(this);
+        } else {
+            return E_NOINTERFACE;
+        }
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+#pragma warning(suppress : 5205)
+            delete this;
+        }
+        return remaining;
+    }
+    HRESULT STDMETHODCALLTYPE GetSelection(SAFEARRAY** selection) override {
+        if (selection == nullptr || table_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        const int current = table_->currentRow();
+        const LONG count = current >= 0 ? 1 : 0;
+        *selection = ::SafeArrayCreateVector(VT_UNKNOWN, 0, count);
+        if (*selection == nullptr) {
+            return E_OUTOFMEMORY;
+        }
+        if (count == 1) {
+            auto* item = new TableRowProvider(window_, root_, table_, current);
+            IUnknown* unknown = static_cast<IRawElementProviderSimple*>(item);
+            LONG index = 0;
+            ::SafeArrayPutElement(*selection, &index, unknown);
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_CanSelectMultiple(BOOL* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        *value = FALSE;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_IsSelectionRequired(BOOL* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        *value = FALSE;
+        return S_OK;
+    }
+
+private:
+    ~TableSelectionProvider() = default;
+    Window& window_;
+    WindowUiaProvider& root_;
+    TableView* table_ = nullptr;
+    std::atomic<ULONG> references_{1};
+};
+
+class TreeItemProvider final : public IRawElementProviderSimple,
+                               public IRawElementProviderFragment,
+                               public ISelectionItemProvider,
+                               public IExpandCollapseProvider {
+public:
+    TreeItemProvider(Window& window, WindowUiaProvider& root, TreeView* tree, TreeNode* node)
+        : window_(window), root_(root), tree_(tree), node_(node) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (riid == __uuidof(IUnknown)) {
+            *object = static_cast<IUnknown*>(static_cast<IRawElementProviderSimple*>(this));
+        } else if (riid == __uuidof(IRawElementProviderSimple)) {
+            *object = static_cast<IRawElementProviderSimple*>(this);
+        } else if (riid == __uuidof(IRawElementProviderFragment)) {
+            *object = static_cast<IRawElementProviderFragment*>(this);
+        } else if (riid == __uuidof(ISelectionItemProvider)) {
+            *object = static_cast<ISelectionItemProvider*>(this);
+        } else if (riid == __uuidof(IExpandCollapseProvider)) {
+            *object = static_cast<IExpandCollapseProvider*>(this);
+        } else {
+            return E_NOINTERFACE;
+        }
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+#pragma warning(suppress : 5205)
+            delete this;
+        }
+        return remaining;
+    }
+    HRESULT STDMETHODCALLTYPE get_ProviderOptions(ProviderOptions* options) override {
+        if (options == nullptr) {
+            return E_INVALIDARG;
+        }
+        *options = ProviderOptions_ServerSideProvider;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID pattern_id,
+                                                 IUnknown** provider) override {
+        if (provider == nullptr) {
+            return E_INVALIDARG;
+        }
+        *provider = nullptr;
+        if (pattern_id == UIA_SelectionItemPatternId) {
+            *provider = static_cast<ISelectionItemProvider*>(this);
+            AddRef();
+        } else if (pattern_id == UIA_ExpandCollapsePatternId && node_ != nullptr &&
+                   !node_->children().empty()) {
+            *provider = static_cast<IExpandCollapseProvider*>(this);
+            AddRef();
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID property_id, VARIANT* value) override {
+        if (value == nullptr || node_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        ::VariantInit(value);
+        switch (property_id) {
+            case UIA_NamePropertyId:
+                value->vt = VT_BSTR;
+                value->bstrVal = toBstr(node_->text());
+                return S_OK;
+            case UIA_ControlTypePropertyId:
+                value->vt = VT_I4;
+                value->lVal = UIA_TreeItemControlTypeId;
+                return S_OK;
+            case UIA_SelectionItemIsSelectedPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = tree_ != nullptr && tree_->currentNode() == node_ ? VARIANT_TRUE
+                                                                                    : VARIANT_FALSE;
+                return S_OK;
+            case UIA_ExpandCollapseExpandCollapseStatePropertyId:
+                value->vt = VT_I4;
+                if (node_->children().empty()) {
+                    value->lVal = ExpandCollapseState_LeafNode;
+                } else {
+                    value->lVal = node_->isExpanded() ? ExpandCollapseState_Expanded
+                                                      : ExpandCollapseState_Collapsed;
+                }
+                return S_OK;
+            case UIA_IsEnabledPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = tree_ != nullptr && tree_->isEnabled() ? VARIANT_TRUE : VARIANT_FALSE;
+                return S_OK;
+            case UIA_IsOffscreenPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = tree_ == nullptr || tree_->nodeRect(node_).isEmpty()
+                                     ? VARIANT_TRUE
+                                     : VARIANT_FALSE;
+                return S_OK;
+            case UIA_BoundingRectanglePropertyId: {
+                const Rect tree_bounds = tree_ != nullptr ? tree_->boundsInWindow() : Rect{};
+                const Rect node_rect = tree_ != nullptr ? tree_->nodeRect(node_) : Rect{};
+                const Point screen =
+                    window_.contentToScreen({tree_bounds.x + node_rect.x, tree_bounds.y + node_rect.y});
+                const float scale = window_.scale();
+                const double values[4] = {screen.x * scale, screen.y * scale,
+                                          node_rect.width * scale, node_rect.height * scale};
+                SAFEARRAY* array = ::SafeArrayCreateVector(VT_R8, 0, 4);
+                if (array == nullptr) {
+                    return E_OUTOFMEMORY;
+                }
+                for (LONG index = 0; index < 4; ++index) {
+                    ::SafeArrayPutElement(array, &index, const_cast<double*>(&values[index]));
+                }
+                value->vt = VT_ARRAY | VT_R8;
+                value->parray = array;
+                return S_OK;
+            }
+            default:
+                return S_OK;
+        }
+    }
+    HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(
+        IRawElementProviderSimple** provider) override {
+        if (provider == nullptr) {
+            return E_INVALIDARG;
+        }
+        *provider = nullptr;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction,
+                                       IRawElementProviderFragment** fragment) override {
+        if (fragment == nullptr || node_ == nullptr || tree_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        *fragment = nullptr;
+        if (direction == NavigateDirection_Parent) {
+            if (node_->parent() != nullptr) {
+                *fragment = new TreeItemProvider(window_, root_, tree_, node_->parent());
+            } else {
+                *fragment = root_.providerForWidget(tree_);
+            }
+        } else if (direction == NavigateDirection_FirstChild ||
+                   direction == NavigateDirection_LastChild) {
+            if (node_->isExpanded() && !node_->children().empty()) {
+                const auto children = node_->children();
+                *fragment = new TreeItemProvider(window_, root_, tree_,
+                                                 direction == NavigateDirection_FirstChild
+                                                     ? children.front()
+                                                     : children.back());
+            }
+        } else if (direction == NavigateDirection_NextSibling ||
+                   direction == NavigateDirection_PreviousSibling) {
+            if (node_->parent() != nullptr) {
+                const auto siblings = node_->parent()->children();
+                for (std::size_t index = 0; index < siblings.size(); ++index) {
+                    if (siblings[index] != node_) {
+                        continue;
+                    }
+                    if (direction == NavigateDirection_NextSibling && index + 1 < siblings.size()) {
+                        *fragment =
+                            new TreeItemProvider(window_, root_, tree_, siblings[index + 1]);
+                    } else if (direction == NavigateDirection_PreviousSibling && index > 0) {
+                        *fragment =
+                            new TreeItemProvider(window_, root_, tree_, siblings[index - 1]);
+                    }
+                    break;
+                }
+            }
+        }
+        if (*fragment != nullptr) {
+            (*fragment)->AddRef();
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** runtime_id) override {
+        if (runtime_id == nullptr) {
+            return E_INVALIDARG;
+        }
+        *runtime_id = ::SafeArrayCreateVector(VT_I4, 0, 3);
+        if (*runtime_id == nullptr) {
+            return E_OUTOFMEMORY;
+        }
+        LONG position = 0;
+        int value = UiaAppendRuntimeId;
+        ::SafeArrayPutElement(*runtime_id, &position, &value);
+        position = 1;
+        value = static_cast<int>(reinterpret_cast<std::intptr_t>(tree_));
+        ::SafeArrayPutElement(*runtime_id, &position, &value);
+        position = 2;
+        value = static_cast<int>(reinterpret_cast<std::intptr_t>(node_));
+        ::SafeArrayPutElement(*runtime_id, &position, &value);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect* rect) override {
+        if (rect == nullptr || tree_ == nullptr || node_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        const Rect tree_bounds = tree_->boundsInWindow();
+        const Rect node_rect = tree_->nodeRect(node_);
+        const Point screen =
+            window_.contentToScreen({tree_bounds.x + node_rect.x, tree_bounds.y + node_rect.y});
+        const float scale = window_.scale();
+        rect->left = screen.x * scale;
+        rect->top = screen.y * scale;
+        rect->width = node_rect.width * scale;
+        rect->height = node_rect.height * scale;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** roots) override {
+        if (roots == nullptr) {
+            return E_INVALIDARG;
+        }
+        *roots = nullptr;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetFocus() override {
+        if (tree_ != nullptr) {
+            tree_->setFocus();
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_FragmentRoot(
+        IRawElementProviderFragmentRoot** root) override {
+        if (root == nullptr) {
+            return E_INVALIDARG;
+        }
+        root_.get_FragmentRoot(root);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Select() override {
+        if (tree_ != nullptr && node_ != nullptr) {
+            tree_->setCurrentNode(node_);
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE AddToSelection() override { return Select(); }
+    HRESULT STDMETHODCALLTYPE RemoveFromSelection() override {
+        if (tree_ != nullptr && tree_->currentNode() == node_) {
+            tree_->setCurrentNode(nullptr);
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL* selected) override {
+        if (selected == nullptr || tree_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        *selected = tree_->currentNode() == node_ ? TRUE : FALSE;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_SelectionContainer(
+        IRawElementProviderSimple** container) override {
+        if (container == nullptr || tree_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        *container = nullptr;
+        if (IRawElementProviderFragment* fragment = root_.providerForWidget(tree_);
+            fragment != nullptr) {
+            return fragment->QueryInterface(__uuidof(IRawElementProviderSimple),
+                                            reinterpret_cast<void**>(container));
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Expand() override {
+        if (node_ != nullptr && tree_ != nullptr) {
+            node_->setExpanded(true);
+            tree_->refresh();
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Collapse() override {
+        if (node_ != nullptr && tree_ != nullptr) {
+            node_->setExpanded(false);
+            tree_->refresh();
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(ExpandCollapseState* state) override {
+        if (state == nullptr || node_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        if (node_->children().empty()) {
+            *state = ExpandCollapseState_LeafNode;
+        } else {
+            *state = node_->isExpanded() ? ExpandCollapseState_Expanded
+                                         : ExpandCollapseState_Collapsed;
+        }
+        return S_OK;
+    }
+
+private:
+    ~TreeItemProvider() = default;
+    Window& window_;
+    WindowUiaProvider& root_;
+    TreeView* tree_ = nullptr;
+    TreeNode* node_ = nullptr;
+    std::atomic<ULONG> references_{1};
+};
+
+class TreeSelectionProvider final : public ISelectionProvider {
+public:
+    TreeSelectionProvider(Window& window, WindowUiaProvider& root, TreeView* tree)
+        : window_(window), root_(root), tree_(tree) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(ISelectionProvider)) {
+            *object = static_cast<ISelectionProvider*>(this);
+        } else {
+            return E_NOINTERFACE;
+        }
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+#pragma warning(suppress : 5205)
+            delete this;
+        }
+        return remaining;
+    }
+    HRESULT STDMETHODCALLTYPE GetSelection(SAFEARRAY** selection) override {
+        if (selection == nullptr || tree_ == nullptr) {
+            return E_INVALIDARG;
+        }
+        TreeNode* current = tree_->currentNode();
+        const LONG count = current != nullptr ? 1 : 0;
+        *selection = ::SafeArrayCreateVector(VT_UNKNOWN, 0, count);
+        if (*selection == nullptr) {
+            return E_OUTOFMEMORY;
+        }
+        if (count == 1) {
+            auto* item = new TreeItemProvider(window_, root_, tree_, current);
+            IUnknown* unknown = static_cast<IRawElementProviderSimple*>(item);
+            LONG index = 0;
+            ::SafeArrayPutElement(*selection, &index, unknown);
+        }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_CanSelectMultiple(BOOL* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        *value = FALSE;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_IsSelectionRequired(BOOL* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        *value = FALSE;
+        return S_OK;
+    }
+
+private:
+    ~TreeSelectionProvider() = default;
+    Window& window_;
+    WindowUiaProvider& root_;
+    TreeView* tree_ = nullptr;
+    std::atomic<ULONG> references_{1};
+};
+
 class WidgetUiaProvider final : public IRawElementProviderSimple,
                                 public IRawElementProviderFragment {
 public:
@@ -1107,6 +1774,16 @@ public:
             if (auto* list = dynamic_cast<ListBox*>(widget_); list != nullptr) {
                 *provider =
                     static_cast<IUnknown*>(new ListBoxSelectionProvider(window_, root_, list));
+            }
+        } else if (pattern_id == UIA_SelectionPatternId && class_name == "TableView") {
+            if (auto* table = dynamic_cast<TableView*>(widget_); table != nullptr) {
+                *provider =
+                    static_cast<IUnknown*>(new TableSelectionProvider(window_, root_, table));
+            }
+        } else if (pattern_id == UIA_SelectionPatternId && class_name == "TreeView") {
+            if (auto* tree = dynamic_cast<TreeView*>(widget_); tree != nullptr) {
+                *provider =
+                    static_cast<IUnknown*>(new TreeSelectionProvider(window_, root_, tree));
             }
         }
         return S_OK;
@@ -1404,6 +2081,7 @@ void notifyUiaNameChanged(Window* window, Widget* widget) {
 }
 
 }  // namespace aurora::detail
+
 
 
 

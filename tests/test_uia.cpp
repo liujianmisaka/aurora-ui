@@ -374,3 +374,174 @@ TEST_CASE("uia.list_box_selection_pattern") {
     automation->Release();
 }
 
+
+namespace {
+
+IUIAutomationElement* findByName(IUIAutomation* automation, IUIAutomationElement* root,
+                                 const wchar_t* name) {
+    if (automation == nullptr || root == nullptr || name == nullptr) {
+        return nullptr;
+    }
+    VARIANT value;
+    ::VariantInit(&value);
+    value.vt = VT_BSTR;
+    value.bstrVal = ::SysAllocString(name);
+    IUIAutomationCondition* condition = nullptr;
+    (void)automation->CreatePropertyCondition(UIA_NamePropertyId, value, &condition);
+    IUIAutomationElement* element = nullptr;
+    if (condition != nullptr) {
+        (void)root->FindFirst(TreeScope_Descendants, condition, &element);
+        condition->Release();
+    }
+    ::VariantClear(&value);
+    return element;
+}
+
+}  // namespace
+
+TEST_CASE("uia.table_view_selection_pattern") {
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setName("Accessible table");
+    table.setGeometry({20.0f, 20.0f, 320.0f, 180.0f});
+    class UiaTableModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 3; }
+        [[nodiscard]] int columnCount() const override { return 2; }
+        [[nodiscard]] std::string cellText(int row, int column) const override {
+            return std::to_string(row) + ":" + std::to_string(column);
+        }
+        [[nodiscard]] std::string headerText(int column) const override {
+            return column == 0 ? "Name" : "Value";
+        }
+    };
+    auto model = std::make_shared<UiaTableModel>();
+    table.setModel(model);
+    table.setCurrentRow(1);
+
+    IUIAutomation* automation = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&automation))) ||
+        automation == nullptr) {
+        return;
+    }
+    IUIAutomationElement* root = nullptr;
+    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
+        root != nullptr) {
+        IUIAutomationElement* element = findByName(automation, root, L"Accessible table");
+        CHECK(element != nullptr);
+        if (element != nullptr) {
+            IUIAutomationSelectionPattern* pattern = nullptr;
+            if (SUCCEEDED(element->GetCurrentPatternAs(
+                    UIA_SelectionPatternId, __uuidof(IUIAutomationSelectionPattern),
+                    reinterpret_cast<void**>(&pattern))) &&
+                pattern != nullptr) {
+                IUIAutomationElementArray* selection = nullptr;
+                CHECK(SUCCEEDED(pattern->GetCurrentSelection(&selection)));
+                CHECK(selection != nullptr);
+                if (selection != nullptr) {
+                    int length = 0;
+                    CHECK(SUCCEEDED(selection->get_Length(&length)));
+                    CHECK_EQ(length, 1);
+                    IUIAutomationElement* item = nullptr;
+                    if (length == 1) {
+                        CHECK(SUCCEEDED(selection->GetElement(0, &item)));
+                    }
+                    if (item != nullptr) {
+                        BSTR name = nullptr;
+                        (void)item->get_CurrentName(&name);
+                        CHECK(name != nullptr && std::wstring(name) == L"1:0");
+                        if (name != nullptr) {
+                            ::SysFreeString(name);
+                        }
+                        item->Release();
+                    }
+                    selection->Release();
+                }
+                pattern->Release();
+            }
+            element->Release();
+        }
+        root->Release();
+    }
+    automation->Release();
+}
+
+TEST_CASE("uia.tree_view_selection_and_expand") {
+    ui::Window window(makeOptions());
+    auto& tree = window.content().emplaceChild<ui::TreeView>();
+    tree.setName("Accessible tree");
+    tree.setGeometry({20.0f, 20.0f, 320.0f, 220.0f});
+    tree.root().setExpanded(true);
+    ui::TreeNode& child = tree.root().addChild("child");
+    tree.setCurrentNode(&child);
+
+    IUIAutomation* automation = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&automation))) ||
+        automation == nullptr) {
+        return;
+    }
+    IUIAutomationElement* root = nullptr;
+    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
+        root != nullptr) {
+        IUIAutomationElement* element = findByName(automation, root, L"Accessible tree");
+        CHECK(element != nullptr);
+        if (element != nullptr) {
+            IUIAutomationSelectionPattern* selection_pattern = nullptr;
+            if (SUCCEEDED(element->GetCurrentPatternAs(
+                    UIA_SelectionPatternId, __uuidof(IUIAutomationSelectionPattern),
+                    reinterpret_cast<void**>(&selection_pattern))) &&
+                selection_pattern != nullptr) {
+                IUIAutomationElementArray* selection = nullptr;
+                CHECK(SUCCEEDED(selection_pattern->GetCurrentSelection(&selection)));
+                CHECK(selection != nullptr);
+                if (selection != nullptr) {
+                    int length = 0;
+                    CHECK(SUCCEEDED(selection->get_Length(&length)));
+                    CHECK_EQ(length, 1);
+                    IUIAutomationElement* item = nullptr;
+                    if (length == 1) {
+                        CHECK(SUCCEEDED(selection->GetElement(0, &item)));
+                    }
+                    if (item != nullptr) {
+                        BSTR name = nullptr;
+                        (void)item->get_CurrentName(&name);
+                        CHECK(name != nullptr && std::wstring(name) == L"child");
+                        if (name != nullptr) {
+                            ::SysFreeString(name);
+                        }
+                        item->Release();
+                    }
+                    selection->Release();
+                }
+                selection_pattern->Release();
+            }
+            IUIAutomationCondition* condition = nullptr;
+            if (SUCCEEDED(automation->CreateTrueCondition(&condition)) && condition != nullptr) {
+                IUIAutomationElement* root_item = nullptr;
+                (void)element->FindFirst(TreeScope_Children, condition, &root_item);
+                condition->Release();
+                if (root_item != nullptr) {
+                    IUIAutomationExpandCollapsePattern* expand = nullptr;
+                    if (SUCCEEDED(root_item->GetCurrentPatternAs(
+                            UIA_ExpandCollapsePatternId,
+                            __uuidof(IUIAutomationExpandCollapsePattern),
+                            reinterpret_cast<void**>(&expand))) &&
+                        expand != nullptr) {
+                        ExpandCollapseState state = ExpandCollapseState_LeafNode;
+                        CHECK(SUCCEEDED(expand->get_CurrentExpandCollapseState(&state)));
+                        CHECK(state == ExpandCollapseState_Expanded);
+                        expand->Release();
+                    }
+                    root_item->Release();
+                }
+            }
+            element->Release();
+        }
+        root->Release();
+    }
+    automation->Release();
+}
+
+

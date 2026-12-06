@@ -132,6 +132,16 @@ void TableView::setRowHeight(float row_height) {
     update();
 }
 
+Rect TableView::rowRect(int row) const {
+    if (model_ == nullptr || row < 0 || row >= model_->rowCount()) {
+        return {};
+    }
+    const Rect area = rect();
+    const float y = area.y + kHeaderHeight +
+                    static_cast<float>(row - first_visible_row_) * row_height_;
+    return {area.x, y, area.width, row_height_};
+}
+
 Size TableView::sizeHint() const {
     return {480.0f, 320.0f};
 }

@@ -91,6 +91,10 @@ public:
 
     [[nodiscard]] float rowHeight() const noexcept { return row_height_; }
 
+    // Row bounds in local coordinates (used by UI Automation); empty when the
+    // row is not part of the model.
+    [[nodiscard]] Rect rowRect(int row) const;
+
     // Inline cell editing on double click / beginEdit(). The editor is a child
     // TextBox overlay; commit calls TableModel::setCellText().
     void setEditable(bool editable);
@@ -240,6 +244,10 @@ public:
     void setRowHeight(float row_height);
 
     [[nodiscard]] float rowHeight() const noexcept { return row_height_; }
+
+    // Node bounds in local coordinates (used by UI Automation); empty when the
+    // node is not visible.
+    [[nodiscard]] Rect nodeRect(TreeNode* node) const;
 
     // Inline rename on double click / beginEdit(). Editor is a TextBox overlay.
     void setEditable(bool editable);
