@@ -33,7 +33,7 @@ Windows SDK，并把 include/lib 搜索路径显式传给编译/链接命令；�
 ## 3. 模块架构
 
 ```text
-src/aurora.ixx                 export module aurora; import std; 全部公共声明
+src/aurora.ixx                 聚合入口：export module aurora; export import :core; ...
 src/core/*.cpp                  module aurora; import std; 实现单元
 src/paint/*.cpp
 src/theme/*.cpp
@@ -144,6 +144,7 @@ ctest --preset msvc
 仓库历史中曾完成 GCC 16.2.0 源码构建并验证 `import std`；但 GCC 16.2 MinGW 的
 `import std` 与 `<windows.h>` 无法在同一 TU 共存。当前只保留 MSVC + Ninja；
 GCC presets/脚本已移除。
+
 
 
 

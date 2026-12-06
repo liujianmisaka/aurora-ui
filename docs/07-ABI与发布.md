@@ -10,8 +10,12 @@ build/<preset>/lib/aurora.lib       静态库
 build/<preset>/bin/*.exe            示例 / 测试 / 基准
 dist/
   lib/aurora.lib
-  include/aurora/src/aurora.ixx      公共模块接口
+  lib/aurora_abi.lib
+  include/aurora/src/aurora.ixx      聚合入口
+  include/aurora/src/{core,events,system,paint,theme,layout,widget,controls,model_view,app,dialog}.ixx
+                                      公共模块分区
   include/aurora/src/internal.ixx    私有分区源码（消费者不会 import）
+  include/aurora/src/abi/abi.ixx     稳定 C ABI 模块
   lib/cmake/Aurora/AuroraConfig.cmake
   lib/cmake/Aurora/AuroraTargets.cmake
 ```

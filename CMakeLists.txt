@@ -64,16 +64,17 @@ target_compile_definitions(aurora_build_options INTERFACE
     WINVER=0x0A00)
 
 # ---------------------------------------------------------------------------
-# Library: exported C++ module `aurora` plus a separate stable C ABI module\n# `aurora.abi`, both built with Ninja + MSVC.
+# Library: exported C++ module `aurora` (aggregate over layered partitions)
+# plus a separate stable C ABI module `aurora.abi`, built with Ninja + MSVC.
 #
 # Sources are collected by suffix, not by hard-coded paths:
-#   src/**/*.ixx         module interface / private partitions (suffix-collected)
-#   src/**/*.cpp         module implementation units (suffix-collected)
+#   src/*.ixx            primary module + layered public partitions + private internal
+#   src/*.cpp            module implementation units
 #   src/internal.ixx     private partition: Win32/GDI+ implementation helpers
 #
-# The public API is module-only; there are no .hpp files. Shared Win32/GDI+
-# helpers live in the private partition src/internal.ixx and are imported by
-# implementation units as `import :internal;`.
+# The public API is module-only; there are no .hpp files. Public partitions:
+#   core, events, system, paint, theme, layout, widget, controls, model_view,
+#   app, dialog; `aurora.ixx` re-exports them so consumers keep `import aurora`.
 # ---------------------------------------------------------------------------
 file(GLOB_RECURSE AURORA_MODULE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.ixx")

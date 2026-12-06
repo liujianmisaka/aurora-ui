@@ -4,7 +4,7 @@
 
 Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt**（Widget 树、布局、信号槽、主题、DPI）与 **MFC**（Win32 消息驱动），但**全部自绘**，不依赖 Qt / MFC / .NET / Direct2D。
 
-- **纯 C++23 + 真正的 C++ modules**：公共 API 是单个 `export module aurora;`（`src/aurora.ixx`，全部声明在 module purview）；实现由 `src/**/*.cpp` 的 36 个 module implementation units 提供。消费者只需 `import aurora;`，无 moc、无反射、无代码生成。
+- **纯 C++23 + 真正的 C++ modules**：公共 API 是一个 `export module aurora;`，内部按层拆成 `aurora:core / :events / :system / :paint / :theme / :layout / :widget / :controls / :model_view / :app / :dialog` 11 个真实 module partitions；实现由 `src/**/*.cpp` 的 module implementation units 提供。消费者只需 `import aurora;`，无 moc、无反射、无代码生成。
 - **MSVC 19.51 + Ninja + import std**：真实 module 接口/实现单元与标准库模块；`/std:c++latest`、`/W4 /WX`。另外提供 `compile-commands` preset（clang-cl）生成 `compile_commands.json` 供编辑器智能提示。
 - **性能可测量**：内置 `aurora_benchmarks`（构造/布局/绘制/事件/文本/主题/局部重绘）；GDI+ 双缓冲、脏矩形 blit、文本测量/圆角路径/StringFormat 缓存。详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
 - **Win32 + GDI+**：窗口、消息、DPI、DWM 暗色标题栏走 Win32；绘制走 GDI+（抗锯齿、圆角、渐变、PNG 编解码）。公共头文件**不包含** `<windows.h>`。
@@ -56,7 +56,7 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 - **基准可复现**：`aurora_benchmarks` 覆盖构造/布局/绘制/事件/文本测量/主题切换/局部重绘；详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
 - **Release 关键数字**（MSVC 19.51 x64；1180×820 DIP 场景，约 90 控件）：鼠标事件 ~0.3 µs、Tab 焦点链 ~0.3 µs、重复文本测量 ~0.2 µs、场景构造 ~27.9 µs；全窗绘制 ~3.3 ms，主要成本仍是 GDI+ 软件光栅（500 次 DrawString ≈ 11 ms）。
 - **已优化路径**：GDI+ 画刷/画笔/StringFormat/圆角路径/文本测量缓存、backbuffer `Graphics` 复用、只 blit 脏矩形、`renderInto(Image&, dirty)` 局部渲染、无协程的 `forEachPreorder`、布局 dirty 标记、hover 命中复用、DWM 暗色标题状态缓存。
-- **模块化**：单个公共模块 `aurora`；`src/aurora.ixx` + 40 个 implementation units；`aurora_module_layers` CTest 校验模块结构，`aurora_module_smoke` 纯 `import aurora;` 冒烟。工具链/模块说明见 [docs/06-MSVC-工具链.md](docs/06-MSVC-工具链.md)。
+- **模块化**：`aurora.ixx` 只作为聚合入口，按 `core → events → system → paint → theme → layout → widget → controls → model_view → app → dialog` 分层为 11 个 module partitions；`aurora_module_layers` CTest 校验聚合入口、partition 依赖与 implementation unit 结构，`aurora_module_smoke` 纯 `import aurora;` 冒烟。工具链/模块说明见 [docs/06-MSVC-工具链.md](docs/06-MSVC-工具链.md)。
 
 ## 功能状态
 
@@ -77,7 +77,7 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 复杂控件（D 组） | ✅ 已实现 | `TabView` / `MenuBar` / `Dialog` / `MessageDialog`（见 [docs/03](docs/03-控件与实现约定.md) 契约） |
 | 无障碍 | ✅ 已实现（基础） | 顶层窗口 UIA provider + 控件级 fragment 树（Name/ControlType/Bounds/Enabled/Focus、父子/兄弟导航、SetFocus）；Button/CheckBox/RadioButton/TextBox 的 Invoke/Toggle/Value Pattern，ComboBox 的 ExpandCollapse Pattern；`WM_GETOBJECT` 暴露完整 fragment 树；焦点/名称变更事件；高对比度主题 |
 | 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG)`、`Aurora::aurora`、`Aurora::aurora_abi`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) |
-| 模块化构建 | ✅ 已实现 | 公共 `export module aurora;` + 独立稳定 ABI 模块 `export module aurora.abi;`；`src/**/*.cpp` 全部是 module implementation units；`tests/module/aurora_module_smoke` 只使用 `import aurora;` |
+| 模块化构建 | ✅ 已实现 | 聚合 `export module aurora;` + 11 个分层 module partitions（core/events/system/paint/theme/layout/widget/controls/model_view/app/dialog）+ 独立稳定 ABI 模块 `aurora.abi`；`src/**/*.cpp` 全部是 module implementation units |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
 | Aurora Notes 看板示例 | ✅ 已实现 | `sticky_notes.exe`：三列看板、卡片拖放/滚动、选中编辑、增删/移动、`%APPDATA%/AuroraNotes/board.dat` 本地持久化；`--screenshot <path>` 离屏截图 |
 | 测试套件 | ✅ 已建立 | 自研框架 + **131 用例 / 1379 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
@@ -174,7 +174,7 @@ MSVC 的 std/aurora BMI 是 MSVC 私有格式，clangd 对 module 语义的解�
 #include <windows.h>   // 需要 Win32 类型的入口 TU 照常包含系统头
 
 import std;            // 标准库模块
-import aurora;         // 公共 API 全部由 src/aurora.ixx 在 module purview 声明
+import aurora;         // 聚合入口：重新导出全部 layer partitions
 
 int main() {
     aurora::Application application;
@@ -187,8 +187,10 @@ int main() {
 
 说明：
 
-- 模块接口是 **`src/aurora.ixx`**（`export module aurora; import std;`）；CMake 按 `src/**/*.ixx` / `src/**/*.cpp` 后缀收集；实现是 `src/**/*.cpp` 的
-  module implementation units（`module aurora; import std;`）。
+- 模块入口是 **`src/aurora.ixx`**（`export module aurora;` + `export import :partition;`）；各层声明在
+  `src/{core,events,system,paint,theme,layout,widget,controls,model_view,app,dialog}.ixx`。CMake 按
+  `src/**/*.ixx` / `src/**/*.cpp` 后缀收集；实现是 `src/**/*.cpp` 的 module implementation units
+  （`module aurora; import std;`），仍可访问全部导出声明与私有 `:internal` 分区。
 - MSVC 允许 `#include <windows.h>` 与 `import std;` / `import aurora;` 出现在同一 TU；
   示例/测试都采用这种写法。
 - 构建系统使用 Ninja + MSVC，因为 CMake 的 Visual Studio 生成器不支持 `CXX_MODULE_STD`；
@@ -459,21 +461,25 @@ aurora-ui/
 ├─ cmake/msvc-toolchain.cmake          # 自动发现 MSVC/SDK，Ninja 构建
 ├─ .clangd                             # compile_commands -> build/compile-commands
 ├─ src/
-│  ├─ aurora.ixx                       # 公共 module 接口：export module aurora; import std;
+│  ├─ aurora.ixx                       # 聚合入口：export module aurora; export import :...
+│  ├─ core.ixx events.ixx system.ixx   # 基础 value/event/timer/clipboard partitions
+│  ├─ paint.ixx theme.ixx layout.ixx   # 绘制、主题、布局 partitions
+│  ├─ widget.ixx controls.ixx          # Widget 基类与标准控件 partitions
+│  ├─ model_view.ixx app.ixx dialog.ixx# Model/View、Application/Window、Dialog partitions
 │  ├─ internal.ixx                     # 私有分区 aurora:internal：Win32/GDI+ 实现辅助
 │  ├─ core/ paint/ theme/ layout/ widgets/ app/ detail/
-│  │                                   # 36 个 module implementation units（module aurora; import std;）
+│  │                                   # module implementation units（module aurora; import std;）
 ├─ tests/
 │  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
-│  └─ *.cpp                            # 120 用例 / 1300 checks
-├─ examples/hello, gallery, module_demo
+│  └─ *.cpp                            # 131 用例 / 1379 checks
+├─ examples/hello, gallery, sticky_notes, module_demo
 ├─ benchmarks/                         # aurora_benchmarks
 ├─ docs/（01 架构 / 02 快速上手 / 03 控件 / 04 审查 / 05 性能与模块化 / 06 MSVC 工具链与模块）
 └─ scripts/                            # build/test/screenshot/bench 辅助
 ```
 
-**没有 `.hpp` 文件**：公共 API 全部在 `src/aurora.ixx`；实现共享的 Win32/GDI+ 辅助在私有分区
+**没有 `.hpp` 文件**：公共 API 全部在 `src/*.ixx` 的 module partitions；实现共享的 Win32/GDI+ 辅助在私有分区
 `src/internal.ixx`（`import :internal;`，消费者不可见）；测试宏在 `tests/aurora_test.inc`。
 编译产物在 `build/msvc{,-release}/{bin,lib}`（已被 `.gitignore` 忽略）；IntelliSense 数据库在
 `build/compile-commands/compile_commands.json`。
@@ -482,7 +488,7 @@ aurora-ui/
 
 | 特性 | 状态 | 使用位置 / 说明 |
 |---|---|---|
-| `std::expected` / `Result<T>` | ✅ 已使用 | `src/aurora.ixx`（`core/error`）；`Image::loadFromFile`、`saveScreenshot`、剪贴板等可恢复错误 |
+| `std::expected` / `Result<T>` | ✅ 已使用 | `src/core.ixx`（`Result/Status/Error`）；`Image::loadFromFile`、`saveScreenshot`、剪贴板等可恢复错误 |
 | `std::format` | ✅ 已使用 | 错误消息、`Widget::debugString()`、字符串拼接 |
 | `std::generator` | ❌ 未采用 | 遍历曾用协程 generator，性能/编译实测后改为模板 `Widget::forEachPreorder`（无协程帧分配；Tab 焦点遍历 7.6→0.9 µs） |
 | `std::move_only_function` | ✅ 已使用 | `Signal::connect` 的槽类型（支持 move-only 捕获） |
@@ -601,6 +607,7 @@ aurora-ui/
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 

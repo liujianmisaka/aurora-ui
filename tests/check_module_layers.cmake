@@ -5,8 +5,9 @@
 #   - module implementation files use `.cpp` (src/**/*.cpp)
 # CMake collects both sets by suffix, not by hard-coded file names.
 #
-# The library is one exported module `aurora`:
-#   - src/**/*.ixx          module interface: declarations + `import std;`
+# The library is one exported module `aurora` built from layered partitions:
+#   - src/aurora.ixx        primary interface: export module aurora + export import :...
+#   - src/*.ixx             public partitions and the private `:internal` partition
 #   - src/**/*.cpp          module implementation units (`module aurora; import std;`)
 # Consumers use `import std; import aurora;`.
 #
@@ -39,12 +40,13 @@ if(module_count EQUAL 0)
 endif()
 set(primary_interface FALSE)
 set(abi_interface FALSE)
+set(partition_count 0)
 foreach(module_file IN LISTS module_files)
     file(READ "${module_file}" iface)
     if(iface MATCHES "export module aurora;")
         set(primary_interface TRUE)
-        if(NOT iface MATCHES "export \\{")
-            message(FATAL_ERROR "primary interface ${module_file} must contain an export block")
+        if(NOT iface MATCHES "export import :[A-Za-z0-9_]+;")
+            message(FATAL_ERROR "primary interface ${module_file} must re-export module partitions")
         endif()
         if(iface MATCHES "#[ \t]*include[ \t]*<windows")
             message(FATAL_ERROR "primary interface must not include <windows.h>: ${module_file}")
@@ -100,6 +102,8 @@ foreach(source IN LISTS impls)
 endforeach()
 
 message(STATUS "module gate ok: ${module_count} .ixx units (primary + private partitions), ${impl_count} .cpp implementation units (import std)")
+
+
 
 
 
