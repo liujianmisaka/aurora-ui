@@ -3,3 +3,5 @@ EXPORTS
     aurora_abi_is_shared
     aurora_abi_version_string
     aurora_abi_info
+    aurora_abi_product_version
+    aurora_abi_compatible

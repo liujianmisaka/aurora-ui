@@ -383,6 +383,23 @@ private:
 
 }  // namespace aurora
 
+// ===== widgets/tool_bar.hpp =====
+namespace aurora {
+
+// Compact horizontal command bar. It is a Panel with a horizontal BoxLayout;
+// callers add buttons, separators and a stretch spacer.
+class ToolBar final : public Panel {
+public:
+    ToolBar();
+    ~ToolBar() override = default;
+
+    Button& addButton(std::string text);
+    void addSeparator();
+    void addSpacer();
+};
+
+}  // namespace aurora
+
 // ===== widgets/status_bar.hpp =====
 namespace aurora {
 
@@ -570,6 +587,60 @@ private:
 
 }  // namespace aurora
 
+// ===== widgets/text_area.hpp =====
+namespace aurora {
+
+// Multi-line plain-text editor with a caret, keyboard editing, selection-free
+// navigation, vertical scrolling and DirectWrite-backed text painting. Text is
+// stored as UTF-16 internally and exposed as UTF-8.
+class TextArea : public Widget {
+public:
+    explicit TextArea(std::string text = {});
+    ~TextArea() override;
+
+    [[nodiscard]] std::string text() const;
+    void setText(std::string text);
+    [[nodiscard]] std::string placeholder() const;
+    void setPlaceholder(std::string placeholder);
+    [[nodiscard]] bool isReadOnly() const noexcept { return read_only_; }
+    void setReadOnly(bool read_only);
+
+    [[nodiscard]] int lineCount() const noexcept;
+    [[nodiscard]] int cursorLine() const noexcept { return caret_line_; }
+    [[nodiscard]] int cursorColumn() const noexcept { return caret_column_; }
+    void setCursorPosition(int line, int column);
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+    Signal<void()> textChanged;
+
+protected:
+    void mousePressEvent(MouseEvent& event) override;
+    void wheelEvent(WheelEvent& event) override;
+    void keyPressEvent(KeyEvent& event) override;
+    void textInputEvent(TextInputEvent& event) override;
+    void focusInEvent(FocusEvent& event) override;
+    void focusOutEvent(FocusEvent& event) override;
+
+private:
+    [[nodiscard]] const std::wstring& lineAt(int index) const;
+    [[nodiscard]] std::wstring& lineAt(int index);
+    void clampCursor();
+    void scrollToCursor();
+    void notifyTextChanged();
+
+    std::vector<std::wstring> lines_;
+    std::wstring placeholder_;
+    int caret_line_ = 0;
+    int caret_column_ = 0;
+    int scroll_line_ = 0;
+    bool read_only_ = false;
+    float cached_line_height_ = 0.0f;
+};
+
+}  // namespace aurora
+
 // ===== widgets/list_box.hpp =====
 namespace aurora {
 
@@ -599,6 +670,10 @@ public:
 
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
+
+    // Geometry of one row in local coordinates; used by UI Automation. Returns
+    // an empty rect for out-of-range indices.
+    [[nodiscard]] Rect itemRect(int index) const;
 
     Signal<void(int)> currentChanged;
     // Emitted on a left click that selects a row (single click commit).

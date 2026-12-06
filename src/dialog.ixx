@@ -11,6 +11,34 @@ import :controls;
 import :app;
 
 export {
+// ===== widgets/file_dialog.hpp =====
+namespace aurora {
+
+struct FileDialogFilter {
+    std::string label;
+    std::string pattern;  // e.g. "*.txt;*.md"
+};
+
+struct FileDialogOptions {
+    std::string title;
+    std::vector<FileDialogFilter> filters;
+    std::string default_extension;
+};
+
+// Thin, blocking wrapper around the Win32 common file dialogs. Returns the
+// selected UTF-8 path, or nullopt when the user cancels or the dialog fails.
+class FileDialog {
+public:
+    FileDialog() = delete;
+
+    [[nodiscard]] static std::optional<std::string> open(Window* owner = nullptr,
+                                                         FileDialogOptions options = {});
+    [[nodiscard]] static std::optional<std::string> save(Window* owner = nullptr,
+                                                         FileDialogOptions options = {});
+};
+
+}  // namespace aurora
+
 // ===== widgets/dialog.hpp =====
 
 namespace aurora {
@@ -134,5 +162,6 @@ public:
 
 
 }  // export
+
 
 

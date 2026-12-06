@@ -443,10 +443,9 @@ private:
         title_box_ = &editor_->emplaceChild<ui::TextBox>();
         title_box_->setPlaceholder("Title");
         title_box_->setFixedSize({282.0f, 36.0f});
-        content_box_ = &editor_->emplaceChild<ui::TextBox>();
+        content_box_ = &editor_->emplaceChild<ui::TextArea>();
         content_box_->setPlaceholder("Write something…");
-        content_box_->setFixedSize({282.0f, 36.0f});
-        content_box_->submitted.connect([this] { saveSelected(); });
+        content_box_->setFixedSize({282.0f, 110.0f});
 
         auto& action_row = editor_->emplaceChild<ui::Panel>();
         action_row.setBackgroundRole(std::nullopt);
@@ -590,7 +589,7 @@ private:
         title_box_->setText(note.title);
         title_box_->setCaretPosition(0);
         content_box_->setText(note.body);
-        content_box_->setCaretPosition(0);
+        content_box_->setCursorPosition(0, 0);
         column_label_->setText(std::string(kColumnNames[static_cast<std::size_t>(note.column)]));
     }
 
@@ -656,7 +655,7 @@ private:
     KanbanBoard* board_ = nullptr;
     ui::Panel* editor_ = nullptr;
     ui::TextBox* title_box_ = nullptr;
-    ui::TextBox* content_box_ = nullptr;
+    ui::TextArea* content_box_ = nullptr;
     ui::Button* save_button_ = nullptr;
     ui::Button* delete_button_ = nullptr;
     ui::Label* count_label_ = nullptr;
@@ -722,6 +721,7 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
         return 1;
     }
 }
+
 
 
 

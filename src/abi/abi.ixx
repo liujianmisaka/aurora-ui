@@ -10,7 +10,13 @@ import std;
 
 export namespace aurora::abi {
 
-inline constexpr std::uint32_t kAbiVersion = 1;
+inline constexpr std::uint32_t kAbiVersion = 2;
+
+#if defined(AURORA_ABI_BUILD)
+#define AURORA_ABI_API __declspec(dllexport)
+#else
+#define AURORA_ABI_API
+#endif
 
 extern "C" {
 
@@ -20,10 +26,19 @@ struct AuroraAbiInfo {
     const char* product_version;
 };
 
-[[nodiscard]] std::uint32_t aurora_abi_version() noexcept;
-[[nodiscard]] std::uint32_t aurora_abi_is_shared() noexcept;
-[[nodiscard]] const char* aurora_abi_version_string() noexcept;
-[[nodiscard]] AuroraAbiInfo aurora_abi_info() noexcept;
+struct AuroraAbiVersion {
+    std::uint32_t major;
+    std::uint32_t minor;
+    std::uint32_t patch;
+    std::uint32_t abi_version;
+};
+
+[[nodiscard]] AURORA_ABI_API std::uint32_t aurora_abi_version() noexcept;
+[[nodiscard]] AURORA_ABI_API std::uint32_t aurora_abi_is_shared() noexcept;
+[[nodiscard]] AURORA_ABI_API const char* aurora_abi_version_string() noexcept;
+[[nodiscard]] AURORA_ABI_API AuroraAbiInfo aurora_abi_info() noexcept;
+[[nodiscard]] AURORA_ABI_API AuroraAbiVersion aurora_abi_product_version() noexcept;
+[[nodiscard]] AURORA_ABI_API bool aurora_abi_compatible(std::uint32_t consumer_abi) noexcept;
 
 }  // extern "C"
 
@@ -33,11 +48,11 @@ namespace aurora::abi {
 
 extern "C" {
 
-std::uint32_t aurora_abi_version() noexcept {
+AURORA_ABI_API std::uint32_t aurora_abi_version() noexcept {
     return kAbiVersion;
 }
 
-std::uint32_t aurora_abi_is_shared() noexcept {
+AURORA_ABI_API std::uint32_t aurora_abi_is_shared() noexcept {
 #ifdef AURORA_ABI_SHARED
     return 1;
 #else
@@ -45,15 +60,26 @@ std::uint32_t aurora_abi_is_shared() noexcept {
 #endif
 }
 
-const char* aurora_abi_version_string() noexcept {
+AURORA_ABI_API const char* aurora_abi_version_string() noexcept {
     return AURORA_VERSION_STRING;
 }
 
-AuroraAbiInfo aurora_abi_info() noexcept {
+AURORA_ABI_API AuroraAbiInfo aurora_abi_info() noexcept {
     return AuroraAbiInfo{kAbiVersion, aurora_abi_is_shared(), aurora_abi_version_string()};
+}
+
+AURORA_ABI_API AuroraAbiVersion aurora_abi_product_version() noexcept {
+    return AuroraAbiVersion{AURORA_VERSION_MAJOR, AURORA_VERSION_MINOR, AURORA_VERSION_PATCH,
+                            kAbiVersion};
+}
+
+AURORA_ABI_API bool aurora_abi_compatible(std::uint32_t consumer_abi) noexcept {
+    return consumer_abi <= kAbiVersion;
 }
 
 }  // extern "C"
 
 }  // namespace aurora::abi
+
+
 

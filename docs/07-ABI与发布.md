@@ -44,18 +44,23 @@ import aurora;
 
 ## 2. ABI 策略
 
-当前承诺的是 **源码/模块 ABI（source & module ABI）**，不是二进制 ABI：
+当前承诺分为三层：
 
-- 版本号遵循 `MAJOR.MINOR.PATCH`；
-- 同一 `MINOR` 内尽量保持源码兼容，`MAJOR` 允许破坏性变更；
-- 静态库 `aurora.lib` 与模块 BMI 必须使用**同一编译器、同一运行时、同一
-  `_WIN32_WINNT`、同一 `/std:c++latest` 级别**重建；不得混用不同 MSVC 版本生成的
-  BMI；
-- 公共模块 `aurora` 不暴露 `<windows.h>`/GDI+ 类型；`aurora:internal` 是私有分区，
-  消费者不得 `import :internal`；
-- 当前不承诺 DLL/COM 式二进制 ABI。
+- **稳定 C ABI（`aurora.abi`，ABI v2）**：
+  - 独立模块 `export module aurora.abi;`，不依赖 C++ 实现模块；
+  - C linkage + `.def` 显式导出；提供版本元组、共享构建标记、兼容性查询；
+  - `aurora_abi_compatible(abi)` 采用向后兼容判定（consumer ABI ≤ 当前 ABI）；
+  - 新增 ABI 符号会递增 `kAbiVersion`，并通过 consumer 测试验证。
+- **源码/模块 ABI（`aurora`）**：版本号遵循 `MAJOR.MINOR.PATCH`；同一 `MINOR`
+  内尽量保持源码兼容；静态库/BMI 必须使用同一编译器、运行时、`_WIN32_WINNT` 和
+  `/std:c++latest` 重建。
+- **实验性 DLL（`AURORA_BUILD_SHARED=ON`）**：可构建 `aurora.dll`，但 C++ module
+  跨 DLL 的 ABI 不承诺稳定；生产集成优先静态库，或只通过 `aurora.abi` 探测/调用稳定边界。
 
-## 3. 为什么暂不发 DLL
+公共模块 `aurora` 不暴露 `<windows.h>`/GDI+ 类型；`aurora:internal` 是私有分区，
+消费者不得 `import :internal`。
+
+## 3. DLL 与稳定 C ABI
 
 C++23 modules 的 DLL 导出比传统头文件库复杂：
 
@@ -63,8 +68,12 @@ C++23 modules 的 DLL 导出比传统头文件库复杂：
 2. module interface 的 BMI 与实现版本必须严格匹配，不能作为稳定 ABI 分发；
 3. 模板/内联实体、RTTI、异常和分配器边界需要额外的导出策略。
 
-因此当前优先静态库 + `find_package(Aurora)`；DLL 化会作为后续版本单独设计导出宏、
-版本化导入库和 ABI 测试，不会在无测试的情况下偷偷打开。
+因此当前策略是：
+
+- 默认静态库 + `find_package(Aurora)`；
+- `AURORA_BUILD_SHARED=ON` 构建实验性 `aurora.dll`；
+- `aurora_abi` 作为**稳定 C ABI 边界**单独构建/安装，使用显式导出宏和 `.def`；
+- 版本化安装包通过 CPack ZIP 生成（`aurora-ui-0.4.0-win64.zip`）。
 
 ## 4. 质量门禁
 
@@ -88,9 +97,12 @@ cmake --build --preset msvc-release
 ctest --preset msvc-release
 
 cmake --install build/msvc-release --prefix dist
+cmake --build build/msvc-release --target package
+# -> build/msvc-release/package/aurora-ui-0.4.0-win64.zip
 ```
 
 并在干净目录中构建 `tests/consumer`，确认安装包不依赖源码树。
+v0.4.0 的 P0 验收项与剩余项见 [docs/10-P0-验收.md](10-P0-验收.md)。
 
 
 

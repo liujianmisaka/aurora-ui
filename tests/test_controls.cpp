@@ -348,3 +348,36 @@ TEST_CASE("controls.progress_bar_clamps") {
     // Outside the bar the window background is untouched.
     CHECK_EQ(image.pixelAt(10, 10), window.theme().palette.window);
 }
+
+TEST_CASE("controls.delete_later_from_click_callback") {
+    ui::Window window(makeOptions());
+    auto& panel = window.content().emplaceChild<ui::Panel>();
+    panel.setGeometry({0.0f, 0.0f, kWindowWidth, kWindowHeight});
+    auto& button = panel.emplaceChild<ui::Button>("Delete me");
+    button.setGeometry({20.0f, 20.0f, 120.0f, 36.0f});
+    button.clicked.connect([&button] { button.deleteLater(); });
+
+    const ui::Point center = button.mapToWindow({60.0f, 18.0f});
+    window.dispatchMousePress(center);
+    window.dispatchMouseRelease(center);
+    CHECK_EQ(panel.childCount(), 1);
+
+    if (ui::Application* application = ui::Application::instance(); application != nullptr) {
+        (void)application->processEvents();
+    }
+    CHECK_EQ(panel.childCount(), 0);
+}
+
+TEST_CASE("controls.tool_bar_composition") {
+    ui::Window window(makeOptions());
+    auto& bar = window.content().emplaceChild<ui::ToolBar>();
+    bar.setGeometry({0.0f, 0.0f, 300.0f, 48.0f});
+    auto& run = bar.addButton("Run");
+    bar.addSeparator();
+    bar.addSpacer();
+    CHECK_EQ(bar.childCount(), 3);
+    CHECK_EQ(run.text(), std::string("Run"));
+    CHECK_EQ(run.parent(), &bar);
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+}

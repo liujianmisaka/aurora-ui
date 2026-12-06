@@ -5,3 +5,6 @@ aurora_apply_default_flags(aurora_stress)
 set_target_properties(aurora_stress PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 add_test(NAME aurora_stress COMMAND aurora_stress --quick)
 set_tests_properties(aurora_stress PROPERTIES LABELS "stress" TIMEOUT 120)
+add_test(NAME aurora_stress_soak COMMAND aurora_stress --soak)
+set_tests_properties(aurora_stress_soak PROPERTIES LABELS "stress;soak" TIMEOUT 300)
+

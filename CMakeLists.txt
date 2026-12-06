@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 4.2)
 set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
 
 project(AuroraUI
-    VERSION 0.3.0
+    VERSION 0.4.0
     DESCRIPTION "Aurora UI - a modern C++23 Windows UI toolkit (C++ modules + import std)"
     LANGUAGES CXX)
 
@@ -175,6 +175,9 @@ target_compile_features(aurora_abi PUBLIC cxx_std_23)
 aurora_apply_default_flags(aurora_abi)
 target_compile_definitions(aurora_abi PRIVATE
     AURORA_VERSION_STRING="${PROJECT_VERSION}"
+    AURORA_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+    AURORA_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+    AURORA_VERSION_PATCH=${PROJECT_VERSION_PATCH}
     $<$<BOOL:${AURORA_BUILD_SHARED}>:AURORA_ABI_SHARED=1>)
 set_target_properties(aurora_abi PROPERTIES OUTPUT_NAME aurora_abi)
 if(AURORA_TOOLING_ONLY)
@@ -237,6 +240,21 @@ message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERS
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
+# ---------------------------------------------------------------------------
+# Versioned, installable binary package (P0 deployment baseline).
+# `cmake --build build --target package` produces a ZIP with libs, module
+# interfaces and CMake package files.
+# ---------------------------------------------------------------------------
+set(CPACK_PACKAGE_NAME "AuroraUI")
+set(CPACK_PACKAGE_VENDOR "Aurora UI")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Aurora UI - C++23 Windows UI toolkit (modules)")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_FILE_NAME "aurora-ui-${PROJECT_VERSION}-win64")
+set(CPACK_GENERATOR "ZIP")
+set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/package")
+include(CPack)
+
 
 
 

@@ -2,7 +2,7 @@ import aurora;
 import aurora.abi;
 
 int main() {
-    if (aurora::abi::aurora_abi_version() != 1) {
+    if (aurora::abi::aurora_abi_version() != 2) {
         return 1;
     }
     if (aurora::abi::aurora_abi_version_string() == nullptr) {
@@ -15,3 +15,4 @@ int main() {
     aurora::Application app("Aurora consumer");
     return 0;
 }
+

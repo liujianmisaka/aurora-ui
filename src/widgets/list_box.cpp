@@ -113,6 +113,14 @@ float ListBox::rowHeight() const {
     return std::max(1.0f, theme().metrics.listItemHeight);
 }
 
+Rect ListBox::itemRect(int index) const {
+    if (index < 0 || index >= count()) {
+        return {};
+    }
+    const float height = rowHeight();
+    return {0.0f, static_cast<float>(index) * height - scroll_offset_, size().width, height};
+}
+
 float ListBox::viewportHeight() const {
     return size().height;
 }

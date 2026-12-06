@@ -263,6 +263,27 @@ void Widget::update(Rect dirty) {
     }
 }
 
+void Widget::deleteLater() {
+    if (delete_later_) {
+        return;
+    }
+    delete_later_ = true;
+    Application* application = Application::instance();
+    if (application == nullptr) {
+        return;
+    }
+    // The token is owned by this widget. If the widget (or its window) is
+    // destroyed before the posted task runs, the weak reference expires and the
+    // raw `this` capture is never dereferenced.
+    std::weak_ptr<int> token = alive_token_;
+    application->post([this, token] {
+        if (token.expired() || parent_ == nullptr) {
+            return;
+        }
+        parent_->removeChild(*this);
+    });
+}
+
 void Widget::paintEvent(PaintEvent& /*event*/) {}
 
 void Widget::paintOverlayEvent(PaintEvent& /*event*/) {}

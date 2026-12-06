@@ -223,6 +223,11 @@ public:
 
     void update(Rect dirty);
 
+    // Safe "delete from inside its own event/signal callback": the widget is
+    // detached and destroyed after the current event dispatch, via Application::post.
+    // Safe if called more than once. A parentless widget has no effect.
+    void deleteLater();
+
 
 
     virtual void paintEvent(PaintEvent& event);
@@ -484,6 +489,10 @@ private:
     Widget* parent_ = nullptr;
 
     Window* window_ = nullptr;
+
+    std::shared_ptr<int> alive_token_ = std::make_shared<int>(0);
+
+    bool delete_later_ = false;
 
     std::vector<std::unique_ptr<Widget>> children_;
 

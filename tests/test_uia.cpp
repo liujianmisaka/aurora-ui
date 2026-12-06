@@ -241,3 +241,136 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
 
 
 
+
+TEST_CASE("uia.scroll_view_pattern") {
+    ui::Window window(makeOptions());
+    auto& scroller = window.content().emplaceChild<ui::ScrollView>();
+    scroller.setName("Scroller");
+    scroller.setGeometry({20.0f, 20.0f, 200.0f, 100.0f});
+    struct BigWidget final : ui::Widget {
+        BigWidget() : Widget("BigWidget") {}
+        [[nodiscard]] ui::Size sizeHint() const override { return {400.0f, 400.0f}; }
+    };
+    scroller.setContent(std::make_unique<BigWidget>());
+    CHECK(scroller.content() != nullptr);
+    CHECK_NEAR(scroller.rect().height, 100.0f, 0.1f);
+    CHECK(scroller.content() != nullptr && scroller.content()->sizeHint().height > 300.0f);
+
+    IUIAutomation* automation = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&automation))) ||
+        automation == nullptr) {
+        return;
+    }
+    IUIAutomationElement* root = nullptr;
+    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
+        root != nullptr) {
+        IUIAutomationTreeWalker* walker = nullptr;
+        (void)automation->get_RawViewWalker(&walker);
+        IUIAutomationElement* element =
+            walker != nullptr ? findChildByType(walker, root, UIA_PaneControlTypeId, 0) : nullptr;
+        CHECK(element != nullptr);
+        if (element != nullptr) {
+            IUIAutomationScrollPattern* pattern = nullptr;
+            const HRESULT result = element->GetCurrentPatternAs(
+                UIA_ScrollPatternId, __uuidof(IUIAutomationScrollPattern),
+                reinterpret_cast<void**>(&pattern));
+            CHECK(SUCCEEDED(result));
+            CHECK(pattern != nullptr);
+            if (SUCCEEDED(result) && pattern != nullptr) {
+                BOOL vertical = FALSE;
+                CHECK(SUCCEEDED(pattern->get_CurrentVerticallyScrollable(&vertical)));
+                CHECK(vertical == TRUE);
+                CHECK(SUCCEEDED(pattern->Scroll(ScrollAmount_NoAmount,
+                                                ScrollAmount_SmallIncrement)));
+                CHECK(scroller.scrollOffset().y > 0.0f);
+                CHECK(SUCCEEDED(pattern->SetScrollPercent(-1.0, 50.0)));
+                CHECK(scroller.scrollOffset().y > 0.0f);
+                pattern->Release();
+            }
+            element->Release();
+        }
+        if (walker != nullptr) {
+            walker->Release();
+        }
+        root->Release();
+    }
+    automation->Release();
+}
+
+
+
+
+TEST_CASE("uia.list_box_selection_pattern") {
+    ui::Window window(makeOptions());
+    auto& list = window.content().emplaceChild<ui::ListBox>();
+    list.setName("Accessible list");
+    list.setGeometry({20.0f, 20.0f, 200.0f, 120.0f});
+    list.addItem("Alpha");
+    list.addItem("Beta");
+    list.setCurrentIndex(0);
+
+    IUIAutomation* automation = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&automation))) ||
+        automation == nullptr) {
+        return;
+    }
+    IUIAutomationElement* root = nullptr;
+    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
+        root != nullptr) {
+        VARIANT name_value;
+        ::VariantInit(&name_value);
+        name_value.vt = VT_BSTR;
+        name_value.bstrVal = ::SysAllocString(L"Accessible list");
+        IUIAutomationCondition* condition = nullptr;
+        (void)automation->CreatePropertyCondition(UIA_NamePropertyId, name_value, &condition);
+        IUIAutomationElement* element = nullptr;
+        if (condition != nullptr) {
+            (void)root->FindFirst(TreeScope_Descendants, condition, &element);
+            condition->Release();
+        }
+        ::VariantClear(&name_value);
+        CHECK(element != nullptr);
+        if (element != nullptr) {
+            IUIAutomationSelectionPattern* pattern = nullptr;
+            const HRESULT result = element->GetCurrentPatternAs(
+                UIA_SelectionPatternId, __uuidof(IUIAutomationSelectionPattern),
+                reinterpret_cast<void**>(&pattern));
+            CHECK(SUCCEEDED(result));
+            CHECK(pattern != nullptr);
+            if (SUCCEEDED(result) && pattern != nullptr) {
+                BOOL multiple = TRUE;
+                CHECK(SUCCEEDED(pattern->get_CurrentCanSelectMultiple(&multiple)));
+                CHECK(multiple == FALSE);
+                IUIAutomationElementArray* selection = nullptr;
+                CHECK(SUCCEEDED(pattern->GetCurrentSelection(&selection)));
+                CHECK(selection != nullptr);
+                if (selection != nullptr) {
+                    int length = 0;
+                    CHECK(SUCCEEDED(selection->get_Length(&length)));
+                    CHECK_EQ(length, 1);
+                    IUIAutomationElement* item = nullptr;
+                    if (length == 1) {
+                        CHECK(SUCCEEDED(selection->GetElement(0, &item)));
+                    }
+                    if (item != nullptr) {
+                        BSTR item_name = nullptr;
+                        (void)item->get_CurrentName(&item_name);
+                        CHECK(item_name != nullptr && std::wstring(item_name) == L"Alpha");
+                        if (item_name != nullptr) {
+                            ::SysFreeString(item_name);
+                        }
+                        item->Release();
+                    }
+                    selection->Release();
+                }
+                pattern->Release();
+            }
+            element->Release();
+        }
+        root->Release();
+    }
+    automation->Release();
+}
+
