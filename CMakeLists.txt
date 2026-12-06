@@ -64,7 +64,7 @@ target_compile_definitions(aurora_build_options INTERFACE
     WINVER=0x0A00)
 
 # ---------------------------------------------------------------------------
-# Library: one exported module `aurora`, built with Ninja + MSVC.
+# Library: exported C++ module `aurora` plus a separate stable C ABI module\n# `aurora.abi`, both built with Ninja + MSVC.
 #
 # Sources are collected by suffix, not by hard-coded paths:
 #   src/**/*.ixx         module interface / private partitions (suffix-collected)
@@ -226,6 +226,7 @@ message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERS
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
 
 
 
