@@ -179,7 +179,7 @@ bool D2DFrameRenderer::setState(std::array<float, 6> transform, Rect clip) {
     return true;
 }
 
-bool D2DFrameRenderer::end(void* native_dc) {
+bool D2DFrameRenderer::end(void* native_dc, Rect dirty) {
     if (!impl_->active || native_dc == nullptr) {
         return false;
     }
@@ -204,20 +204,42 @@ bool D2DFrameRenderer::end(void* native_dc) {
     lock->GetStride(&stride);
     lock->GetDataPointer(&buffer_size, &pixels);
     (void)buffer_size;
+
+    int left = static_cast<int>(std::floor(dirty.x));
+    int top = static_cast<int>(std::floor(dirty.y));
+    int right = static_cast<int>(std::ceil(dirty.right()));
+    int bottom = static_cast<int>(std::ceil(dirty.bottom()));
+    left = std::clamp(left, 0, static_cast<int>(width));
+    top = std::clamp(top, 0, static_cast<int>(height));
+    right = std::clamp(right, left, static_cast<int>(width));
+    bottom = std::clamp(bottom, top, static_cast<int>(height));
+    const UINT dirty_width = static_cast<UINT>(right - left);
+    const UINT dirty_height = static_cast<UINT>(bottom - top);
+    if (dirty_width == 0 || dirty_height == 0) {
+        lock->Release();
+        return false;
+    }
+
     auto* destination = static_cast<BYTE*>(impl_->dib_bits);
-    const UINT row_bytes = width * 4U;
-    for (UINT row = 0; row < height; ++row) {
-        std::memcpy(destination + static_cast<std::size_t>(row) * row_bytes,
-                    pixels + static_cast<std::size_t>(row) * stride, row_bytes);
+    const UINT destination_stride = width * 4U;
+    const UINT source_x_bytes = static_cast<UINT>(left) * 4U;
+    const UINT copy_bytes = dirty_width * 4U;
+    for (UINT row = 0; row < dirty_height; ++row) {
+        std::memcpy(destination + static_cast<std::size_t>(top + row) * destination_stride +
+                        source_x_bytes,
+                    pixels + static_cast<std::size_t>(top + row) * stride + source_x_bytes,
+                    copy_bytes);
     }
     lock->Release();
     BLENDFUNCTION blend{};
     blend.BlendOp = AC_SRC_OVER;
     blend.SourceConstantAlpha = 255;
     blend.AlphaFormat = AC_SRC_ALPHA;
-    const BOOL blended = ::AlphaBlend(static_cast<HDC>(native_dc), 0, 0, static_cast<int>(width),
-                                      static_cast<int>(height), impl_->dib_dc, 0, 0,
-                                      static_cast<int>(width), static_cast<int>(height), blend);
+    const BOOL blended = ::AlphaBlend(static_cast<HDC>(native_dc), left, top,
+                                      static_cast<int>(dirty_width),
+                                      static_cast<int>(dirty_height), impl_->dib_dc, left, top,
+                                      static_cast<int>(dirty_width),
+                                      static_cast<int>(dirty_height), blend);
     return blended != FALSE;
 }
 

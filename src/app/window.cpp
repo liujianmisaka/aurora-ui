@@ -783,14 +783,14 @@ void Window::paintScene(void* native_graphics, float render_scale, Rect dirty) {
     const Size client_size = impl_->client_dip;
     const int target_width = static_cast<int>(std::lround(client_size.width * render_scale));
     const int target_height = static_cast<int>(std::lround(client_size.height * render_scale));
-    Painter painter(static_cast<void*>(&graphics), render_scale, impl_->options.direct2d_text,
-                    target_width, target_height);
-    painter.clipRect({0.0f, 0.0f, client_size.width, client_size.height});
     const Rect full{0.0f, 0.0f, client_size.width, client_size.height};
     const Rect target = dirty.isEmpty() ? full : dirty.intersected(full);
     if (target.isEmpty()) {
         return;
     }
+    Painter painter(static_cast<void*>(&graphics), render_scale, impl_->options.direct2d_text,
+                    target_width, target_height, target);
+    painter.clipRect({0.0f, 0.0f, client_size.width, client_size.height});
     painter.fillRect(target, theme().palette.window);
     paintContent(painter, target);
 }

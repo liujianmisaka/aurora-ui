@@ -1061,7 +1061,7 @@ private:
     struct Impl;
 
     Painter(void* native_graphics, float scale, bool direct2d_text = false, int target_width = 0,
-            int target_height = 0);
+            int target_height = 0, Rect dirty = {});
     std::unique_ptr<Impl> impl_;
 };
 

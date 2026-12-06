@@ -68,5 +68,11 @@ TEST_CASE("d2d.gradient_path_image") {
     CHECK(right.b > right.r);
     const ui::Color inside = image.pixelAt(100, 85);
     CHECK(inside.g > inside.r);
+
+    ui::Image partial = ui::Image::create(320, 240);
+    const ui::Status status =
+        window.renderInto(partial, ui::Rect{0.0f, 0.0f, 160.0f, 120.0f}, 1.0f);
+    CHECK(status.has_value());
+    CHECK(partial.pixelAt(80, 60).a > 0);
 }
 

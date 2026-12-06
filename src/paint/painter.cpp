@@ -533,6 +533,7 @@ struct Painter::Impl {
     Gdiplus::Pen pen{Gdiplus::Color(0, 0, 0, 0), 1.0f};
     int target_width = 0;
     int target_height = 0;
+    Rect frame_dirty{};
     bool d2d_frame_open = false;
 
     [[nodiscard]] bool ensureD2DFrame() {
@@ -570,20 +571,34 @@ struct Painter::Impl {
             return;
         }
         HDC dc = graphics->GetHDC();
-        (void)detail::D2DFrameRenderer::instance().end(dc);
+        (void)detail::D2DFrameRenderer::instance().end(dc, frame_dirty);
         graphics->ReleaseHDC(dc);
         d2d_frame_open = false;
     }
 };
 
 Painter::Painter(void* native_graphics, float scale, bool direct2d_text, int target_width,
-                 int target_height)
+                 int target_height, Rect dirty)
     : impl_(std::make_unique<Impl>()) {
     impl_->graphics = static_cast<Gdiplus::Graphics*>(native_graphics);
     impl_->scale = scale;
     impl_->direct2d_text = direct2d_text;
     impl_->target_width = target_width;
     impl_->target_height = target_height;
+    if (!dirty.isEmpty() && target_width > 0 && target_height > 0) {
+        const int left = std::clamp(static_cast<int>(std::floor(dirty.x * scale)), 0, target_width);
+        const int top = std::clamp(static_cast<int>(std::floor(dirty.y * scale)), 0, target_height);
+        const int right =
+            std::clamp(static_cast<int>(std::ceil(dirty.right() * scale)), left, target_width);
+        const int bottom =
+            std::clamp(static_cast<int>(std::ceil(dirty.bottom() * scale)), top, target_height);
+        impl_->frame_dirty = Rect{static_cast<float>(left), static_cast<float>(top),
+                                  static_cast<float>(right - left),
+                                  static_cast<float>(bottom - top)};
+    } else {
+        impl_->frame_dirty = Rect{0.0f, 0.0f, static_cast<float>(target_width),
+                                  static_cast<float>(target_height)};
+    }
 }
 
 Painter::~Painter() {

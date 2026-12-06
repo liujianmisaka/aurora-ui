@@ -286,7 +286,7 @@ public:
 
     [[nodiscard]] bool begin(int width, int height);
     [[nodiscard]] bool setState(std::array<float, 6> transform, Rect clip);
-    [[nodiscard]] bool end(void* native_dc);
+    [[nodiscard]] bool end(void* native_dc, Rect dirty);
     [[nodiscard]] bool fillRect(Rect rect, Color color);
     [[nodiscard]] bool drawRect(Rect rect, Color color, float width);
     [[nodiscard]] bool fillRoundedRect(Rect rect, float radius, Color color);
