@@ -980,6 +980,9 @@ void Window::focusWidget(Widget* widget) {
         widget->update();
         FocusEvent event(Event::Type::FocusIn);
         widget->focusInEvent(event);
+        if (impl_->uia_provider != nullptr) {
+            detail::notifyUiaFocusChanged(impl_->uia_provider, widget);
+        }
     }
 }
 

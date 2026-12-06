@@ -187,10 +187,12 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
             }
             combo_element->Release();
         }
+
         root->Release();
     }
     automation->Release();
 }
+
 
 
 

@@ -136,6 +136,12 @@ TEST_CASE("tree_view.structure_and_expansion") {
     tree.refresh();
     CHECK(b.isExpanded());
     CHECK_EQ(b.children().size(), 0);
+
+    a.setText("A renamed");
+    (void)b.addChild("B1");
+    b.setExpanded(false);
+    const ui::Image image = window.renderToImage(1.0f);
+    CHECK(!image.isNull());
 }
 
 TEST_CASE("theme.high_contrast_uses_system_colors") {
