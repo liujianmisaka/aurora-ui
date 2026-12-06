@@ -505,16 +505,22 @@ aurora-ui/
 
 ## 与 Qt / MFC 对比
 
+完整差距分析见 [docs/09-Qt-MFC-差距.md](docs/09-Qt-MFC-差距.md)。一句话：Aurora 是 Windows-only 的现代 C++ modules 自绘工具包，不是 Qt/MFC 的生产级替代品。
+
 | 维度 | Qt | MFC | Aurora UI |
 |---|---|---|---|
-| 对象模型 | QObject 元对象 + moc | `CWnd` 派生 + 消息映射 | 纯 C++ 类，无 moc / 无反射；信号槽用模板 |
-| 控件 | 自绘 + 原生混合 | 原生封装为主 | **全部自绘**（统一的主题 / DPI / 暗色表现） |
-| 布局 | QLayout + QSizePolicy | 手写 `OnSize` | `Constraints` + `Layout` 两阶段（measure / arrange），`stretch` + `alignment`，不做完整 QSizePolicy |
-| 事件 | 虚函数 + 事件过滤器 + 冒泡 | 消息映射 + 子类化 | Win32 消息 → 类型化事件 → **命中目标 + 父链冒泡**；无事件过滤器 |
-| 顶层窗口 | `QWidget`(top-level) | `CFrameWnd` | `Window`（HWND 包装）与 `Widget`（纯逻辑）分离 |
-| 渲染 | 多后端（Raster/OpenGL/Direct3D） | GDI | GDI+ 双缓冲；后续视需要再加后端 |
-| 资源 | `.qrc` / moc | `.rc` | 代码即资源；主题为值类型；图片按需加载 |
-| 依赖 | 较大 | 系统组件 | 仅 Win32 + GDI+；静态库 |
+| 定位 | 跨平台应用框架 | Windows 原生 C++ 类库 | Windows-only 自绘 UI 工具包 |
+| 对象模型 | QObject 元对象 + moc | `CWnd` + 消息映射 | 纯 C++ 类，无 moc / 无反射；模板信号槽 |
+| 控件广度 | 数百个类、完整生态 | 原生控件封装 + 文档/视图/Ribbon | 约 20 个基础控件；无富文本/图表/打印 |
+| 布局 | QLayout + sizePolicy | 手写 `OnSize` | Constraints + measure/arrange，简化 stretch/alignment |
+| 文本/IME | 成熟富文本、i18n、无障碍 | 原生控件 + 系统 IME | DirectWrite 布局/回退、组合串/候选窗；缺 BiDi/字形簇/富文本 |
+| 渲染 | 多后端 + 合成器 | GDI 为主 | GDI+ 默认；D2D WIC 批处理 opt-in；无 GPU/动画 |
+| 无障碍 | 完整 UIA/QML 无障碍 | 原生控件 UIA | UIA fragment + 部分 Pattern；缺屏幕阅读器验收 |
+| 框架服务 | 网络/SQL/多媒体/i18n/插件 | 文档视图/OLE/打印 | 核心 UI + Timer/clipboard；其余应用自写 |
+| 工具链 | Designer/Creator/部署 | 资源编辑器/VS | 无设计器；MSVC + Ninja + modules |
+| ABI/部署 | 稳定二进制兼容 | Windows 原生 | 静态库优先；shared/`aurora.abi` 实验性 C ABI |
+
+Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-only 专注、自绘主题/DPI 一致、源码透明、可回归的测试与安装消费者验证。
 
 ## 设计约定
 
@@ -577,6 +583,7 @@ aurora-ui/
 | [docs/06-MSVC-工具链.md](docs/06-MSVC-工具链.md) | MSVC 19.51 + Ninja + import std、真实 module 架构、两套预设与复现命令 |
 | [docs/07-ABI与发布.md](docs/07-ABI与发布.md) | 模块 BCI/静态库/DLL 策略、`aurora.abi` 稳定 C ABI、安装与 consumer |
 | [docs/08-Aurora-Notes.md](docs/08-Aurora-Notes.md) | Aurora Notes 便签看板示例：功能、运行、持久化与实现结构 |
+| [docs/09-Qt-MFC-差距.md](docs/09-Qt-MFC-差距.md) | 与 Qt/MFC 的完整差距分析、优劣势、P0/P1/P2 路线图 |
 
 ## 脚本
 
@@ -607,6 +614,7 @@ aurora-ui/
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 
