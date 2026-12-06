@@ -2400,6 +2400,9 @@ public:
     void setMaxLength(int max_length);
     [[nodiscard]] int maxLength() const noexcept { return max_length_; }
 
+    // Moves the caret to a UTF-16 position and scrolls it into view.
+    void setCaretPosition(int position);
+
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
 
@@ -3047,6 +3050,7 @@ public:
 }  // namespace aurora
 
 }  // export
+
 
 
 

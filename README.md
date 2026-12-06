@@ -47,6 +47,10 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 
 高 DPI 版本见 `docs/screenshots/gallery-light@1.5x.png` / `gallery-dark@1.5x.png`（1.5 倍像素密度，用于验证 DPI 缩放）。
 
+Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
+
+![Aurora Notes](docs/screenshots/aurora-notes.png)
+
 ## 性能与模块化
 
 - **基准可复现**：`aurora_benchmarks` 覆盖构造/布局/绘制/事件/文本测量/主题切换/局部重绘；详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
@@ -75,6 +79,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 | 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG)`、`Aurora::aurora`、`Aurora::aurora_abi`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) |
 | 模块化构建 | ✅ 已实现 | 公共 `export module aurora;` + 独立稳定 ABI 模块 `export module aurora.abi;`；`src/**/*.cpp` 全部是 module implementation units；`tests/module/aurora_module_smoke` 只使用 `import aurora;` |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
+| Aurora Notes 看板示例 | ✅ 已实现 | `sticky_notes.exe`：三列看板、卡片拖放/滚动、选中编辑、增删/移动、`%APPDATA%/AuroraNotes/board.dat` 本地持久化；`--screenshot <path>` 离屏截图 |
 | 测试套件 | ✅ 已建立 | 自研框架 + **131 用例 / 1379 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
@@ -111,13 +116,19 @@ cmake --build --preset msvc
 # 4. 运行 gallery 控件画廊（交互式）
 .\build\msvc\bin\gallery.exe
 
-# 5. 生成 gallery 离线截图（离屏渲染，无需可见窗口；输出到 docs/screenshots）
+# 5. 运行 Aurora Notes 便签看板（交互式；支持看板拖放和本地持久化）
+.\build\msvc\bin\sticky_notes.exe
+
+# 6. 生成 gallery 离线截图（离屏渲染，无需可见窗口；输出到 docs/screenshots）
 .\build\msvc\bin\gallery.exe --screenshot docs\screenshots
 
-# 6. 运行测试（120 用例 + module smoke + module gate）
+# 7. 生成 Aurora Notes 离线截图
+.\build\msvc\bin\sticky_notes.exe --screenshot build\sticky-shots
+
+# 8. 运行测试（131 用例 + module smoke + module gate + Aurora Notes smoke）
 ctest --preset msvc
 
-# 7. Release 构建与性能基准
+# 9. Release 构建与性能基准
 cmake --preset msvc-release
 cmake --build --preset msvc-release
 .\build\msvc-release\bin\aurora_benchmarks.exe
@@ -558,6 +569,8 @@ aurora-ui/
 | [docs/04-审查与修正记录.md](docs/04-审查与修正记录.md) | 设计/实现/审查/修正循环记录，包括 R1 独立审查与回归验证 |
 | [docs/05-性能与模块化.md](docs/05-性能与模块化.md) | 基准方法、热点分解、优化前后数据、模块迁移、依赖方向与模块消费 gate |
 | [docs/06-MSVC-工具链.md](docs/06-MSVC-工具链.md) | MSVC 19.51 + Ninja + import std、真实 module 架构、两套预设与复现命令 |
+| [docs/07-ABI与发布.md](docs/07-ABI与发布.md) | 模块 BCI/静态库/DLL 策略、`aurora.abi` 稳定 C ABI、安装与 consumer |
+| [docs/08-Aurora-Notes.md](docs/08-Aurora-Notes.md) | Aurora Notes 便签看板示例：功能、运行、持久化与实现结构 |
 
 ## 脚本
 
@@ -588,6 +601,8 @@ aurora-ui/
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
+
 
 
 

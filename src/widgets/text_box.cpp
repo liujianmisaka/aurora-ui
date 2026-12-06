@@ -162,6 +162,12 @@ std::wstring TextBox::displayText() const {
     return display;
 }
 
+void TextBox::setCaretPosition(int position) {
+    setCaret(position, false);
+    scroll_offset_ = 0.0f;
+    update();
+}
+
 int TextBox::displayIndex(int caret) const {
     const int clamped = std::clamp(caret, 0, static_cast<int>(text_.size()));
     if (!password_) {
@@ -732,4 +738,5 @@ void TextBox::restartBlink() {
 }
 
 }  // namespace aurora
+
 
