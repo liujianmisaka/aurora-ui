@@ -82,6 +82,7 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
     label.setGeometry({20.0f, 20.0f, 200.0f, 30.0f});
     auto& editor = window.content().emplaceChild<ui::TextBox>();
     editor.setName("Focused editor");
+    editor.setText("hello accessibility");
     editor.setGeometry({20.0f, 60.0f, 200.0f, 30.0f});
     editor.setFocus();
     auto& combo = window.content().emplaceChild<ui::ComboBox>();
@@ -172,6 +173,18 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
         }
         CHECK(combo_element != nullptr);
         if (combo_element != nullptr) {
+            BSTR combo_name = nullptr;
+            (void)combo_element->get_CurrentName(&combo_name);
+            CHECK(combo_name != nullptr && std::wstring(combo_name) == L"Expandable combo");
+            if (combo_name != nullptr) {
+                ::SysFreeString(combo_name);
+            }
+            CONTROLTYPEID combo_type = 0;
+            (void)combo_element->get_CurrentControlType(&combo_type);
+            CHECK(combo_type == UIA_ComboBoxControlTypeId);
+            BOOL combo_enabled = FALSE;
+            (void)combo_element->get_CurrentIsEnabled(&combo_enabled);
+            CHECK(combo_enabled == TRUE);
             IUIAutomationExpandCollapsePattern* pattern = nullptr;
             const HRESULT pattern_result = combo_element->GetCurrentPatternAs(
                 UIA_ExpandCollapsePatternId, __uuidof(IUIAutomationExpandCollapsePattern),
@@ -188,10 +201,38 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
             combo_element->Release();
         }
 
+        IUIAutomationElement* edit_element =
+            findChildByType(walker, root, UIA_EditControlTypeId, 0);
+        CHECK(edit_element != nullptr);
+        if (edit_element != nullptr) {
+            BSTR edit_name = nullptr;
+            (void)edit_element->get_CurrentName(&edit_name);
+            CHECK(edit_name != nullptr && std::wstring(edit_name) == L"Focused editor");
+            if (edit_name != nullptr) {
+                ::SysFreeString(edit_name);
+            }
+            IUIAutomationValuePattern* value_pattern = nullptr;
+            if (SUCCEEDED(edit_element->GetCurrentPatternAs(
+                    UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern),
+                    reinterpret_cast<void**>(&value_pattern))) &&
+                value_pattern != nullptr) {
+                BSTR value = nullptr;
+                CHECK(SUCCEEDED(value_pattern->get_CurrentValue(&value)));
+                CHECK(value != nullptr);
+                if (value != nullptr) {
+                    CHECK(std::wstring(value) == L"hello accessibility");
+                    ::SysFreeString(value);
+                }
+                value_pattern->Release();
+            }
+            edit_element->Release();
+        }
         root->Release();
     }
     automation->Release();
 }
+
+
 
 
 
