@@ -28,7 +28,7 @@ ui::WindowOptions makeOptions() {
 
 class TestTableModel final : public ui::TableModel {
 public:
-    [[nodiscard]] int rowCount() const override { return 3; }
+    [[nodiscard]] int rowCount() const override { return rows; }
     [[nodiscard]] int columnCount() const override { return 2; }
     [[nodiscard]] std::string cellText(int row, int column) const override {
         return std::to_string(row) + ":" + std::to_string(column);
@@ -36,9 +36,26 @@ public:
     [[nodiscard]] std::string headerText(int column) const override {
         return column == 0 ? "Name" : "Value";
     }
+    int rows = 3;
 };
 
 }  // namespace
+
+TEST_CASE("table_view.model_changed_refreshes_view") {
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({10.0f, 10.0f, 400.0f, 300.0f});
+    auto model = std::make_shared<TestTableModel>();
+    table.setModel(model);
+    table.setCurrentRow(2);
+    CHECK_EQ(table.currentRow(), 2);
+
+    model->rows = 1;
+    model->notifyChanged();
+    CHECK_EQ(table.currentRow(), 0);
+    const ui::Image image = window.renderToImage(1.0f);
+    CHECK(!image.isNull());
+}
 
 TEST_CASE("table_view.model_and_selection") {
     ui::Window window(makeOptions());

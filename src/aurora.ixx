@@ -2557,6 +2557,9 @@ public:
     [[nodiscard]] virtual std::string headerText(int column) const { (void)column; return {}; }
     // Optional sorting hook; the default implementation is a no-op.
     virtual void sort(int column, bool ascending) { (void)column; (void)ascending; }
+    // Emitted when row/cell data changes; TableView refreshes automatically.
+    void notifyChanged() { changed.emit(); }
+    Signal<void()> changed;
 };
 
 class TableView : public Widget {
@@ -2591,6 +2594,7 @@ private:
     void scrollToCurrent();
 
     std::shared_ptr<TableModel> model_;
+    ScopedConnection model_changed_connection_;
     int current_row_ = -1;
     int first_visible_row_ = 0;
     float row_height_ = 30.0f;

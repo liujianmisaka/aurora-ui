@@ -31,7 +31,11 @@ TableView::TableView() : Widget("TableView") {
 TableView::~TableView() = default;
 
 void TableView::setModel(std::shared_ptr<TableModel> model) {
+    model_changed_connection_ = ScopedConnection();
     model_ = std::move(model);
+    if (model_ != nullptr) {
+        model_changed_connection_ = model_->changed.connect([this] { refresh(); });
+    }
     current_row_ = -1;
     first_visible_row_ = 0;
     update();
