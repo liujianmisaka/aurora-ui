@@ -150,10 +150,20 @@ endforeach()
 # small and independent from the experimental C++ module ABI.
 # ---------------------------------------------------------------------------
 if(AURORA_BUILD_SHARED)
-    add_library(aurora_abi SHARED)
-    set_target_properties(aurora_abi PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+    if(AURORA_TOOLING_ONLY)
+        add_library(aurora_abi SHARED src/abi/abi.ixx)
+    else()
+        add_library(aurora_abi SHARED)
+    endif()
+    target_compile_definitions(aurora_abi PRIVATE AURORA_ABI_BUILD=1)
+    target_compile_definitions(aurora_abi INTERFACE AURORA_ABI_IMPORT=1)
+    target_link_options(aurora_abi PRIVATE "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/src/abi/aurora_abi.def")
 else()
-    add_library(aurora_abi STATIC)
+    if(AURORA_TOOLING_ONLY)
+        add_library(aurora_abi STATIC src/abi/abi.ixx)
+    else()
+        add_library(aurora_abi STATIC)
+    endif()
 endif()
 add_library(Aurora::aurora_abi ALIAS aurora_abi)
 if(NOT AURORA_TOOLING_ONLY)
@@ -226,6 +236,9 @@ message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERS
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
 message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+
+
+
 
 
 
