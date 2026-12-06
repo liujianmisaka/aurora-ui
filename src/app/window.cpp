@@ -771,6 +771,34 @@ Image Window::renderToImage(float scale_override) {
     return image;
 }
 
+void Window::updateImeWindows() {
+    auto* text_box = dynamic_cast<TextBox*>(impl_->focus_widget);
+    if (text_box == nullptr || impl_->hwnd == nullptr) {
+        return;
+    }
+    HIMC context = ::ImmGetContext(impl_->hwnd);
+    if (context == nullptr) {
+        return;
+    }
+    const Rect caret = text_box->caretRect();
+    const float current_scale = scale();
+    POINT client_point{static_cast<LONG>(std::lround(caret.x * current_scale)),
+                       static_cast<LONG>(std::lround((caret.y + caret.height) * current_scale))};
+    COMPOSITIONFORM composition{};
+    composition.dwStyle = CFS_POINT;
+    composition.ptCurrentPos = client_point;
+    ::ImmSetCompositionWindow(context, &composition);
+
+    POINT screen_point = client_point;
+    ::ClientToScreen(impl_->hwnd, &screen_point);
+    CANDIDATEFORM candidate{};
+    candidate.dwIndex = 0;
+    candidate.dwStyle = CFS_CANDIDATEPOS;
+    candidate.ptCurrentPos = screen_point;
+    ::ImmSetCandidateWindow(context, &candidate);
+    ::ImmReleaseContext(impl_->hwnd, context);
+}
+
 void Window::paintScene(void* native_graphics, float render_scale, Rect dirty) {
     if (native_graphics == nullptr || !impl_->content) {
         return;
@@ -1232,6 +1260,7 @@ void Window::compositionChanged(std::string_view utf8_text, int cursor) {
             break;
         }
     }
+    updateImeWindows();
 }
 
 void Window::setWindowActive(bool active) {

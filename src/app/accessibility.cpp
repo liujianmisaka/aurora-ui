@@ -449,6 +449,63 @@ private:
     std::atomic<ULONG> references_{1};
 };
 
+class ExpandCollapsePatternProvider final : public IExpandCollapseProvider {
+public:
+    explicit ExpandCollapsePatternProvider(Widget* widget) : widget_(widget) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IExpandCollapseProvider)) {
+            *object = static_cast<IExpandCollapseProvider*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+#pragma warning(suppress : 5205)
+            delete this;
+        }
+        return remaining;
+    }
+    HRESULT STDMETHODCALLTYPE Expand() override {
+        auto* combo = dynamic_cast<ComboBox*>(widget_);
+        if (combo == nullptr || !combo->isEnabled()) {
+            return UIA_E_ELEMENTNOTAVAILABLE;
+        }
+        combo->openPopup();
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Collapse() override {
+        auto* combo = dynamic_cast<ComboBox*>(widget_);
+        if (combo == nullptr || !combo->isEnabled()) {
+            return UIA_E_ELEMENTNOTAVAILABLE;
+        }
+        combo->closePopup();
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(ExpandCollapseState* state) override {
+        if (state == nullptr) {
+            return E_INVALIDARG;
+        }
+        auto* combo = dynamic_cast<ComboBox*>(widget_);
+        *state = combo != nullptr && combo->isPopupOpen() ? ExpandCollapseState_Expanded
+                                                         : ExpandCollapseState_Collapsed;
+        return S_OK;
+    }
+
+private:
+    ~ExpandCollapsePatternProvider() = default;
+    Widget* widget_ = nullptr;
+    std::atomic<ULONG> references_{1};
+};
+
 class ValuePatternProvider final : public IValueProvider {
 public:
     explicit ValuePatternProvider(Widget* widget) : widget_(widget) {}
@@ -563,6 +620,8 @@ public:
             *provider = static_cast<IUnknown*>(new TogglePatternProvider(widget_));
         } else if (pattern_id == UIA_ValuePatternId && class_name == "TextBox") {
             *provider = static_cast<IUnknown*>(new ValuePatternProvider(widget_));
+        } else if (pattern_id == UIA_ExpandCollapsePatternId && class_name == "ComboBox") {
+            *provider = static_cast<IUnknown*>(new ExpandCollapsePatternProvider(widget_));
         }
         return S_OK;
     }

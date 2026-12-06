@@ -50,6 +50,23 @@ TEST_CASE("ime.composition_does_not_modify_committed_text") {
     CHECK(box.text().empty());
 }
 
+TEST_CASE("ime.caret_rect_tracks_composition") {
+    ui::Window window(makeOptions());
+    auto& box = window.content().emplaceChild<ui::TextBox>();
+    box.setGeometry({20.0f, 20.0f, 260.0f, 34.0f});
+    box.setFocus();
+    (void)window.renderToImage(1.0f);
+
+    const ui::Rect before = box.caretRect();
+    CHECK(before.width > 0.0f);
+    CHECK(before.x >= 20.0f);
+    window.dispatchComposition(kCjkHello, 2);
+    (void)window.renderToImage(1.0f);
+    const ui::Rect after = box.caretRect();
+    CHECK(after.width > 0.0f);
+    CHECK(after.height > 0.0f);
+}
+
 TEST_CASE("ime.result_commits_text") {
     ui::Window window(makeOptions());
     auto& box = window.content().emplaceChild<ui::TextBox>();

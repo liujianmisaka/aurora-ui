@@ -1589,6 +1589,7 @@ private:
     // Paints the widget tree into a Gdiplus::Graphics (passed as void*).
     void paintScene(void* native_graphics, float render_scale, Rect dirty);
     [[nodiscard]] Status renderIntoRegion(Image& target, Rect dirty, float scale_override);
+    void updateImeWindows();
 
     // Widget notifications.
     void requestLayout();
@@ -2386,6 +2387,9 @@ public:
     [[nodiscard]] bool isComposing() const noexcept { return !composition_.empty(); }
     [[nodiscard]] std::string composition() const;
     [[nodiscard]] int compositionCursor() const noexcept { return composition_cursor_; }
+    // Caret rectangle in window DIPs. Updated by the most recent paint; used by
+    // IME candidate/composition window positioning.
+    [[nodiscard]] Rect caretRect() const;
     [[nodiscard]] bool isPassword() const noexcept { return password_; }
     void setPassword(bool password);
 
@@ -2741,6 +2745,9 @@ public:
     void setPlaceholder(std::string placeholder);
 
     [[nodiscard]] bool isPopupOpen() const noexcept { return popup_ != nullptr; }
+    // Open/close the drop-down programmatically (also used by UI Automation).
+    void openPopup();
+    void closePopup();
 
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
@@ -3036,6 +3043,8 @@ public:
 }  // namespace aurora
 
 }  // export
+
+
 
 
 

@@ -542,6 +542,14 @@ void TextBox::textInputEvent(TextInputEvent& event) {
     event.accept();
 }
 
+Rect TextBox::caretRect() const {
+    const Rect area = boundsInWindow();
+    const float line_height = textLineHeight(font());
+    const float text_top =
+        area.y + kVerticalPadding + std::max(0.0f, area.height - kVerticalPadding * 2.0f - line_height) * 0.5f;
+    const float local_x = cached_caret_x_ > 0.0f ? cached_caret_x_ : kHorizontalPadding;
+    return Rect{area.x + local_x, text_top, kCaretWidth, line_height};
+}
 void TextBox::compositionEvent(CompositionEvent& event) {
     if (!isEnabled() || read_only_) {
         return;
@@ -724,3 +732,4 @@ void TextBox::restartBlink() {
 }
 
 }  // namespace aurora
+

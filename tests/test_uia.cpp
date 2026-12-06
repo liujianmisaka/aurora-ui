@@ -46,6 +46,11 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
     editor.setName("Focused editor");
     editor.setGeometry({20.0f, 60.0f, 200.0f, 30.0f});
     editor.setFocus();
+    auto& combo = window.content().emplaceChild<ui::ComboBox>();
+    combo.setName("Expandable combo");
+    combo.setGeometry({20.0f, 100.0f, 200.0f, 30.0f});
+    combo.addItem("First");
+    combo.addItem("Second");
 
     IUIAutomation* automation = nullptr;
     const HRESULT create_result = ::CoCreateInstance(
@@ -120,6 +125,7 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
             }
             focused->Release();
         }
+
         root->Release();
     }
     automation->Release();

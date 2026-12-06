@@ -232,6 +232,13 @@ void ComboBox::keyPressEvent(KeyEvent& event) {
     }
 }
 
+void ComboBox::openPopup() {
+    showPopup();
+}
+
+void ComboBox::closePopup() {
+    requestClosePopup();
+}
 void ComboBox::showPopup() {
     if (popup_ != nullptr || closing_ || !isEnabled()) {
         return;
@@ -354,3 +361,4 @@ void ComboBox::commitFromPopup(int index) {
 }
 
 }  // namespace aurora
+
