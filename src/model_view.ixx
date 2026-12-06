@@ -252,6 +252,11 @@ public:
 
     void cancelEdit();
 
+    // Drag a node onto another node to reparent it. Root cannot be moved.
+    void setDragEnabled(bool enabled);
+
+    [[nodiscard]] bool isDragEnabled() const noexcept { return drag_enabled_; }
+
 
 
     [[nodiscard]] Size sizeHint() const override;
@@ -264,6 +269,8 @@ public:
 
     Signal<void(TreeNode*, std::string)> nodeRenamed;
 
+    Signal<void(TreeNode*, TreeNode*)> nodeMoved;
+
 
 
 protected:
@@ -271,6 +278,10 @@ protected:
     void mousePressEvent(MouseEvent& event) override;
 
     void mouseDoubleClickEvent(MouseEvent& event) override;
+
+    void mouseMoveEvent(MouseEvent& event) override;
+
+    void mouseReleaseEvent(MouseEvent& event) override;
 
     void wheelEvent(WheelEvent& event) override;
 
@@ -298,6 +309,10 @@ private:
 
     void finishEditing(bool commit);
 
+    bool moveNode(TreeNode& node, TreeNode& new_parent);
+
+    void clearDrag();
+
     void scrollToCurrent();
 
 
@@ -315,6 +330,16 @@ private:
     TextBox* editor_ = nullptr;
 
     TreeNode* edit_node_ = nullptr;
+
+    bool drag_enabled_ = false;
+
+    TreeNode* drag_node_ = nullptr;
+
+    TreeNode* drop_target_ = nullptr;
+
+    Point drag_start_;
+
+    bool dragging_ = false;
 
     mutable std::vector<VisibleRow> rows_cache_;
 

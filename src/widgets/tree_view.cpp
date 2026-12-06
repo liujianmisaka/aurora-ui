@@ -156,6 +156,97 @@ void TreeView::cancelEdit() {
     finishEditing(false);
 }
 
+void TreeView::setDragEnabled(bool enabled) {
+    drag_enabled_ = enabled;
+    if (!enabled) {
+        clearDrag();
+    }
+}
+
+void TreeView::clearDrag() {
+    drag_node_ = nullptr;
+    drop_target_ = nullptr;
+    dragging_ = false;
+}
+
+bool TreeView::moveNode(TreeNode& node, TreeNode& new_parent) {
+    if (&node == root_.get() || node.parent_ == nullptr || &node == &new_parent) {
+        return false;
+    }
+    for (TreeNode* ancestor = &new_parent; ancestor != nullptr; ancestor = ancestor->parent_) {
+        if (ancestor == &node) {
+            return false;
+        }
+    }
+    if (node.parent_ == &new_parent) {
+        return false;
+    }
+    TreeNode* old_parent = node.parent_;
+    auto& siblings = old_parent->owned_children_;
+    const auto position = std::find_if(siblings.begin(), siblings.end(),
+                                       [&node](const std::unique_ptr<TreeNode>& child) {
+                                           return child.get() == &node;
+                                       });
+    if (position == siblings.end()) {
+        return false;
+    }
+    std::unique_ptr<TreeNode> owned = std::move(*position);
+    siblings.erase(position);
+    owned->parent_ = &new_parent;
+    new_parent.owned_children_.push_back(std::move(owned));
+    new_parent.expanded_ = true;
+    refresh();
+    nodeMoved.emit(&node, &new_parent);
+    return true;
+}
+
+void TreeView::mouseMoveEvent(MouseEvent& event) {
+    if (drag_node_ == nullptr) {
+        return;
+    }
+    const float dx = event.position().x - drag_start_.x;
+    const float dy = event.position().y - drag_start_.y;
+    if (!dragging_ && dx * dx + dy * dy < 16.0f) {
+        return;
+    }
+    dragging_ = true;
+    const std::vector<VisibleRow> rows = visibleRows();
+    const int index = rowAt(event.position());
+    TreeNode* target = nullptr;
+    if (index >= 0 && index < static_cast<int>(rows.size())) {
+        target = rows[static_cast<std::size_t>(index)].node;
+    }
+    if (target == drag_node_ || target == nullptr) {
+        target = nullptr;
+    } else {
+        for (TreeNode* ancestor = target; ancestor != nullptr; ancestor = ancestor->parent_) {
+            if (ancestor == drag_node_) {
+                target = nullptr;
+                break;
+            }
+        }
+    }
+    if (drop_target_ != target) {
+        drop_target_ = target;
+        update();
+    }
+    event.accept();
+}
+
+void TreeView::mouseReleaseEvent(MouseEvent& event) {
+    if (drag_node_ != nullptr && dragging_ && drop_target_ != nullptr) {
+        TreeNode* node = drag_node_;
+        TreeNode* target = drop_target_;
+        clearDrag();
+        (void)moveNode(*node, *target);
+        event.accept();
+        return;
+    }
+    clearDrag();
+    update();
+    Widget::mouseReleaseEvent(event);
+}
+
 void TreeView::mouseDoubleClickEvent(MouseEvent& event) {
     const std::vector<VisibleRow> rows = visibleRows();
     const int index = rowAt(event.position());
@@ -265,6 +356,9 @@ void TreeView::paintEvent(PaintEvent& event) {
                              row_height_};
         painter.drawText(text_rect, row.node->text(), current_theme.fonts.body, current_theme.palette.text,
                          TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
+        if (row.node == drop_target_) {
+            painter.drawRect(row_rect.deflated(Insets::all(1.0f)), current_theme.palette.accent, 1.5f);
+        }
     }
     painter.drawRect(area, current_theme.palette.border, 1.0f);
 }
@@ -285,6 +379,12 @@ void TreeView::mousePressEvent(MouseEvent& event) {
     }
     setFocus();
     setCurrentNode(node);
+    if (drag_enabled_ && node != root_.get()) {
+        drag_node_ = node;
+        drag_start_ = event.position();
+        dragging_ = false;
+        drop_target_ = nullptr;
+    }
     event.accept();
 }
 

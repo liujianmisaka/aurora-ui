@@ -236,3 +236,31 @@ TEST_CASE("tree_view.inline_rename") {
     CHECK_EQ(child.text(), std::string("childX"));
     CHECK(renamed);
 }
+
+TEST_CASE("tree_view.drag_node_onto_node") {
+    ui::Window window(makeOptions());
+    auto& tree = window.content().emplaceChild<ui::TreeView>();
+    tree.setGeometry({10.0f, 10.0f, 320.0f, 240.0f});
+    tree.root().setExpanded(true);
+    ui::TreeNode& first = tree.root().addChild("first");
+    ui::TreeNode& second = tree.root().addChild("second");
+    tree.setDragEnabled(true);
+    CHECK(tree.isDragEnabled());
+
+    bool moved = false;
+    tree.nodeMoved.connect([&](ui::TreeNode* node, ui::TreeNode* parent) {
+        if (node == &first && parent == &second) {
+            moved = true;
+        }
+    });
+
+    const ui::Point from = tree.mapToWindow({100.0f, 42.0f});
+    const ui::Point to = tree.mapToWindow({100.0f, 70.0f});
+    window.dispatchMousePress(from);
+    window.dispatchMouseMove(to);
+    window.dispatchMouseRelease(to);
+    CHECK(moved);
+    CHECK_EQ(second.children().size(), 1u);
+    CHECK_EQ(first.parent(), &second);
+    CHECK_EQ(tree.root().children().size(), 1u);
+}
