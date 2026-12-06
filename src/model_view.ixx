@@ -95,6 +95,9 @@ public:
     // row is not part of the model.
     [[nodiscard]] Rect rowRect(int row) const;
 
+    // Cell bounds in local coordinates (used by UI Automation).
+    [[nodiscard]] Rect cellBounds(int row, int column) const;
+
     // Inline cell editing on double click / beginEdit(). The editor is a child
     // TextBox overlay; commit calls TableModel::setCellText().
     void setEditable(bool editable);

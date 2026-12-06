@@ -545,3 +545,76 @@ TEST_CASE("uia.tree_view_selection_and_expand") {
 }
 
 
+
+TEST_CASE("uia.table_and_grid_pattern") {
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setName("Grid table");
+    table.setGeometry({20.0f, 20.0f, 320.0f, 180.0f});
+    class GridModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 3; }
+        [[nodiscard]] int columnCount() const override { return 2; }
+        [[nodiscard]] std::string cellText(int row, int column) const override {
+            return std::to_string(row) + ":" + std::to_string(column);
+        }
+        [[nodiscard]] std::string headerText(int column) const override {
+            return column == 0 ? "Name" : "Value";
+        }
+    };
+    table.setModel(std::make_shared<GridModel>());
+
+    IUIAutomation* automation = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&automation))) ||
+        automation == nullptr) {
+        return;
+    }
+    IUIAutomationElement* root = nullptr;
+    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
+        root != nullptr) {
+        IUIAutomationElement* element = findByName(automation, root, L"Grid table");
+        CHECK(element != nullptr);
+        if (element != nullptr) {
+            IUIAutomationTablePattern* table_pattern = nullptr;
+            if (SUCCEEDED(element->GetCurrentPatternAs(
+                    UIA_TablePatternId, __uuidof(IUIAutomationTablePattern),
+                    reinterpret_cast<void**>(&table_pattern))) &&
+                table_pattern != nullptr) {
+                RowOrColumnMajor major = RowOrColumnMajor_RowMajor;
+                CHECK(SUCCEEDED(table_pattern->get_CurrentRowOrColumnMajor(&major)));
+                CHECK(major == RowOrColumnMajor_RowMajor);
+                table_pattern->Release();
+            }
+            IUIAutomationGridPattern* grid_pattern = nullptr;
+            if (SUCCEEDED(element->GetCurrentPatternAs(
+                    UIA_GridPatternId, __uuidof(IUIAutomationGridPattern),
+                    reinterpret_cast<void**>(&grid_pattern))) &&
+                grid_pattern != nullptr) {
+                int rows = 0;
+                int columns = 0;
+                CHECK(SUCCEEDED(grid_pattern->get_CurrentRowCount(&rows)));
+                CHECK(SUCCEEDED(grid_pattern->get_CurrentColumnCount(&columns)));
+                CHECK_EQ(rows, 3);
+                CHECK_EQ(columns, 2);
+                IUIAutomationElement* cell = nullptr;
+                CHECK(SUCCEEDED(grid_pattern->GetItem(1, 0, &cell)));
+                CHECK(cell != nullptr);
+                if (cell != nullptr) {
+                    BSTR name = nullptr;
+                    (void)cell->get_CurrentName(&name);
+                    CHECK(name != nullptr && std::wstring(name) == L"1:0");
+                    if (name != nullptr) {
+                        ::SysFreeString(name);
+                    }
+                    cell->Release();
+                }
+                grid_pattern->Release();
+            }
+            element->Release();
+        }
+        root->Release();
+    }
+    automation->Release();
+}
+

@@ -142,6 +142,10 @@ Rect TableView::rowRect(int row) const {
     return {area.x, y, area.width, row_height_};
 }
 
+Rect TableView::cellBounds(int row, int column) const {
+    return cellRect(row, column);
+}
+
 Size TableView::sizeHint() const {
     return {480.0f, 320.0f};
 }
