@@ -79,3 +79,23 @@ TEST_CASE("ime.result_commits_text") {
     window.dispatchTextInput(kCjkHello);
     CHECK_EQ(box.text(), std::string(kCjkHello));
 }
+
+TEST_CASE("ime.text_area_composition_and_caret") {
+    ui::Window window(makeOptions());
+    auto& area = window.content().emplaceChild<ui::TextArea>("line");
+    area.setGeometry({20.0f, 20.0f, 260.0f, 100.0f});
+    area.setFocus();
+    window.dispatchComposition(kCjkHello, 2);
+    CHECK(area.isComposing());
+    CHECK_EQ(area.composition(), std::string(kCjkHello));
+    CHECK_EQ(area.compositionCursor(), 2);
+    CHECK_EQ(area.text(), std::string("line"));
+    const ui::Rect caret = area.caretRect();
+    CHECK(caret.width > 0.0f);
+    CHECK(caret.height > 0.0f);
+    (void)window.renderToImage(1.0f);
+    window.dispatchComposition({}, 0);
+    CHECK(!area.isComposing());
+    window.dispatchTextInput(kCjkHello);
+    CHECK_EQ(area.text(), std::string("\xE4\xBD\xA0\xE5\xA5\xBDline"));
+}

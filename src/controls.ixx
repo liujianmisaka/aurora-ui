@@ -509,7 +509,8 @@ public:
     [[nodiscard]] int compositionCursor() const noexcept { return composition_cursor_; }
     // Caret rectangle in window DIPs. Updated by the most recent paint; used by
     // IME candidate/composition window positioning.
-    [[nodiscard]] Rect caretRect() const;
+    [[nodiscard]] Rect caretRect() const override;
+    [[nodiscard]] bool wantsImeInput() const noexcept override { return true; }
     [[nodiscard]] bool isPassword() const noexcept { return password_; }
     void setPassword(bool password);
 
@@ -610,8 +611,14 @@ public:
     [[nodiscard]] int cursorColumn() const noexcept { return caret_column_; }
     void setCursorPosition(int line, int column);
 
+    [[nodiscard]] bool isComposing() const noexcept { return !composition_.empty(); }
+    [[nodiscard]] std::string composition() const;
+    [[nodiscard]] int compositionCursor() const noexcept { return composition_cursor_; }
+
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
+    [[nodiscard]] Rect caretRect() const override;
+    [[nodiscard]] bool wantsImeInput() const noexcept override { return true; }
 
     Signal<void()> textChanged;
 
@@ -620,6 +627,7 @@ protected:
     void wheelEvent(WheelEvent& event) override;
     void keyPressEvent(KeyEvent& event) override;
     void textInputEvent(TextInputEvent& event) override;
+    void compositionEvent(CompositionEvent& event) override;
     void focusInEvent(FocusEvent& event) override;
     void focusOutEvent(FocusEvent& event) override;
 
@@ -632,6 +640,8 @@ private:
 
     std::vector<std::wstring> lines_;
     std::wstring placeholder_;
+    std::wstring composition_;
+    int composition_cursor_ = 0;
     int caret_line_ = 0;
     int caret_column_ = 0;
     int scroll_line_ = 0;

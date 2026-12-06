@@ -268,6 +268,11 @@ public:
 
     void clearFocus();
 
+    // IME integration: text controls opt in and report the caret in window DIPs
+    // so Window can position the composition/candidate windows.
+    [[nodiscard]] virtual bool wantsImeInput() const noexcept { return false; }
+    [[nodiscard]] virtual Rect caretRect() const;
+
     [[nodiscard]] bool isFocusWithin() const;
 
 

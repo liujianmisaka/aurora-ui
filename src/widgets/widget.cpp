@@ -284,6 +284,10 @@ void Widget::deleteLater() {
     });
 }
 
+Rect Widget::caretRect() const {
+    return boundsInWindow();
+}
+
 void Widget::paintEvent(PaintEvent& /*event*/) {}
 
 void Widget::paintOverlayEvent(PaintEvent& /*event*/) {}

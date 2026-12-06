@@ -85,6 +85,91 @@ void TreeView::setRowHeight(float row_height) {
     update();
 }
 
+void TreeView::setEditable(bool editable) {
+    editable_ = editable;
+    if (!editable_) {
+        finishEditing(false);
+    }
+}
+
+void TreeView::beginEdit(TreeNode* node) {
+    if (!editable_ || node == nullptr) {
+        return;
+    }
+    const std::vector<VisibleRow> rows = visibleRows();
+    int index = -1;
+    int depth = 0;
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i].node == node) {
+            index = static_cast<int>(i);
+            depth = rows[i].depth;
+            break;
+        }
+    }
+    if (index < 0) {
+        return;
+    }
+    finishEditing(false);
+    edit_node_ = node;
+    if (index < first_visible_row_) {
+        first_visible_row_ = index;
+    }
+    const int visible_rows = std::max(1, static_cast<int>(rect().height / row_height_));
+    if (index >= first_visible_row_ + visible_rows) {
+        first_visible_row_ = index - visible_rows + 1;
+    }
+    const float indent = kEdgePadding + static_cast<float>(depth) * kIndent;
+    const float text_x = indent + (node->children().empty() ? 4.0f : 16.0f);
+    const float y = static_cast<float>(index - first_visible_row_) * row_height_;
+    editor_ = &emplaceChild<TextBox>(node->text());
+    editor_->setGeometry({text_x, y, std::max(80.0f, rect().width - text_x - kEdgePadding),
+                          row_height_});
+    editor_->submitted.connect([this] { commitEdit(); });
+    editor_->setFocus();
+    update();
+}
+
+void TreeView::finishEditing(bool commit) {
+    if (editor_ == nullptr) {
+        return;
+    }
+    TextBox* editor = editor_;
+    editor_ = nullptr;
+    TreeNode* node = edit_node_;
+    edit_node_ = nullptr;
+    const std::string value = editor->text();
+    editor->hide();
+    editor->deleteLater();
+    if (commit && node != nullptr) {
+        node->setText(value);
+        refresh();
+        nodeRenamed.emit(node, value);
+    }
+    update();
+}
+
+void TreeView::commitEdit() {
+    finishEditing(true);
+}
+
+void TreeView::cancelEdit() {
+    finishEditing(false);
+}
+
+void TreeView::mouseDoubleClickEvent(MouseEvent& event) {
+    const std::vector<VisibleRow> rows = visibleRows();
+    const int index = rowAt(event.position());
+    if (index >= 0 && index < static_cast<int>(rows.size())) {
+        TreeNode* node = rows[static_cast<std::size_t>(index)].node;
+        setCurrentNode(node);
+        if (editable_) {
+            beginEdit(node);
+        }
+        event.accept();
+    }
+    Widget::mouseDoubleClickEvent(event);
+}
+
 Size TreeView::sizeHint() const {
     return {360.0f, 320.0f};
 }

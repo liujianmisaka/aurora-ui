@@ -773,15 +773,15 @@ Image Window::renderToImage(float scale_override) {
 }
 
 void Window::updateImeWindows() {
-    auto* text_box = dynamic_cast<TextBox*>(impl_->focus_widget);
-    if (text_box == nullptr || impl_->hwnd == nullptr) {
+    Widget* focused = impl_->focus_widget;
+    if (focused == nullptr || impl_->hwnd == nullptr || !focused->wantsImeInput()) {
         return;
     }
     HIMC context = ::ImmGetContext(impl_->hwnd);
     if (context == nullptr) {
         return;
     }
-    const Rect caret = text_box->caretRect();
+    const Rect caret = focused->caretRect();
     const float current_scale = scale();
     POINT client_point{static_cast<LONG>(std::lround(caret.x * current_scale)),
                        static_cast<LONG>(std::lround((caret.y + caret.height) * current_scale))};

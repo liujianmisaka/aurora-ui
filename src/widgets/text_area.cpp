@@ -75,6 +75,35 @@ std::string TextArea::placeholder() const {
     return wideToUtf8(placeholder_);
 }
 
+std::string TextArea::composition() const {
+    return wideToUtf8(composition_);
+}
+
+Rect TextArea::caretRect() const {
+    const Rect area = boundsInWindow();
+    const float line_height = std::max(1.0f, cached_line_height_ > 0.0f
+                                                  ? cached_line_height_
+                                                  : textLineHeight(font()));
+    const std::wstring& line = lineAt(caret_line_);
+    const int column = std::clamp(caret_column_, 0, static_cast<int>(line.size()));
+    const Size prefix = measureText(wideToUtf8(line.substr(0, static_cast<std::size_t>(column))),
+                                    font());
+    return {area.x + 8.0f + prefix.width,
+            area.y + 8.0f + static_cast<float>(caret_line_ - scroll_line_) * line_height,
+            2.0f, line_height};
+}
+
+void TextArea::compositionEvent(CompositionEvent& event) {
+    if (!isEnabled() || read_only_) {
+        return;
+    }
+    composition_ = utf8ToWide(event.text());
+    composition_cursor_ =
+        std::clamp(event.cursor(), 0, static_cast<int>(composition_.size()));
+    scrollToCursor();
+    update();
+}
+
 void TextArea::setPlaceholder(std::string placeholder) {
     placeholder_ = utf8ToWide(placeholder);
     update();
@@ -169,6 +198,16 @@ void TextArea::paintEvent(PaintEvent& event) {
                                   .width;
         const float caret_y =
             text_area.y + static_cast<float>(caret_line_ - scroll_line_) * line_height;
+        if (!composition_.empty()) {
+            const std::string composition_text = wideToUtf8(composition_);
+            const Size composition_size = painter.measureText(composition_text, font());
+            painter.drawText({caret_x, caret_y, text_area.right() - caret_x, line_height},
+                             composition_text, font(), current_theme.palette.accent,
+                             TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, false);
+            painter.drawLine({caret_x, caret_y + line_height - 1.0f},
+                             {caret_x + composition_size.width, caret_y + line_height - 1.0f},
+                             current_theme.palette.accent);
+        }
         painter.drawLine({caret_x, caret_y}, {caret_x, caret_y + line_height},
                          current_theme.palette.text, 1.5f);
     }
@@ -326,6 +365,8 @@ void TextArea::textInputEvent(TextInputEvent& event) {
     if (read_only_ || !isEnabled()) {
         return;
     }
+    composition_.clear();
+    composition_cursor_ = 0;
     const std::wstring input = utf8ToWide(event.text());
     if (input.empty()) {
         return;
@@ -353,6 +394,8 @@ void TextArea::focusInEvent(FocusEvent& event) {
 }
 
 void TextArea::focusOutEvent(FocusEvent& event) {
+    composition_.clear();
+    composition_cursor_ = 0;
     Widget::focusOutEvent(event);
     update();
 }

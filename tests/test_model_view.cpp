@@ -169,3 +169,70 @@ TEST_CASE("direct2d_text_opt_in_renders") {
 }
 
 
+
+TEST_CASE("table_view.inline_cell_editing") {
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({10.0f, 10.0f, 400.0f, 300.0f});
+
+    class EditableModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 1; }
+        [[nodiscard]] int columnCount() const override { return 2; }
+        [[nodiscard]] std::string cellText(int row, int column) const override {
+            return cells[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)];
+        }
+        [[nodiscard]] std::string headerText(int column) const override {
+            return column == 0 ? "Name" : "Value";
+        }
+        bool setCellText(int row, int column, std::string text) override {
+            cells[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)] = std::move(text);
+            return true;
+        }
+        std::array<std::array<std::string, 2>, 1> cells{{{{"old", "value"}}}};
+    };
+
+    auto model = std::make_shared<EditableModel>();
+    table.setModel(model);
+    table.setEditable(true);
+    CHECK(table.isEditable());
+
+    int edited_row = -1;
+    int edited_column = -1;
+    table.cellEdited.connect([&](int row, int column, std::string) {
+        edited_row = row;
+        edited_column = column;
+    });
+
+    const ui::Point cell = table.mapToWindow({100.0f, 48.0f});
+    window.dispatchMouseDoubleClick(cell);
+    window.dispatchTextInput("X");
+    window.dispatchKeyPress(ui::Key::Enter);
+    CHECK_EQ(model->cells[0][0], std::string("oldX"));
+    CHECK_EQ(edited_row, 0);
+    CHECK_EQ(edited_column, 0);
+}
+
+TEST_CASE("tree_view.inline_rename") {
+    ui::Window window(makeOptions());
+    auto& tree = window.content().emplaceChild<ui::TreeView>();
+    tree.setGeometry({10.0f, 10.0f, 320.0f, 240.0f});
+    tree.root().setExpanded(true);
+    ui::TreeNode& child = tree.root().addChild("child");
+    tree.setEditable(true);
+    CHECK(tree.isEditable());
+
+    bool renamed = false;
+    tree.nodeRenamed.connect([&](ui::TreeNode* node, std::string text) {
+        if (node == &child && text == "childX") {
+            renamed = true;
+        }
+    });
+
+    const ui::Point target = tree.mapToWindow({60.0f, 42.0f});
+    window.dispatchMouseDoubleClick(target);
+    window.dispatchTextInput("X");
+    window.dispatchKeyPress(ui::Key::Enter);
+    CHECK_EQ(child.text(), std::string("childX"));
+    CHECK(renamed);
+}

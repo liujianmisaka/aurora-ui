@@ -46,6 +46,15 @@ public:
 
     virtual void sort(int column, bool ascending) { (void)column; (void)ascending; }
 
+    // Optional editing hook. Return true when the model accepted the new value;
+    // TableView then refreshes and emits cellEdited. Default is read-only.
+    virtual bool setCellText(int row, int column, std::string text) {
+        (void)row;
+        (void)column;
+        (void)text;
+        return false;
+    }
+
     // Emitted when row/cell data changes; TableView refreshes automatically.
 
     void notifyChanged() { changed.emit(); }
@@ -82,6 +91,18 @@ public:
 
     [[nodiscard]] float rowHeight() const noexcept { return row_height_; }
 
+    // Inline cell editing on double click / beginEdit(). The editor is a child
+    // TextBox overlay; commit calls TableModel::setCellText().
+    void setEditable(bool editable);
+
+    [[nodiscard]] bool isEditable() const noexcept { return editable_; }
+
+    void beginEdit(int row, int column);
+
+    void commitEdit();
+
+    void cancelEdit();
+
 
 
     [[nodiscard]] Size sizeHint() const override;
@@ -93,6 +114,8 @@ public:
     Signal<void(int)> currentChanged;
 
     Signal<void(int)> rowActivated;
+
+    Signal<void(int, int, std::string)> cellEdited;
 
 
 
@@ -116,6 +139,10 @@ private:
 
     void scrollToCurrent();
 
+    void finishEditing(bool commit);
+
+    [[nodiscard]] Rect cellRect(int row, int column) const;
+
 
 
     std::shared_ptr<TableModel> model_;
@@ -125,6 +152,14 @@ private:
     int current_row_ = -1;
 
     int first_visible_row_ = 0;
+
+    bool editable_ = false;
+
+    TextBox* editor_ = nullptr;
+
+    int edit_row_ = -1;
+
+    int edit_column_ = -1;
 
     float row_height_ = 30.0f;
 
@@ -206,6 +241,17 @@ public:
 
     [[nodiscard]] float rowHeight() const noexcept { return row_height_; }
 
+    // Inline rename on double click / beginEdit(). Editor is a TextBox overlay.
+    void setEditable(bool editable);
+
+    [[nodiscard]] bool isEditable() const noexcept { return editable_; }
+
+    void beginEdit(TreeNode* node);
+
+    void commitEdit();
+
+    void cancelEdit();
+
 
 
     [[nodiscard]] Size sizeHint() const override;
@@ -216,11 +262,15 @@ public:
 
     Signal<void(TreeNode*)> currentChanged;
 
+    Signal<void(TreeNode*, std::string)> nodeRenamed;
+
 
 
 protected:
 
     void mousePressEvent(MouseEvent& event) override;
+
+    void mouseDoubleClickEvent(MouseEvent& event) override;
 
     void wheelEvent(WheelEvent& event) override;
 
@@ -246,6 +296,8 @@ private:
 
     void toggleNode(TreeNode& node);
 
+    void finishEditing(bool commit);
+
     void scrollToCurrent();
 
 
@@ -258,6 +310,12 @@ private:
 
     float row_height_ = 28.0f;
 
+    bool editable_ = false;
+
+    TextBox* editor_ = nullptr;
+
+    TreeNode* edit_node_ = nullptr;
+
     mutable std::vector<VisibleRow> rows_cache_;
 
 };
@@ -269,5 +327,6 @@ private:
 
 
 }  // export
+
 
 

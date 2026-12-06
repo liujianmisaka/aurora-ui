@@ -41,6 +41,73 @@ void TableView::setModel(std::shared_ptr<TableModel> model) {
     update();
 }
 
+void TableView::setEditable(bool editable) {
+    editable_ = editable;
+    if (!editable_) {
+        finishEditing(false);
+    }
+}
+
+Rect TableView::cellRect(int row, int column) const {
+    const Rect area = rect();
+    const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 1;
+    if (column < 0 || column >= columns) {
+        return {};
+    }
+    const float column_width = area.width / static_cast<float>(columns);
+    const float y = area.y + kHeaderHeight +
+                    static_cast<float>(row - first_visible_row_) * row_height_;
+    return {area.x + static_cast<float>(column) * column_width, y, column_width, row_height_};
+}
+
+void TableView::beginEdit(int row, int column) {
+    if (!editable_ || model_ == nullptr || row < 0 || row >= model_->rowCount()) {
+        return;
+    }
+    if (column < 0 || column >= model_->columnCount()) {
+        return;
+    }
+    finishEditing(false);
+    setCurrentRow(row);
+    edit_row_ = row;
+    edit_column_ = column;
+    editor_ = &emplaceChild<TextBox>(model_->cellText(row, column));
+    editor_->setGeometry(cellRect(row, column));
+    editor_->submitted.connect([this] { commitEdit(); });
+    editor_->setFocus();
+    update();
+}
+
+void TableView::finishEditing(bool commit) {
+    if (editor_ == nullptr) {
+        return;
+    }
+    TextBox* editor = editor_;
+    editor_ = nullptr;
+    const std::string value = editor->text();
+    const int row = edit_row_;
+    const int column = edit_column_;
+    edit_row_ = -1;
+    edit_column_ = -1;
+    editor->hide();
+    editor->deleteLater();
+    if (commit && model_ != nullptr && row >= 0 && column >= 0) {
+        if (model_->setCellText(row, column, value)) {
+            refresh();
+        }
+        cellEdited.emit(row, column, value);
+    }
+    update();
+}
+
+void TableView::commitEdit() {
+    finishEditing(true);
+}
+
+void TableView::cancelEdit() {
+    finishEditing(false);
+}
+
 void TableView::refresh() {
     clampCurrentRow();
     update();
@@ -178,7 +245,17 @@ void TableView::mousePressEvent(MouseEvent& event) {
 void TableView::mouseDoubleClickEvent(MouseEvent& event) {
     const int row = rowAt(event.position());
     if (row >= 0) {
+        const Rect area = rect();
+        const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 1;
+        const float column_width = area.width / static_cast<float>(columns);
+        const int column = std::clamp(
+            static_cast<int>((event.position().x - area.x) / std::max(1.0f, column_width)), 0,
+            columns - 1);
+        setCurrentRow(row);
         rowActivated.emit(row);
+        if (editable_ && model_ != nullptr) {
+            beginEdit(row, column);
+        }
         event.accept();
     }
     Widget::mouseDoubleClickEvent(event);
@@ -231,3 +308,4 @@ void TableView::keyPressEvent(KeyEvent& event) {
 }
 
 }  // namespace aurora
+
