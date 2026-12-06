@@ -53,6 +53,36 @@ void report(const char* name, const Measurement& measurement) {
                 measurement.total_ms, per_op_us);
 }
 
+template <typename Fn>
+std::vector<double> sample_latencies(int iterations, Fn&& fn) {
+    for (int index = 0; index < 5; ++index) {
+        fn(index);
+    }
+    std::vector<double> samples;
+    samples.reserve(static_cast<std::size_t>(iterations));
+    for (int index = 0; index < iterations; ++index) {
+        const auto start = Clock::now();
+        fn(index);
+        const auto finish = Clock::now();
+        samples.push_back(std::chrono::duration<double, std::milli>(finish - start).count());
+    }
+    std::sort(samples.begin(), samples.end());
+    return samples;
+}
+
+void report_latency(const char* name, const std::vector<double>& samples) {
+    if (samples.empty()) {
+        return;
+    }
+    const auto percentile = [&](double fraction) {
+        const std::size_t index = static_cast<std::size_t>(
+            std::min<double>(fraction, 1.0) * static_cast<double>(samples.size() - 1));
+        return samples[index];
+    };
+    std::printf("%-34s p50 %8.3f ms p95 %8.3f ms max %8.3f ms\n", name, percentile(0.50),
+                percentile(0.95), samples.back());
+}
+
 ui::Panel& makeCard(ui::Panel& grid, const std::string& title, int index) {
     auto& card = grid.emplaceChild<ui::Panel>();
     card.setBackgroundRole(ui::ColorRole::Surface);
@@ -318,6 +348,70 @@ int main() {
                ui::Image image = window.renderToImage(1.0f);
                (void)image;
            }));
+
+    // Direct2D batch backend. Uses the same scene and render-target size so the
+    // numbers are directly comparable with the GDI+ rows above.
+    {
+        ui::WindowOptions d2d_options = options;
+        d2d_options.direct2d_text = true;
+        ui::Window d2d_window(d2d_options);
+        d2d_window.setContent(buildScene());
+        const ui::Size d2d_client = d2d_window.size();
+        ui::Image d2d_target = ui::Image::create(static_cast<int>(d2d_client.width),
+                                                 static_cast<int>(d2d_client.height));
+        if (!d2d_target.isNull()) {
+            (void)d2d_window.renderInto(d2d_target, 1.0f);
+            report("d2d_paint_only_1x", measure(60, [&](int) {
+                       (void)d2d_window.renderInto(d2d_target, 1.0f);
+                   }));
+            report_latency("d2d_paint_only_latency",
+                           sample_latencies(40, [&](int) {
+                               (void)d2d_window.renderInto(d2d_target, 1.0f);
+                           }));
+        }
+
+        auto progress_scene = std::make_unique<ui::Panel>();
+        progress_scene->setBackgroundRole(ui::ColorRole::Window);
+        progress_scene->setPadding(ui::Insets::all(24.0f));
+        progress_scene->setLayout<ui::BoxLayout>(ui::Orientation::Vertical, 12.0f);
+        auto& caption = progress_scene->emplaceChild<ui::Label>("D2D animation progress");
+        caption.setFont(caption.theme().fonts.title);
+        auto& progress = progress_scene->emplaceChild<ui::ProgressBar>();
+        progress.setFixedSize({420.0f, 20.0f});
+        ui::ProgressBar* progress_ptr = &progress;
+        d2d_window.setContent(std::move(progress_scene));
+        if (ui::Image dirty_target = ui::Image::create(static_cast<int>(d2d_client.width),
+                                                       static_cast<int>(d2d_client.height));
+            !dirty_target.isNull()) {
+            (void)d2d_window.renderInto(dirty_target, 1.0f);
+            const ui::Rect dirty = progress_ptr->boundsInWindow();
+            report("d2d_progress_tick_dirty", measure(200, [&](int index) {
+                       progress_ptr->setValue(static_cast<float>(index % 100) / 100.0f);
+                       (void)d2d_window.renderInto(dirty_target, dirty, 1.0f);
+                   }));
+            report_latency("d2d_progress_tick_latency",
+                           sample_latencies(100, [&](int index) {
+                               progress_ptr->setValue(static_cast<float>(index % 100) / 100.0f);
+                               (void)d2d_window.renderInto(dirty_target, dirty, 1.0f);
+                           }));
+        }
+    }
+
+    // First frame includes D2D/WIC target creation and glyph/format caches.
+    {
+        ui::WindowOptions first_options = options;
+        first_options.direct2d_text = true;
+        const auto start = Clock::now();
+        ui::Window first_window(first_options);
+        first_window.setContent(buildScene());
+        ui::Image first_target = ui::Image::create(image_width, image_height);
+        if (!first_target.isNull()) {
+            (void)first_window.renderInto(first_target, 1.0f);
+        }
+        const auto finish = Clock::now();
+        std::printf("%-34s one-shot %8.2f ms\n", "d2d_first_frame",
+                    std::chrono::duration<double, std::milli>(finish - start).count());
+    }
 
     report("event_dispatch_mouse_move", measure(20000, [&](int index) {
                const float x = 30.0f + static_cast<float>(index % 1100);
