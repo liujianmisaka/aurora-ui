@@ -34,6 +34,22 @@ bool sameStyle(const TextRun& run, bool bold, bool italic, const std::optional<C
     return run.bold == bold && run.italic == italic && run.color == color;
 }
 
+char lowerAscii(char value) {
+    return value >= 'A' && value <= 'Z' ? static_cast<char>(value - 'A' + 'a') : value;
+}
+
+bool equalsIgnoreCase(std::string_view left, std::string_view right) {
+    if (left.size() != right.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        if (lowerAscii(left[index]) != lowerAscii(right[index])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 }  // namespace
 
 RichTextEditor::RichTextEditor() : Widget("RichTextEditor") {
@@ -44,6 +60,89 @@ void RichTextEditor::setRuns(std::vector<TextRun> runs) {
     runs_ = std::move(runs);
     caret_ = clampPosition({0, 0});
     update();
+}
+
+std::string RichTextEditor::composition() const {
+    return wideToUtf8(composition_);
+}
+
+bool RichTextEditor::findText(std::string_view needle, bool match_case) {
+    if (needle.empty()) {
+        return false;
+    }
+    const std::string flattened = text();
+    std::size_t found = std::string::npos;
+    for (std::size_t index = 0; index + needle.size() <= flattened.size(); ++index) {
+        const std::string_view candidate =
+            std::string_view(flattened).substr(index, needle.size());
+        if (match_case ? candidate == needle : equalsIgnoreCase(candidate, needle)) {
+            found = index;
+            break;
+        }
+    }
+    if (found == std::string::npos) {
+        return false;
+    }
+    setSelectionRange(static_cast<int>(found), static_cast<int>(found + needle.size()));
+    return true;
+}
+
+bool RichTextEditor::findNext(bool match_case) {
+    if (!hasSelection()) {
+        return false;
+    }
+    const std::string needle = selectedText();
+    const int start = std::max(absoluteOffset(anchor_), absoluteOffset(caret_));
+    const std::string flattened = text();
+    if (start >= static_cast<int>(flattened.size())) {
+        return false;
+    }
+    for (int index = start; index + static_cast<int>(needle.size()) <=
+                                  static_cast<int>(flattened.size());
+         ++index) {
+        const std::string_view candidate = std::string_view(flattened).substr(
+            static_cast<std::size_t>(index), needle.size());
+        if (match_case ? candidate == needle : equalsIgnoreCase(candidate, needle)) {
+            setSelectionRange(index, index + static_cast<int>(needle.size()));
+            return true;
+        }
+    }
+    return false;
+}
+
+int RichTextEditor::replaceAll(std::string_view needle, std::string_view replacement,
+                               bool match_case) {
+    if (needle.empty()) {
+        return 0;
+    }
+    const std::string flattened = text();
+    std::string result;
+    int count = 0;
+    std::size_t index = 0;
+    while (index < flattened.size()) {
+        const std::string_view remaining = std::string_view(flattened).substr(index);
+        const bool match =
+            remaining.size() >= needle.size() &&
+            (match_case ? remaining.substr(0, needle.size()) == needle
+                        : equalsIgnoreCase(remaining.substr(0, needle.size()), needle));
+        if (match) {
+            result += replacement;
+            index += needle.size();
+            ++count;
+        } else {
+            result += flattened[index];
+            ++index;
+        }
+    }
+    if (count > 0) {
+        runs_.clear();
+        runs_.push_back(TextRun{.text = std::move(result), .color = color_, .bold = bold_,
+                                .italic = italic_});
+        caret_ = positionAt(static_cast<int>(text().size()));
+        anchor_ = caret_;
+        notifyChanged();
+    }
+    return count;
 }
 
 std::string RichTextEditor::text() const {
@@ -410,6 +509,16 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
                          TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, false);
         x += measured.width;
     }
+    if (hasFocus() && !composition_.empty()) {
+        const std::string composition_text = wideToUtf8(composition_);
+        const Size composition_size = painter.measureText(composition_text, font());
+        painter.drawText({area.x + caretX(), y, composition_size.width + 2.0f, line_height},
+                         composition_text, font(), current_theme.palette.text,
+                         TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, false);
+        painter.drawLine({area.x + caretX(), y + line_height - 1.0f},
+                         {area.x + caretX() + composition_size.width, y + line_height - 1.0f},
+                         current_theme.palette.accent, 1.0f);
+    }
     if (hasFocus()) {
         painter.drawLine({area.x + caretX(), y}, {area.x + caretX(), y + line_height},
                          current_theme.palette.text, 1.5f);
@@ -497,7 +606,20 @@ void RichTextEditor::textInputEvent(TextInputEvent& event) {
     if (!isEnabled() || !hasFocus()) {
         return;
     }
+    composition_.clear();
+    composition_cursor_ = 0;
     insertText(event.text());
+    event.accept();
+}
+
+void RichTextEditor::compositionEvent(CompositionEvent& event) {
+    if (!isEnabled() || !hasFocus()) {
+        return;
+    }
+    composition_ = utf8ToWide(event.text());
+    composition_cursor_ =
+        std::clamp(event.cursor(), 0, static_cast<int>(composition_.size()));
+    update();
     event.accept();
 }
 

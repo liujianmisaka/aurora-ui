@@ -641,3 +641,27 @@ TEST_CASE("controls.dxgi_gpu_adapter_present_smoke") {
     REQUIRE(!image.isNull());
     window.hide();
 }
+
+TEST_CASE("controls.rich_text_ime_and_find_replace") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({10.0f, 10.0f, 320.0f, 36.0f});
+    editor.setRuns({ui::TextRun{.text = "Hello world hello"}});
+    editor.setFocus();
+    window.dispatchComposition("\xE4\xBD\xA0\xE5\xA5\xBD", 2);
+    CHECK(editor.isComposing());
+    CHECK_EQ(editor.composition(), std::string("\xE4\xBD\xA0\xE5\xA5\xBD"));
+    CHECK_EQ(editor.text(), std::string("Hello world hello"));
+    window.dispatchTextInput("\xE4\xBD\xA0\xE5\xA5\xBD");
+    CHECK(!editor.isComposing());
+    CHECK_EQ(editor.text(), std::string("\xE4\xBD\xA0\xE5\xA5\xBDHello world hello"));
+    CHECK(editor.findText("world"));
+    CHECK_EQ(editor.selectedText(), std::string("world"));
+    CHECK(editor.findText("Hello", false));
+    CHECK_EQ(editor.selectedText(), std::string("Hello"));
+    CHECK(editor.findNext(false));
+    CHECK_EQ(editor.selectedText(), std::string("hello"));
+    CHECK_EQ(editor.replaceAll("hello", "bye", false), 2);
+    CHECK_EQ(editor.text(), std::string("\xE4\xBD\xA0\xE5\xA5\xBD") + "bye world bye");
+}
+

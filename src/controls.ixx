@@ -192,6 +192,15 @@ public:
     void setSelectionItalic(bool italic);
     void setSelectionColor(std::optional<Color> color);
 
+    [[nodiscard]] bool wantsImeInput() const noexcept override { return true; }
+    [[nodiscard]] bool isComposing() const noexcept { return !composition_.empty(); }
+    [[nodiscard]] std::string composition() const;
+
+    bool findText(std::string_view needle, bool match_case = false);
+    bool findNext(bool match_case = false);
+    int replaceAll(std::string_view needle, std::string_view replacement,
+                   bool match_case = false);
+
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
 
@@ -203,6 +212,7 @@ protected:
     void mouseReleaseEvent(MouseEvent& event) override;
     void keyPressEvent(KeyEvent& event) override;
     void textInputEvent(TextInputEvent& event) override;
+    void compositionEvent(CompositionEvent& event) override;
     void focusInEvent(FocusEvent& event) override;
     void focusOutEvent(FocusEvent& event) override;
 
@@ -228,6 +238,8 @@ private:
     bool bold_ = false;
     bool italic_ = false;
     std::optional<Color> color_;
+    std::wstring composition_;
+    int composition_cursor_ = 0;
 };
 
 }  // namespace aurora
@@ -1279,6 +1291,7 @@ private:
 
 
 }  // export
+
 
 
 
