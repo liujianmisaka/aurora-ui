@@ -11,7 +11,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **状态**：`v0.4.0`，P0/P1/P2/P3 代码级目标已完成；完整 BiDi、D2D GPU 合成器、拖拽设计器、真实 Narrator/NVDA 验收列为 P4/外部 QA。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；控件与示例按里程碑推进，详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
+> **状态**：`v0.4.0`，P0/P1/P2/P3 代码级目标已完成；P4 进行中；完整 BiDi、D2D GPU 合成器、拖拽设计器、真实 Narrator/NVDA 验收列为 P4/外部 QA。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；控件与示例按里程碑推进，详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
 
 ## 目录
 
@@ -87,11 +87,11 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 插件边界 | ✅ 已实现（基础） | `Plugin` LoadLibrary/GetProcAddress 封装、move-only 生命周期、`aurora_plugin_init` ABI 校验 |
 | 打印预览 | ✅ 已实现（多页） | `PrintPreviewDialog` + `ImageView`、上一页/下一页、`printRequested` |
 | 无障碍工具 | ✅ 已实现（基础） | `uia_audit.exe`：UIA Pattern 审计；`--interactive` 供 Narrator/NVDA 遍历 |
-| 测试套件 | ✅ 已建立 | 自研框架 + **196 用例 / 1717 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **198 用例 / 1729 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 196 用例 / 1717 checks 全绿，gallery 截图人工审查通过。版本：`v0.4.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 198 用例 / 1729 checks 全绿，gallery 截图人工审查通过。版本：`v0.4.0`。
 
 ## 环境要求
 
@@ -480,7 +480,7 @@ aurora-ui/
 ├─ tests/
 │  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
-│  └─ *.cpp                            # 196 用例 / 1717 checks
+│  └─ *.cpp                            # 198 用例 / 1729 checks
 ├─ examples/hello, gallery, sticky_notes, module_demo
 ├─ benchmarks/                         # aurora_benchmarks
 ├─ docs/（01 架构 / 02 快速上手 / 03 控件 / 04 审查 / 05 性能与模块化 / 06 MSVC 工具链与模块）
@@ -599,6 +599,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/15-P2-进度.md](docs/15-P2-进度.md) | i18n、Settings、打印/插件/COM、D2D 的 P2 进度 |
 | [docs/16-P3-进度.md](docs/16-P3-进度.md) | P3 生产硬化进度（D2D 直接绘制等） |
 | [docs/17-P4-P6-路线图.md](docs/17-P4-P6-路线图.md) | P4 生产硬化 / P5 框架服务 / P6 工具链生态的缺失项计划 |
+| [docs/18-P4-进度.md](docs/18-P4-进度.md) | P4 生产硬化实际进度 |
 
 ## 脚本
 
@@ -629,6 +630,8 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
+
 
 
 

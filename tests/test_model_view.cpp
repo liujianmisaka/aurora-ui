@@ -498,3 +498,30 @@ TEST_CASE("table_view.cell_painter_delegate") {
     table.clearCellPainter();
 }
 
+
+TEST_CASE("table_view.paged_model") {
+    class PagedSource final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 250; }
+        [[nodiscard]] int columnCount() const override { return 1; }
+        [[nodiscard]] std::string cellText(int row, int) const override {
+            return std::to_string(row);
+        }
+        [[nodiscard]] std::string headerText(int) const override { return "ID"; }
+    };
+    auto source = std::make_shared<PagedSource>();
+    ui::PagedTableModel paged(source, 100);
+    CHECK_EQ(paged.pageCount(), 3);
+    CHECK_EQ(paged.rowCount(), 100);
+    CHECK_EQ(paged.cellText(0, 0), std::string("0"));
+    paged.setPage(1);
+    CHECK_EQ(paged.rowCount(), 100);
+    CHECK_EQ(paged.cellText(0, 0), std::string("100"));
+    CHECK_EQ(paged.sourceRow(5), 105);
+    paged.setPage(2);
+    CHECK_EQ(paged.rowCount(), 50);
+    CHECK_EQ(paged.cellText(49, 0), std::string("249"));
+    paged.setPageSize(50);
+    CHECK_EQ(paged.pageCount(), 5);
+    CHECK_EQ(paged.page(), 0);
+}

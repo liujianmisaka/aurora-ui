@@ -98,6 +98,36 @@ private:
     ScopedConnection source_changed_;
 };
 
+// Page window over a source model; useful for large result sets.
+class PagedTableModel final : public TableModel {
+public:
+    explicit PagedTableModel(std::shared_ptr<TableModel> source, int page_size = 100);
+
+    void setSource(std::shared_ptr<TableModel> source);
+    void setPageSize(int page_size);
+    [[nodiscard]] int pageSize() const noexcept { return page_size_; }
+
+    void setPage(int page);
+    [[nodiscard]] int page() const noexcept { return page_; }
+    [[nodiscard]] int pageCount() const;
+    void refresh();
+
+    [[nodiscard]] int sourceRow(int page_row) const;
+
+    [[nodiscard]] int rowCount() const override;
+    [[nodiscard]] int columnCount() const override;
+    [[nodiscard]] std::string cellText(int row, int column) const override;
+    [[nodiscard]] std::string headerText(int column) const override;
+    void sort(int column, bool ascending) override;
+    bool setCellText(int row, int column, std::string text) override;
+
+private:
+    std::shared_ptr<TableModel> source_;
+    int page_size_ = 100;
+    int page_ = 0;
+    ScopedConnection source_changed_;
+};
+
 class TableView : public Widget {
 
 public:

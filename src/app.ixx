@@ -222,6 +222,9 @@ struct WindowOptions {
     // and present through the GPU compositor instead of BitBlt.
     bool dxgi_present = false;
 
+    // DXGI adapter index for the presentation device; -1 = default adapter.
+    int gpu_adapter = -1;
+
     // Opt-in Direct2D HwndRenderTarget presentation (GPU composition of the
     // GDI+ backbuffer; mutually exclusive with dxgi_present).
     bool d2d_present = false;
@@ -721,6 +724,7 @@ private:
 
 
 }  // export
+
 
 
 
