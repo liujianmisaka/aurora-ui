@@ -108,6 +108,26 @@ private:
     std::optional<ColorRole> color_role_;
 };
 
+// Simple image display widget used by print preview and image viewers.
+class ImageView final : public Widget {
+public:
+    ImageView();
+    ~ImageView() override = default;
+
+    void setImage(Image image);
+    [[nodiscard]] const Image& image() const noexcept { return image_; }
+
+    void setStretch(bool stretch);
+    [[nodiscard]] bool stretch() const noexcept { return stretch_; }
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+private:
+    Image image_;
+    bool stretch_ = true;
+};
+
 }  // namespace aurora
 
 // ===== widgets/rich_text.hpp =====

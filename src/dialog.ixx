@@ -121,6 +121,20 @@ private:
 
 };
 
+// One-page print preview: renders the source window into an ImageView and
+// exposes a Print action for the caller.
+class PrintPreviewDialog final : public Dialog {
+public:
+    explicit PrintPreviewDialog(Window& source, std::string title = "Print Preview");
+
+    [[nodiscard]] const Image& previewImage() const noexcept { return preview_; }
+
+    Signal<void()> printRequested;
+
+private:
+    Image preview_;
+    ImageView* view_ = nullptr;
+};
 
 
 enum class MessageBoxButtons : std::uint8_t {

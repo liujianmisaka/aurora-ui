@@ -480,3 +480,19 @@ TEST_CASE("controls.window_fade_transition") {
     ui::tickAnimations(std::chrono::milliseconds{60});
     CHECK_NEAR(window.opacity(), 0.0f, 1.0e-6f);
 }
+
+TEST_CASE("controls.print_preview_dialog") {
+    ui::Window source(makeOptions());
+    auto& label = source.content().emplaceChild<ui::Label>("Preview source");
+    label.setGeometry({10.0f, 10.0f, 200.0f, 24.0f});
+    ui::PrintPreviewDialog dialog(source);
+    CHECK(!dialog.previewImage().isNull());
+    const ui::Image image = dialog.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+
+    ui::ImageView view;
+    view.setImage(dialog.previewImage());
+    view.setStretch(false);
+    CHECK(!view.image().isNull());
+    CHECK(!view.stretch());
+}
