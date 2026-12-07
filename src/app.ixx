@@ -208,6 +208,10 @@ struct WindowOptions {
 
     bool direct2d_text = false;
 
+    // Opt-in DXGI presentation: upload the GDI+ backbuffer to a D3D11 texture
+    // and present through the GPU compositor instead of BitBlt.
+    bool dxgi_present = false;
+
 };
 
 
@@ -563,6 +567,7 @@ private:
 
 
 }  // export
+
 
 
 

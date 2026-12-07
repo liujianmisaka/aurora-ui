@@ -847,6 +847,7 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
     std::filesystem::path screenshot_dir;
     std::filesystem::path style_path;
     bool direct2d = false;
+    bool dxgi = false;
     for (std::size_t index = 0; index < args.size(); ++index) {
         if (args[index] == "--screenshot" && index + 1 < args.size()) {
             screenshot_dir = args[index + 1];
@@ -874,6 +875,7 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
             .resizable = true,
             .centered = true,
             .direct2d_text = direct2d,
+            .dxgi_present = dxgi,
         });
         auto gallery = std::make_unique<GalleryRoot>(window);
         GalleryRoot* gallery_ptr = gallery.get();
@@ -891,4 +893,5 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
         return 1;
     }
 }
+
 

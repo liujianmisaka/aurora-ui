@@ -440,3 +440,18 @@ TEST_CASE("controls.cxx_api_version") {
     static_assert(ui::kCxxApiVersion == 400);
     CHECK_EQ(ui::kCxxApiVersion, 400u);
 }
+
+TEST_CASE("controls.dxgi_present_smoke") {
+    ui::WindowOptions options = makeOptions();
+    options.dxgi_present = true;
+    ui::Window window(options);
+    auto& label = window.content().emplaceChild<ui::Label>("DXGI present");
+    label.setGeometry({10.0f, 10.0f, 200.0f, 24.0f});
+    window.show();
+    if (auto* application = ui::Application::instance(); application != nullptr) {
+        (void)application->processEvents();
+    }
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    window.hide();
+}

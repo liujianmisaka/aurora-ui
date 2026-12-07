@@ -81,11 +81,11 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 模块化构建 | ✅ 已实现 | 聚合 `export module aurora;` + 12 个分层 module partitions（core/events/system/animation/paint/theme/layout/widget/controls/model_view/app/dialog）+ 独立稳定 ABI 模块 `aurora.abi`；`src/**/*.cpp` 全部是 module implementation units |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
 | Aurora Notes 看板示例 | ✅ 已实现 | `sticky_notes.exe`：三列看板、卡片拖放/滚动、选中编辑、增删/移动、`%APPDATA%/AuroraNotes/board.dat` 本地持久化；`--screenshot <path>` 离屏截图 |
-| 测试套件 | ✅ 已建立 | 自研框架 + **165 用例 / 1590 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **166 用例 / 1591 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 165 用例 / 1590 checks 全绿，gallery 截图人工审查通过。版本：`v0.4.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 166 用例 / 1591 checks 全绿，gallery 截图人工审查通过。版本：`v0.4.0`。
 
 ## 环境要求
 
@@ -127,7 +127,7 @@ cmake --build --preset msvc
 # 7. 生成 Aurora Notes 离线截图
 .\build\msvc\bin\sticky_notes.exe --screenshot build\sticky-shots
 
-# 8. 运行测试（165 用例 + module smoke + module gate + Aurora Notes smoke）
+# 8. 运行测试（166 用例 + module smoke + module gate + Aurora Notes smoke）
 ctest --preset msvc
 
 # 9. Release 构建与性能基准
@@ -474,7 +474,7 @@ aurora-ui/
 ├─ tests/
 │  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
-│  └─ *.cpp                            # 165 用例 / 1590 checks
+│  └─ *.cpp                            # 166 用例 / 1591 checks
 ├─ examples/hello, gallery, sticky_notes, module_demo
 ├─ benchmarks/                         # aurora_benchmarks
 ├─ docs/（01 架构 / 02 快速上手 / 03 控件 / 04 审查 / 05 性能与模块化 / 06 MSVC 工具链与模块）
@@ -516,7 +516,7 @@ aurora-ui/
 | 控件广度 | 数百个类、完整生态 | 原生控件封装 + 文档/视图/Ribbon | 约 25 个基础控件；无富文本/图表/媒体 |
 | 布局 | QLayout + sizePolicy | 手写 `OnSize` | Constraints + measure/arrange，简化 stretch/alignment |
 | 文本/IME | 成熟富文本、i18n、无障碍 | 原生控件 + 系统 IME | DirectWrite 布局/回退、组合串/候选窗；缺 BiDi/字形簇/富文本 |
-| 渲染 | 多后端 + 合成器 | GDI 为主 | GDI+ 默认；D2D WIC 批处理 opt-in；无 GPU/动画 |
+| 渲染 | 多后端 + 合成器 | GDI 为主 | GDI+ 默认；D2D WIC 批处理 opt-in；DXGI GPU 呈现 opt-in；无 D2D 硬件绘制/合成器 |
 | 无障碍 | 完整 UIA/QML 无障碍 | 原生控件 UIA | UIA fragment + 部分 Pattern；缺屏幕阅读器验收 |
 | 框架服务 | 网络/SQL/多媒体/i18n/插件 | 文档视图/OLE/打印 | 核心 UI + Timer/clipboard；其余应用自写 |
 | 工具链 | Designer/Creator/部署 | 资源编辑器/VS | 无设计器；MSVC + Ninja + modules |
@@ -620,6 +620,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 

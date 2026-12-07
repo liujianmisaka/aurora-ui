@@ -12,6 +12,8 @@ module;
 #include <objbase.h>
 #include <uiautomationcore.h>
 #include <uiautomationcoreapi.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
 
 module aurora;
 
@@ -154,6 +156,158 @@ struct Window::Impl {
     wchar_t pending_high_surrogate = 0;
     // UI Automation root provider, created lazily on WM_GETOBJECT.
     void* uia_provider = nullptr;
+    // Optional DXGI presentation resources, created lazily.
+    ID3D11Device* d3d_device = nullptr;
+    ID3D11DeviceContext* d3d_context = nullptr;
+    IDXGISwapChain1* swap_chain = nullptr;
+    ID3D11Texture2D* upload_texture = nullptr;
+    int swap_width = 0;
+    int swap_height = 0;
+
+    void releaseDxgi() {
+        if (upload_texture != nullptr) {
+            upload_texture->Release();
+            upload_texture = nullptr;
+        }
+        if (swap_chain != nullptr) {
+            swap_chain->Release();
+            swap_chain = nullptr;
+        }
+        if (d3d_context != nullptr) {
+            d3d_context->Release();
+            d3d_context = nullptr;
+        }
+        if (d3d_device != nullptr) {
+            d3d_device->Release();
+            d3d_device = nullptr;
+        }
+        swap_width = 0;
+        swap_height = 0;
+    }
+
+    bool presentWithDxgi(Gdiplus::Bitmap* bitmap, int width, int height) {
+        if (hwnd == nullptr || bitmap == nullptr || width <= 0 || height <= 0) {
+            return false;
+        }
+        if (d3d_device == nullptr) {
+            D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1,
+                                          D3D_FEATURE_LEVEL_10_0};
+            D3D_FEATURE_LEVEL selected = D3D_FEATURE_LEVEL_11_0;
+            HRESULT result = ::D3D11CreateDevice(
+                nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                levels, static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &d3d_device,
+                &selected, &d3d_context);
+            if (FAILED(result)) {
+                result = ::D3D11CreateDevice(
+                    nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    levels, static_cast<UINT>(std::size(levels)), D3D11_SDK_VERSION, &d3d_device,
+                    &selected, &d3d_context);
+            }
+            if (FAILED(result) || d3d_device == nullptr) {
+                releaseDxgi();
+                return false;
+            }
+        }
+        if (swap_chain == nullptr) {
+            IDXGIDevice* dxgi_device = nullptr;
+            IDXGIAdapter* adapter = nullptr;
+            IDXGIFactory2* factory = nullptr;
+            HRESULT result = d3d_device->QueryInterface(IID_PPV_ARGS(&dxgi_device));
+            if (SUCCEEDED(result) && dxgi_device != nullptr) {
+                result = dxgi_device->GetAdapter(&adapter);
+            }
+            if (SUCCEEDED(result) && adapter != nullptr) {
+                result = adapter->GetParent(IID_PPV_ARGS(&factory));
+            }
+            if (SUCCEEDED(result) && factory != nullptr) {
+                DXGI_SWAP_CHAIN_DESC1 description{};
+                description.Width = static_cast<UINT>(width);
+                description.Height = static_cast<UINT>(height);
+                description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                description.SampleDesc.Count = 1;
+                description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+                description.BufferCount = 2;
+                description.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+                description.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+                result = factory->CreateSwapChainForHwnd(d3d_device, hwnd, &description, nullptr,
+                                                         nullptr, &swap_chain);
+            }
+            if (factory != nullptr) {
+                factory->Release();
+            }
+            if (adapter != nullptr) {
+                adapter->Release();
+            }
+            if (dxgi_device != nullptr) {
+                dxgi_device->Release();
+            }
+            if (FAILED(result) || swap_chain == nullptr) {
+                releaseDxgi();
+                return false;
+            }
+            swap_width = width;
+            swap_height = height;
+        }
+        if (swap_width != width || swap_height != height) {
+            if (upload_texture != nullptr) {
+                upload_texture->Release();
+                upload_texture = nullptr;
+            }
+            if (FAILED(swap_chain->ResizeBuffers(0, static_cast<UINT>(width),
+                                                 static_cast<UINT>(height), DXGI_FORMAT_UNKNOWN, 0))) {
+                releaseDxgi();
+                return false;
+            }
+            swap_width = width;
+            swap_height = height;
+        }
+        if (upload_texture == nullptr) {
+            D3D11_TEXTURE2D_DESC description{};
+            description.Width = static_cast<UINT>(width);
+            description.Height = static_cast<UINT>(height);
+            description.MipLevels = 1;
+            description.ArraySize = 1;
+            description.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+            description.SampleDesc.Count = 1;
+            description.Usage = D3D11_USAGE_STAGING;
+            description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+            if (FAILED(d3d_device->CreateTexture2D(&description, nullptr, &upload_texture))) {
+                releaseDxgi();
+                return false;
+            }
+        }
+        Gdiplus::Rect lock_rect(0, 0, width, height);
+        Gdiplus::BitmapData data{};
+        if (bitmap->LockBits(&lock_rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &data) !=
+            Gdiplus::Ok) {
+            return false;
+        }
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        const bool mapped_ok =
+            SUCCEEDED(d3d_context->Map(upload_texture, 0, D3D11_MAP_WRITE, 0, &mapped));
+        if (mapped_ok) {
+            const auto* source = static_cast<const std::uint8_t*>(data.Scan0);
+            auto* destination = static_cast<std::uint8_t*>(mapped.pData);
+            const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
+            for (int row = 0; row < height; ++row) {
+                std::memcpy(destination + static_cast<std::size_t>(row) * mapped.RowPitch,
+                            source + static_cast<std::size_t>(row) * static_cast<std::size_t>(data.Stride),
+                            row_bytes);
+            }
+            d3d_context->Unmap(upload_texture, 0);
+        }
+        bitmap->UnlockBits(&data);
+        if (!mapped_ok) {
+            return false;
+        }
+        ID3D11Texture2D* swap_buffer = nullptr;
+        if (FAILED(swap_chain->GetBuffer(0, IID_PPV_ARGS(&swap_buffer))) || swap_buffer == nullptr) {
+            return false;
+        }
+        d3d_context->CopyResource(swap_buffer, upload_texture);
+        swap_buffer->Release();
+        return SUCCEEDED(swap_chain->Present(1, 0));
+    }
 };
 
 LRESULT CALLBACK detail::WindowPrivate::wndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -243,6 +397,7 @@ Window::~Window() {
         return;
     }
     destroyNative();
+    impl_->releaseDxgi();
     if (impl_->content) {
         impl_->content->detachFromWindow();
     }
@@ -722,6 +877,11 @@ void Window::paintNative(void* native_dc) {
     impl_->dirty_full = false;
     impl_->dirty = {};
     paintScene(static_cast<void*>(impl_->backbuffer_graphics.get()), impl_->scale, dirty);
+
+    if (impl_->options.dxgi_present &&
+        impl_->presentWithDxgi(impl_->backbuffer.get(), pixel_width, pixel_height)) {
+        return;
+    }
 
     // Blit only the dirty rectangle instead of the whole backbuffer. This is
     // the common case for animations (progress bars, sliders, caret blinking).
@@ -1335,6 +1495,7 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
             impl_->focus_widget = nullptr;
             impl_->backbuffer_graphics.reset();
             impl_->backbuffer.reset();
+            impl_->releaseDxgi();
             impl_->backbuffer_width = 0;
             impl_->backbuffer_height = 0;
             impl_->dirty_full = true;
@@ -1647,6 +1808,9 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+
+
+
 
 
 

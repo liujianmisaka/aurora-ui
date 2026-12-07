@@ -132,6 +132,8 @@ target_link_libraries(aurora PUBLIC
     imm32
     dwrite
     d2d1
+    d3d11
+    dxgi
     uiautomationcore
     windowscodecs
     msimg32)
@@ -254,6 +256,7 @@ set(CPACK_PACKAGE_FILE_NAME "aurora-ui-${PROJECT_VERSION}-win64")
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/package")
 include(CPack)
+
 
 
 
