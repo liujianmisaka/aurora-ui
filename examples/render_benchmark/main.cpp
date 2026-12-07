@@ -26,6 +26,14 @@ int run() {
                            static_cast<float>((index / 8) % 6) * 100.0f + 10.0f, 90.0f, 20.0f});
     }
 
+    const std::vector<aurora::GpuAdapterInfo> adapters = aurora::enumerateGpuAdapters();
+    std::printf("gpu_adapters=%zu\n", adapters.size());
+    for (const aurora::GpuAdapterInfo& adapter : adapters) {
+        std::printf("adapter=%s software=%d dedicated=%llu\n", adapter.name.c_str(),
+                    adapter.software ? 1 : 0,
+                    static_cast<unsigned long long>(adapter.dedicated_video_memory));
+    }
+
     const std::array<float, 5> scales{1.0f, 1.25f, 1.5f, 2.0f, 2.5f};
     std::printf("widgets=601\n");
     for (float scale : scales) {
@@ -51,3 +59,4 @@ int main() {
         return 1;
     }
 }
+

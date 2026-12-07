@@ -591,3 +591,11 @@ TEST_CASE("controls.rich_text_selection_formatting") {
     const ui::Image image = window.renderToImage(1.0f);
     REQUIRE(!image.isNull());
 }
+
+TEST_CASE("controls.gpu_adapter_enumeration") {
+    const std::vector<ui::GpuAdapterInfo> adapters = ui::enumerateGpuAdapters();
+    CHECK(!adapters.empty());
+    for (const ui::GpuAdapterInfo& adapter : adapters) {
+        CHECK(!adapter.name.empty());
+    }
+}

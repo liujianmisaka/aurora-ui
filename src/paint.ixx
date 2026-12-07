@@ -191,6 +191,15 @@ namespace aurora {
 
 struct D2DRendererImpl;
 
+struct GpuAdapterInfo {
+    std::string name;
+    std::uint64_t dedicated_video_memory = 0;
+    std::uint64_t shared_system_memory = 0;
+    bool software = false;
+};
+
+[[nodiscard]] std::vector<GpuAdapterInfo> enumerateGpuAdapters();
+
 // Direct2D HwndRenderTarget vector/text renderer for custom GPU-drawn
 // surfaces. Coordinates are physical pixels; colors are straight alpha.
 class D2DRenderer final {
@@ -380,5 +389,6 @@ private:
 
 
 }  // export
+
 
 
