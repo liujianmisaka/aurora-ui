@@ -65,3 +65,27 @@ TEST_CASE("i18n.widget_retranslate") {
     CHECK_EQ(button.text(), std::string("你好"));
     ui::translator().setLanguage("en");
 }
+
+TEST_CASE("i18n.window_title_key") {
+    ui::translator().addCatalog("en", {{"title", "English title"}});
+    ui::translator().addCatalog("zh", {{"title", "中文标题"}});
+    ui::Window window(ui::WindowOptions{
+        .title = "i18n",
+        .size = {320.0f, 200.0f},
+        .minimumSize = {160.0f, 120.0f},
+        .resizable = false,
+        .centered = false,
+        .startMaximized = false,
+        .darkTitleBar = false,
+        .frame = ui::WindowFrame::Standard,
+        .topMost = false,
+        .toolWindow = true,
+    });
+    window.setTitleKey("title");
+    CHECK_EQ(window.title(), std::string("English title"));
+    if (auto* application = ui::Application::instance(); application != nullptr) {
+        application->setLanguage("zh");
+    }
+    CHECK_EQ(window.title(), std::string("中文标题"));
+    ui::translator().setLanguage("en");
+}

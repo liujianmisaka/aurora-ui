@@ -135,6 +135,7 @@ struct Window::Impl {
     bool modal_running = false;
     bool force_close = false;
     float opacity = 1.0f;
+    std::string title_key;
     bool layout_requested = true;
     bool layout_busy = false;
     bool dirty_full = true;
@@ -678,9 +679,23 @@ const Theme& Window::theme() const {
 }
 
 void Window::retranslate() {
+    if (!impl_->title_key.empty()) {
+        setTitle(tr(impl_->title_key));
+    }
     if (impl_->content) {
         impl_->content->forEachPreorder([](Widget& widget) { widget.retranslate(); });
     }
+}
+
+void Window::setTitleKey(std::string key) {
+    impl_->title_key = std::move(key);
+    if (!impl_->title_key.empty()) {
+        setTitle(tr(impl_->title_key));
+    }
+}
+
+const std::string& Window::titleKey() const noexcept {
+    return impl_->title_key;
 }
 
 void Window::applyTheme() {
@@ -1955,6 +1970,7 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+
 
 
 

@@ -328,6 +328,9 @@ public:
 
     void setTitle(std::string title);
 
+    void setTitleKey(std::string key);
+    [[nodiscard]] const std::string& titleKey() const noexcept;
+
     // Client area in DIPs.
 
     [[nodiscard]] Size size() const noexcept;
@@ -635,6 +638,7 @@ private:
 
 
 }  // export
+
 
 
 
