@@ -217,6 +217,13 @@ public:
 
     void resetColumnWidths();
 
+    // Visual column reordering. Cell/editor APIs still use model columns.
+    void moveColumn(int from_visual, int to_visual);
+
+    void resetColumnOrder();
+
+    [[nodiscard]] std::vector<int> columnOrder() const;
+
     [[nodiscard]] bool isSortingEnabled() const noexcept { return sorting_enabled_; }
 
     [[nodiscard]] int sortColumn() const noexcept { return sort_column_; }
@@ -271,7 +278,13 @@ private:
 
     [[nodiscard]] float columnWidthFor(int column) const;
 
-    [[nodiscard]] float columnOffsetFor(int column) const;
+    [[nodiscard]] float columnOffsetForVisual(int visual_column) const;
+
+    [[nodiscard]] int modelColumnForVisual(int visual_column) const;
+
+    [[nodiscard]] int visualColumnForModel(int model_column) const;
+
+    void ensureColumnOrder() const;
 
 
 
@@ -286,6 +299,8 @@ private:
     CellPainter cell_painter_;
 
     std::vector<float> column_widths_;
+
+    mutable std::vector<int> column_order_;
 
     ScopedConnection model_changed_connection_;
 

@@ -65,7 +65,7 @@ Rect TableView::cellRect(int row, int column) const {
     const float width = columnWidthFor(column);
     const float y = area.y + kHeaderHeight +
                     static_cast<float>(row - first_visible_row_) * row_height_;
-    return {area.x + columnOffsetFor(column), y, width, row_height_};
+    return {area.x + columnOffsetForVisual(visualColumnForModel(column)), y, width, row_height_};
 }
 
 float TableView::columnWidthFor(int column) const {
@@ -81,12 +81,64 @@ float TableView::columnWidthFor(int column) const {
     return area.width / static_cast<float>(columns);
 }
 
-float TableView::columnOffsetFor(int column) const {
+float TableView::columnOffsetForVisual(int visual_column) const {
     float offset = 0.0f;
-    for (int index = 0; index < column; ++index) {
-        offset += columnWidthFor(index);
+    for (int index = 0; index < visual_column; ++index) {
+        offset += columnWidthFor(modelColumnForVisual(index));
     }
     return offset;
+}
+
+void TableView::ensureColumnOrder() const {
+    const int columns = model_ != nullptr ? model_->columnCount() : 0;
+    if (static_cast<int>(column_order_.size()) != columns) {
+        column_order_.resize(static_cast<std::size_t>(columns));
+        for (int index = 0; index < columns; ++index) {
+            column_order_[static_cast<std::size_t>(index)] = index;
+        }
+    }
+}
+
+int TableView::modelColumnForVisual(int visual_column) const {
+    ensureColumnOrder();
+    if (visual_column < 0 || visual_column >= static_cast<int>(column_order_.size())) {
+        return -1;
+    }
+    return column_order_[static_cast<std::size_t>(visual_column)];
+}
+
+int TableView::visualColumnForModel(int model_column) const {
+    ensureColumnOrder();
+    for (int index = 0; index < static_cast<int>(column_order_.size()); ++index) {
+        if (column_order_[static_cast<std::size_t>(index)] == model_column) {
+            return index;
+        }
+    }
+    return 0;
+}
+
+void TableView::moveColumn(int from_visual, int to_visual) {
+    const int columns = model_ != nullptr ? model_->columnCount() : 0;
+    if (from_visual < 0 || to_visual < 0 || from_visual >= columns || to_visual >= columns ||
+        from_visual == to_visual) {
+        return;
+    }
+    ensureColumnOrder();
+    const int moved = column_order_[static_cast<std::size_t>(from_visual)];
+    column_order_.erase(column_order_.begin() + from_visual);
+    column_order_.insert(column_order_.begin() + to_visual, moved);
+    update();
+}
+
+void TableView::resetColumnOrder() {
+    column_order_.clear();
+    ensureColumnOrder();
+    update();
+}
+
+std::vector<int> TableView::columnOrder() const {
+    ensureColumnOrder();
+    return column_order_;
 }
 
 void TableView::setColumnWidth(int column, float width) {
@@ -352,8 +404,10 @@ void TableView::paintEvent(PaintEvent& event) {
     painter.drawLine({area.x, header.bottom() - 0.5f}, {area.right(), header.bottom() - 0.5f},
                      current_theme.palette.separator);
     if (model_ != nullptr && columns > 0) {
-        for (int column = 0; column < columns; ++column) {
-            const Rect cell{area.x + columnOffsetFor(column), area.y, columnWidthFor(column), kHeaderHeight};
+        for (int visual = 0; visual < columns; ++visual) {
+            const int column = modelColumnForVisual(visual);
+            const Rect cell{area.x + columnOffsetForVisual(visual), area.y,
+                            columnWidthFor(column), kHeaderHeight};
             std::string title = model_->headerText(column);
             if (sorting_enabled_ && sort_column_ == column) {
                 title += sort_ascending_ ? "  ↑" : "  ↓";
@@ -361,7 +415,7 @@ void TableView::paintEvent(PaintEvent& event) {
             painter.drawText(cell.deflated(Insets::all(kCellPadding)), title,
                              current_theme.fonts.bodyStrong, current_theme.palette.textSecondary,
                              TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
-            if (column + 1 < columns) {
+            if (visual + 1 < columns) {
                 painter.drawLine({cell.right() - 0.5f, area.y + 6.0f},
                                  {cell.right() - 0.5f, header.bottom() - 6.0f},
                                  current_theme.palette.separator);
@@ -380,9 +434,10 @@ void TableView::paintEvent(PaintEvent& event) {
             } else if (row % 2 != 0) {
                 painter.fillRect(row_rect, current_theme.palette.surfaceAlt);
             }
-            for (int column = 0; column < columns; ++column) {
-                const Rect cell{area.x + columnOffsetFor(column), row_rect.y, columnWidthFor(column),
-                                row_height_};
+            for (int visual = 0; visual < columns; ++visual) {
+                const int column = modelColumnForVisual(visual);
+                const Rect cell{area.x + columnOffsetForVisual(visual), row_rect.y,
+                                columnWidthFor(column), row_height_};
                 const std::string cell_text = model_->cellText(row, column);
                 const Rect cell_content = cell.deflated(Insets::all(kCellPadding));
                 if (cell_painter_) {
@@ -405,13 +460,14 @@ void TableView::mousePressEvent(MouseEvent& event) {
         const Rect area = rect();
         const int columns = std::max(1, model_->columnCount());
         const float x = event.position().x - area.x;
-        int column = columns - 1;
+        int visual = columns - 1;
         for (int index = 0; index < columns; ++index) {
-            if (x < columnOffsetFor(index) + columnWidthFor(index)) {
-                column = index;
+            if (x < columnOffsetForVisual(index) + columnWidthFor(modelColumnForVisual(index))) {
+                visual = index;
                 break;
             }
         }
+        const int column = modelColumnForVisual(visual);
         if (column == sort_column_) {
             sort_ascending_ = !sort_ascending_;
         } else {
@@ -439,13 +495,14 @@ void TableView::mouseDoubleClickEvent(MouseEvent& event) {
         const Rect area = rect();
         const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 1;
         const float x = event.position().x - area.x;
-        int column = columns - 1;
+        int visual = columns - 1;
         for (int index = 0; index < columns; ++index) {
-            if (x < columnOffsetFor(index) + columnWidthFor(index)) {
-                column = index;
+            if (x < columnOffsetForVisual(index) + columnWidthFor(modelColumnForVisual(index))) {
+                visual = index;
                 break;
             }
         }
+        const int column = modelColumnForVisual(visual);
         setCurrentRow(row);
         rowActivated.emit(row);
         if (editable_ && model_ != nullptr) {

@@ -74,3 +74,4 @@ jobs:
           $env:PATH = "$PWD/dist-shared/bin;$env:PATH"
           ./build/consumer-shared/consumer.exe
 
+

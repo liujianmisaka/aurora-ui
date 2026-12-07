@@ -525,3 +525,58 @@ TEST_CASE("table_view.paged_model") {
     CHECK_EQ(paged.pageCount(), 5);
     CHECK_EQ(paged.page(), 0);
 }
+
+TEST_CASE("table_view.column_reorder") {
+    class ReorderModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 1; }
+        [[nodiscard]] int columnCount() const override { return 2; }
+        [[nodiscard]] std::string cellText(int, int column) const override {
+            return column == 0 ? "A" : "B";
+        }
+        [[nodiscard]] std::string headerText(int column) const override {
+            return column == 0 ? "First" : "Second";
+        }
+    };
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({0.0f, 0.0f, 300.0f, 120.0f});
+    table.setModel(std::make_shared<ReorderModel>());
+    CHECK(table.columnOrder() == std::vector<int>({0, 1}));
+    table.moveColumn(0, 1);
+    CHECK(table.columnOrder() == std::vector<int>({1, 0}));
+    const ui::Rect first = table.cellBounds(0, 1);
+    const ui::Rect second = table.cellBounds(0, 0);
+    CHECK_EQ(first.x, 0.0f);
+    CHECK_EQ(second.x, 150.0f);
+    table.resetColumnOrder();
+    CHECK(table.columnOrder() == std::vector<int>({0, 1}));
+}
+
+TEST_CASE("table_view.large_model_scale") {
+    class LargeModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 100000; }
+        [[nodiscard]] int columnCount() const override { return 4; }
+        [[nodiscard]] std::string cellText(int row, int column) const override {
+            return std::to_string(row) + ":" + std::to_string(column);
+        }
+        [[nodiscard]] std::string headerText(int column) const override {
+            return "Column " + std::to_string(column);
+        }
+    };
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({0.0f, 0.0f, 640.0f, 400.0f});
+    table.setModel(std::make_shared<LargeModel>());
+    table.setCurrentRow(99990);
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    const auto range = table.visibleRowRange();
+    CHECK(range.first >= 0);
+    CHECK(range.second > 0);
+    CHECK(range.first + range.second <= 100000);
+}
+
+
+
