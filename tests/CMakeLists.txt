@@ -36,3 +36,7 @@ endif()
 
 
 
+if(TARGET uia_audit)
+    add_test(NAME aurora_uia_audit_tool COMMAND $<TARGET_FILE:uia_audit>)
+    set_tests_properties(aurora_uia_audit_tool PROPERTIES LABELS "a11y")
+endif()

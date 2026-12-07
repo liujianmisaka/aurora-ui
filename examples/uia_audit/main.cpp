@@ -1,0 +1,190 @@
+// Aurora UI UIA audit tool.
+//
+//   uia_audit.exe             # builds a control set and prints the UIA audit
+//   uia_audit.exe --interactive  # keeps the window open for Narrator/NVDA
+//
+#include <cstdio>
+
+#include <windows.h>
+#include <objbase.h>
+#include <oleauto.h>
+#include <uiautomation.h>
+
+import std;
+import aurora;
+
+namespace {
+
+class AuditModel final : public aurora::TableModel {
+public:
+    [[nodiscard]] int rowCount() const override { return 2; }
+    [[nodiscard]] int columnCount() const override { return 2; }
+    [[nodiscard]] std::string cellText(int row, int column) const override {
+        return std::to_string(row) + ":" + std::to_string(column);
+    }
+    [[nodiscard]] std::string headerText(int column) const override {
+        return column == 0 ? "Name" : "Value";
+    }
+};
+
+struct AuditResult {
+    int checks = 0;
+    int failures = 0;
+};
+
+bool hasPattern(IUIAutomation* automation, IUIAutomationElement* root, const wchar_t* name,
+                PATTERNID pattern, REFIID iid) {
+    IUIAutomationCondition* condition = nullptr;
+    VARIANT value;
+    ::VariantInit(&value);
+    value.vt = VT_BSTR;
+    value.bstrVal = ::SysAllocString(name);
+    const HRESULT condition_result =
+        automation->CreatePropertyCondition(UIA_NamePropertyId, value, &condition);
+    ::VariantClear(&value);
+    if (FAILED(condition_result) || condition == nullptr) {
+        return false;
+    }
+    IUIAutomationElement* element = nullptr;
+    const HRESULT find_result =
+        root->FindFirst(TreeScope_Descendants, condition, &element);
+    condition->Release();
+    if (FAILED(find_result) || element == nullptr) {
+        return false;
+    }
+    IUnknown* provider = nullptr;
+    const HRESULT pattern_result =
+        element->GetCurrentPatternAs(pattern, iid, reinterpret_cast<void**>(&provider));
+    if (provider != nullptr) {
+        provider->Release();
+    }
+    element->Release();
+    return SUCCEEDED(pattern_result) && provider != nullptr;
+}
+
+void report(AuditResult& result, const char* label, bool ok) {
+    ++result.checks;
+    if (!ok) {
+        ++result.failures;
+    }
+    std::printf("[%s] %s\n", ok ? " OK " : "FAIL", label);
+}
+
+int runAudit(aurora::Window& window) {
+    IUIAutomation* automation = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&automation))) ||
+        automation == nullptr) {
+        std::fprintf(stderr, "UIAutomation client unavailable\n");
+        return 2;
+    }
+    IUIAutomationElement* root = nullptr;
+    if (FAILED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) ||
+        root == nullptr) {
+        automation->Release();
+        std::fprintf(stderr, "cannot create UIA root element\n");
+        return 2;
+    }
+    AuditResult result;
+    report(result, "window root", root != nullptr);
+    report(result, "button Invoke",
+           hasPattern(automation, root, L"Audit button", UIA_InvokePatternId,
+                      __uuidof(IUIAutomationInvokePattern)));
+    report(result, "textbox Value",
+           hasPattern(automation, root, L"Audit textbox", UIA_ValuePatternId,
+                      __uuidof(IUIAutomationValuePattern)));
+    report(result, "textbox Text",
+           hasPattern(automation, root, L"Audit textbox", UIA_TextPatternId,
+                      __uuidof(IUIAutomationTextPattern)));
+    report(result, "textarea Text",
+           hasPattern(automation, root, L"Audit textarea", UIA_TextPatternId,
+                      __uuidof(IUIAutomationTextPattern)));
+    report(result, "list Selection",
+           hasPattern(automation, root, L"Audit list", UIA_SelectionPatternId,
+                      __uuidof(IUIAutomationSelectionPattern)));
+    report(result, "table Table",
+           hasPattern(automation, root, L"Audit table", UIA_TablePatternId,
+                      __uuidof(IUIAutomationTablePattern)));
+    report(result, "table Grid",
+           hasPattern(automation, root, L"Audit table", UIA_GridPatternId,
+                      __uuidof(IUIAutomationGridPattern)));
+    report(result, "tree Selection",
+           hasPattern(automation, root, L"Audit tree", UIA_SelectionPatternId,
+                      __uuidof(IUIAutomationSelectionPattern)));
+    report(result, "scroll Scroll",
+           hasPattern(automation, root, L"Audit scroll", UIA_ScrollPatternId,
+                      __uuidof(IUIAutomationScrollPattern)));
+    report(result, "combo ExpandCollapse",
+           hasPattern(automation, root, L"Audit combo", UIA_ExpandCollapsePatternId,
+                      __uuidof(IUIAutomationExpandCollapsePattern)));
+    root->Release();
+    automation->Release();
+    std::printf("\n%d checks, %d failures\n", result.checks, result.failures);
+    return result.failures == 0 ? 0 : 1;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    bool interactive = false;
+    for (int index = 1; index < argc; ++index) {
+        if (std::string_view(argv[index]) == "--interactive") {
+            interactive = true;
+        }
+    }
+
+    try {
+        aurora::Application application("Aurora UI UIA Audit");
+        aurora::Window window(aurora::WindowOptions{
+            .title = "Aurora UI UIA Audit",
+            .size = {760.0f, 520.0f},
+            .minimumSize = {400.0f, 300.0f},
+            .resizable = true,
+            .centered = true,
+            .toolWindow = true,
+        });
+        auto& root = window.content();
+        auto& button = root.emplaceChild<aurora::Button>("Run");
+        button.setName("Audit button");
+        button.setGeometry({20.0f, 20.0f, 100.0f, 30.0f});
+        auto& textbox = root.emplaceChild<aurora::TextBox>("value");
+        textbox.setName("Audit textbox");
+        textbox.setGeometry({140.0f, 20.0f, 180.0f, 30.0f});
+        auto& textarea = root.emplaceChild<aurora::TextArea>("note");
+        textarea.setName("Audit textarea");
+        textarea.setGeometry({20.0f, 70.0f, 300.0f, 100.0f});
+        auto& list = root.emplaceChild<aurora::ListBox>();
+        list.setName("Audit list");
+        list.addItem("item");
+        list.setGeometry({340.0f, 70.0f, 180.0f, 100.0f});
+        auto& table = root.emplaceChild<aurora::TableView>();
+        table.setName("Audit table");
+        table.setModel(std::make_shared<AuditModel>());
+        table.setGeometry({20.0f, 190.0f, 300.0f, 160.0f});
+        auto& tree = root.emplaceChild<aurora::TreeView>();
+        tree.setName("Audit tree");
+        tree.root().setExpanded(true);
+        (void)tree.root().addChild("child");
+        tree.setGeometry({340.0f, 190.0f, 180.0f, 160.0f});
+        auto& scroll = root.emplaceChild<aurora::ScrollView>();
+        scroll.setName("Audit scroll");
+        scroll.setGeometry({540.0f, 70.0f, 180.0f, 100.0f});
+        auto& combo = root.emplaceChild<aurora::ComboBox>();
+        combo.setName("Audit combo");
+        combo.addItem("choice");
+        combo.setGeometry({540.0f, 190.0f, 180.0f, 30.0f});
+
+        window.show();
+        (void)application.processEvents();
+        if (interactive) {
+            std::printf("Window shown. Start Narrator (Win+Ctrl+Enter) or NVDA, then press Enter here to finish.\n");
+            (void)std::getchar();
+            return 0;
+        }
+        return runAudit(window);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "uia_audit failed: %s\n", error.what());
+        return 1;
+    }
+}
+
