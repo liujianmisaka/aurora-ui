@@ -44,6 +44,20 @@ Result<Plugin> Plugin::load(const std::filesystem::path& file) {
     return plugin;
 }
 
+Result<PluginDescriptor> Plugin::initialize(std::uint32_t host_abi_version) const {
+    const auto init = reinterpret_cast<PluginInitFunction>(symbol("aurora_plugin_init"));
+    if (init == nullptr) {
+        return std::unexpected(
+            Error::make(ErrorCode::NotFound, "plugin: missing aurora_plugin_init"));
+    }
+    const PluginDescriptor* descriptor = init(host_abi_version);
+    if (descriptor == nullptr || descriptor->abi_version != host_abi_version) {
+        return std::unexpected(
+            Error::make(ErrorCode::InvalidFormat, "plugin: ABI version mismatch"));
+    }
+    return *descriptor;
+}
+
 void* Plugin::symbol(std::string_view name) const {
     if (handle_ == nullptr || name.empty()) {
         return nullptr;
@@ -53,3 +67,4 @@ void* Plugin::symbol(std::string_view name) const {
 }
 
 }  // namespace aurora
+

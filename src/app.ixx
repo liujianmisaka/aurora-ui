@@ -227,6 +227,17 @@ struct WindowOptions {
 
 // Minimal native plugin boundary: loads a DLL and resolves C symbols through
 // the stable aurora.abi-style entry points. The handle is owned.
+struct PluginDescriptor {
+    std::uint32_t abi_version = 0;
+    const char* name = nullptr;
+    const char* version = nullptr;
+};
+
+// C entry point a plugin DLL may export:
+//   extern "C" AURORA_PLUGIN_API const PluginDescriptor*
+//   aurora_plugin_init(uint32_t host_abi_version);
+using PluginInitFunction = const PluginDescriptor* (*)(std::uint32_t host_abi_version);
+
 class Plugin {
 public:
     Plugin() = default;
@@ -242,6 +253,9 @@ public:
     [[nodiscard]] bool isValid() const noexcept { return handle_ != nullptr; }
     [[nodiscard]] const std::filesystem::path& path() const noexcept { return path_; }
     [[nodiscard]] void* symbol(std::string_view name) const;
+
+    // Resolves aurora_plugin_init and validates the descriptor ABI version.
+    [[nodiscard]] Result<PluginDescriptor> initialize(std::uint32_t host_abi_version = 1) const;
 
 private:
     void* handle_ = nullptr;

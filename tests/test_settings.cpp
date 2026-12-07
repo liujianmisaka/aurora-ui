@@ -94,3 +94,10 @@ TEST_CASE("settings.plugin_loader") {
     CHECK(plugin->symbol("NoSuchSymbol") == nullptr);
     CHECK(!ui::Plugin::load(std::filesystem::path(L"nonexistent-aurora-plugin.dll")).has_value());
 }
+
+TEST_CASE("settings.plugin_entry_contract") {
+    const ui::Result<ui::Plugin> plugin = ui::Plugin::load(std::filesystem::path(L"kernel32.dll"));
+    REQUIRE(plugin.has_value());
+    const ui::Result<ui::PluginDescriptor> descriptor = plugin->initialize(1);
+    CHECK(!descriptor.has_value());
+}
