@@ -100,12 +100,25 @@ void TableView::finishEditing(bool commit) {
     editor->hide();
     editor->deleteLater();
     if (commit && model_ != nullptr && row >= 0 && column >= 0) {
+        if (edit_validator_ && !edit_validator_(row, column, value)) {
+            editRejected.emit(row, column);
+            update();
+            return;
+        }
         if (model_->setCellText(row, column, value)) {
             refresh();
         }
         cellEdited.emit(row, column, value);
     }
     update();
+}
+
+void TableView::setCellEditValidator(CellEditValidator validator) {
+    edit_validator_ = std::move(validator);
+}
+
+void TableView::clearCellEditValidator() {
+    edit_validator_ = {};
 }
 
 void TableView::commitEdit() {

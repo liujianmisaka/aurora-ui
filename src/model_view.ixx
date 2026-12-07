@@ -139,6 +139,14 @@ public:
 
     void beginEdit(int row, int column);
 
+    // Optional validation hook for inline edits; returning false rejects the
+    // commit and keeps the original cell value.
+    using CellEditValidator = std::function<bool(int row, int column, std::string_view value)>;
+
+    void setCellEditValidator(CellEditValidator validator);
+
+    void clearCellEditValidator();
+
     void commitEdit();
 
     void cancelEdit();
@@ -165,6 +173,8 @@ public:
     Signal<void(int)> rowActivated;
 
     Signal<void(int, int, std::string)> cellEdited;
+
+    Signal<void(int, int)> editRejected;
 
     Signal<void(int, bool)> sortChanged;
 
@@ -197,6 +207,8 @@ private:
 
 
     std::shared_ptr<TableModel> model_;
+
+    CellEditValidator edit_validator_;
 
     ScopedConnection model_changed_connection_;
 

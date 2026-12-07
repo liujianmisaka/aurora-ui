@@ -341,3 +341,46 @@ TEST_CASE("table_view.filtered_model") {
     table.setModel(filtered);
     CHECK_EQ(table.model()->rowCount(), 4);
 }
+
+TEST_CASE("table_view.edit_validator") {
+    class EditableModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 1; }
+        [[nodiscard]] int columnCount() const override { return 1; }
+        [[nodiscard]] std::string cellText(int, int) const override { return value; }
+        [[nodiscard]] std::string headerText(int) const override { return "Name"; }
+        bool setCellText(int, int, std::string text) override {
+            value = std::move(text);
+            notifyChanged();
+            return true;
+        }
+        std::string value = "original";
+    };
+
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    auto model = std::make_shared<EditableModel>();
+    table.setModel(model);
+    table.setEditable(true);
+    int rejected = 0;
+    table.editRejected.connect([&](int, int) { ++rejected; });
+    table.setCellEditValidator([](int, int, std::string_view value) { return value != "bad"; });
+
+    table.beginEdit(0, 0);
+    REQUIRE(table.childCount() == 1);
+    auto* editor = dynamic_cast<ui::TextBox*>(table.children().front());
+    REQUIRE(editor != nullptr);
+    editor->setText("bad");
+    table.commitEdit();
+    CHECK_EQ(rejected, 1);
+    CHECK_EQ(model->value, std::string("original"));
+
+    table.clearCellEditValidator();
+    table.beginEdit(0, 0);
+    auto* editor2 = dynamic_cast<ui::TextBox*>(table.children().back());
+    REQUIRE(editor2 != nullptr);
+    editor2->setText("accepted");
+    table.commitEdit();
+    CHECK_EQ(model->value, std::string("accepted"));
+}
+
