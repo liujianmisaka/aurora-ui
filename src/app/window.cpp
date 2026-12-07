@@ -14,6 +14,7 @@ module;
 #include <uiautomationcoreapi.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
+#include <d2d1.h>
 
 module aurora;
 
@@ -164,6 +165,89 @@ struct Window::Impl {
     ID3D11Texture2D* upload_texture = nullptr;
     int swap_width = 0;
     int swap_height = 0;
+    ID2D1Factory* d2d_factory = nullptr;
+    ID2D1HwndRenderTarget* d2d_target = nullptr;
+    int d2d_width = 0;
+    int d2d_height = 0;
+
+    void releaseD2D() {
+        if (d2d_target != nullptr) {
+            d2d_target->Release();
+            d2d_target = nullptr;
+        }
+        if (d2d_factory != nullptr) {
+            d2d_factory->Release();
+            d2d_factory = nullptr;
+        }
+        d2d_width = 0;
+        d2d_height = 0;
+    }
+
+    bool presentWithD2D(Gdiplus::Bitmap* bitmap, int width, int height) {
+        if (hwnd == nullptr || bitmap == nullptr || width <= 0 || height <= 0) {
+            return false;
+        }
+        if (d2d_factory == nullptr &&
+            FAILED(::D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &d2d_factory))) {
+            releaseD2D();
+            return false;
+        }
+        if (d2d_target == nullptr) {
+            const HRESULT result = d2d_factory->CreateHwndRenderTarget(
+                D2D1::RenderTargetProperties(),
+                D2D1::HwndRenderTargetProperties(hwnd, D2D1::SizeU(static_cast<UINT32>(width),
+                                                                  static_cast<UINT32>(height))),
+                &d2d_target);
+            if (FAILED(result) || d2d_target == nullptr) {
+                releaseD2D();
+                return false;
+            }
+            d2d_width = width;
+            d2d_height = height;
+        } else if (d2d_width != width || d2d_height != height) {
+            if (FAILED(d2d_target->Resize(D2D1::SizeU(static_cast<UINT32>(width),
+                                                       static_cast<UINT32>(height))))) {
+                releaseD2D();
+                return false;
+            }
+            d2d_width = width;
+            d2d_height = height;
+        }
+        Gdiplus::Rect lock_rect(0, 0, width, height);
+        Gdiplus::BitmapData data{};
+        if (bitmap->LockBits(&lock_rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &data) !=
+            Gdiplus::Ok) {
+            return false;
+        }
+        ID2D1Bitmap* d2d_bitmap = nullptr;
+        const HRESULT create_result = d2d_target->CreateBitmap(
+            D2D1::SizeU(static_cast<UINT32>(width), static_cast<UINT32>(height)), data.Scan0,
+            static_cast<UINT32>(data.Stride),
+            D2D1::BitmapProperties(
+                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
+            &d2d_bitmap);
+        bitmap->UnlockBits(&data);
+        if (FAILED(create_result) || d2d_bitmap == nullptr) {
+            return false;
+        }
+        d2d_target->BeginDraw();
+        d2d_target->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
+        d2d_target->DrawBitmap(
+            d2d_bitmap,
+            D2D1::RectF(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)));
+        const HRESULT end_result = d2d_target->EndDraw();
+        d2d_bitmap->Release();
+        if (end_result == D2DERR_RECREATE_TARGET) {
+            if (d2d_target != nullptr) {
+                d2d_target->Release();
+                d2d_target = nullptr;
+            }
+            d2d_width = 0;
+            d2d_height = 0;
+            return false;
+        }
+        return SUCCEEDED(end_result);
+    }
 
     void releaseDxgi() {
         if (upload_texture != nullptr) {
@@ -399,6 +483,7 @@ Window::~Window() {
         return;
     }
     destroyNative();
+    impl_->releaseD2D();
     impl_->releaseDxgi();
     if (impl_->content) {
         impl_->content->detachFromWindow();
@@ -1556,7 +1641,8 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
             impl_->focus_widget = nullptr;
             impl_->backbuffer_graphics.reset();
             impl_->backbuffer.reset();
-            impl_->releaseDxgi();
+            impl_->releaseD2D();
+    impl_->releaseDxgi();
             impl_->backbuffer_width = 0;
             impl_->backbuffer_height = 0;
             impl_->dirty_full = true;
@@ -1869,6 +1955,9 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+
+
+
 
 
 

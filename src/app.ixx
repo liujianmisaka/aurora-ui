@@ -218,6 +218,10 @@ struct WindowOptions {
     // and present through the GPU compositor instead of BitBlt.
     bool dxgi_present = false;
 
+    // Opt-in Direct2D HwndRenderTarget presentation (GPU composition of the
+    // GDI+ backbuffer; mutually exclusive with dxgi_present).
+    bool d2d_present = false;
+
     // Initial whole-window opacity (1.0 = fully opaque).
     float opacity = 1.0f;
 
@@ -631,6 +635,7 @@ private:
 
 
 }  // export
+
 
 
 

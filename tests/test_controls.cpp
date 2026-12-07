@@ -515,3 +515,18 @@ TEST_CASE("controls.print_preview_pages") {
     const ui::Image image = dialog.renderToImage(1.0f);
     REQUIRE(!image.isNull());
 }
+
+TEST_CASE("controls.d2d_present_smoke") {
+    ui::WindowOptions options = makeOptions();
+    options.d2d_present = true;
+    ui::Window window(options);
+    auto& label = window.content().emplaceChild<ui::Label>("D2D present");
+    label.setGeometry({10.0f, 10.0f, 200.0f, 24.0f});
+    window.show();
+    if (auto* application = ui::Application::instance(); application != nullptr) {
+        (void)application->processEvents();
+    }
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    window.hide();
+}
