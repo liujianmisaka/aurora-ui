@@ -136,6 +136,8 @@ struct Window::Impl {
     bool force_close = false;
     float opacity = 1.0f;
     std::string title_key;
+    Image overlay_image;
+    float overlay_opacity = 1.0f;
     bool layout_requested = true;
     bool layout_busy = false;
     bool dirty_full = true;
@@ -662,6 +664,27 @@ float Window::opacity() const noexcept {
     return impl_->opacity;
 }
 
+void Window::setOverlayImage(Image image, float opacity) {
+    impl_->overlay_image = std::move(image);
+    impl_->overlay_opacity = std::clamp(opacity, 0.0f, 1.0f);
+    update();
+}
+
+void Window::clearOverlayImage() {
+    impl_->overlay_image = Image();
+    impl_->overlay_opacity = 1.0f;
+    update();
+}
+
+void Window::setOverlayOpacity(float opacity) {
+    impl_->overlay_opacity = std::clamp(opacity, 0.0f, 1.0f);
+    update();
+}
+
+float Window::overlayOpacity() const noexcept {
+    return impl_->overlay_opacity;
+}
+
 std::unique_ptr<Animation> Window::fadeTo(float target, std::chrono::milliseconds duration,
                                           Easing easing) {
     auto animation = std::make_unique<Animation>(impl_->opacity, std::clamp(target, 0.0f, 1.0f),
@@ -1119,6 +1142,10 @@ void Window::paintScene(void* native_graphics, float render_scale, Rect dirty) {
     painter.clipRect({0.0f, 0.0f, client_size.width, client_size.height});
     painter.fillRect(target, theme().palette.window);
     paintContent(painter, target);
+    if (!impl_->overlay_image.isNull() && impl_->overlay_opacity > 0.0f) {
+        painter.drawImage({0.0f, 0.0f, client_size.width, client_size.height},
+                          impl_->overlay_image, impl_->overlay_opacity, true);
+    }
 }
 
 Status Window::renderInto(Image& target, float scale_override) {
@@ -1970,6 +1997,9 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+
+
+
 
 
 

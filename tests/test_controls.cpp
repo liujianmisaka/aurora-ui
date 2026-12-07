@@ -599,3 +599,29 @@ TEST_CASE("controls.gpu_adapter_enumeration") {
         CHECK(!adapter.name.empty());
     }
 }
+
+TEST_CASE("controls.window_overlay_composition") {
+    ui::WindowOptions options = makeOptions();
+    ui::Window overlay_source(options);
+    auto& overlay_panel = overlay_source.content().emplaceChild<ui::Panel>();
+    overlay_panel.setGeometry({0.0f, 0.0f, 320.0f, 200.0f});
+    overlay_panel.setBackgroundColor(ui::Color::fromRgb(0, 0, 255));
+    const ui::Image blue = overlay_source.renderToImage(1.0f);
+
+    ui::Window base(options);
+    auto& base_panel = base.content().emplaceChild<ui::Panel>();
+    base_panel.setGeometry({0.0f, 0.0f, 320.0f, 200.0f});
+    base_panel.setBackgroundColor(ui::Color::fromRgb(255, 0, 0));
+    base.setOverlayImage(blue, 0.5f);
+    CHECK_NEAR(base.overlayOpacity(), 0.5f, 1.0e-6f);
+    const ui::Image composite = base.renderToImage(1.0f);
+    REQUIRE(!composite.isNull());
+    const ui::Color pixel = composite.pixelAt(20, 20);
+    CHECK(pixel.r > 80);
+    CHECK(pixel.b > 0);
+    base.clearOverlayImage();
+    CHECK_NEAR(base.overlayOpacity(), 1.0f, 1.0e-6f);
+}
+
+
+

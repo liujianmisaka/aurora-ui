@@ -364,6 +364,9 @@ public:
 
     void drawImage(Rect bounds, const Image& image, Rect source, bool smooth = true);
 
+    // Draws with a uniform opacity multiplier in [0, 1].
+    void drawImage(Rect bounds, const Image& image, float opacity, bool smooth = true);
+
 
 
 private:
@@ -389,6 +392,7 @@ private:
 
 
 }  // export
+
 
 
 

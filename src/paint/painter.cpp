@@ -886,6 +886,32 @@ void Painter::drawImage(Rect bounds, const Image& image, bool smooth) {
     impl_->graphics->DrawImage(bitmap, detail::toRectF(bounds));
 }
 
+void Painter::drawImage(Rect bounds, const Image& image, float opacity, bool smooth) {
+    if (bounds.isEmpty() || image.isNull() || opacity <= 0.0f) {
+        return;
+    }
+    if (opacity >= 1.0f) {
+        drawImage(bounds, image, smooth);
+        return;
+    }
+    Gdiplus::Bitmap* bitmap = image.data_->bitmap.get();
+    Gdiplus::ImageAttributes attributes;
+    Gdiplus::ColorMatrix matrix{};
+    matrix.m[0][0] = 1.0f;
+    matrix.m[1][1] = 1.0f;
+    matrix.m[2][2] = 1.0f;
+    matrix.m[3][3] = std::clamp(opacity, 0.0f, 1.0f);
+    matrix.m[4][4] = 1.0f;
+    attributes.SetColorMatrix(&matrix, Gdiplus::ColorMatrixFlagsDefault,
+                              Gdiplus::ColorAdjustTypeBitmap);
+    impl_->graphics->SetInterpolationMode(smooth ? Gdiplus::InterpolationModeHighQualityBicubic
+                                                 : Gdiplus::InterpolationModeNearestNeighbor);
+    impl_->graphics->DrawImage(bitmap, detail::toRectF(bounds), 0.0f, 0.0f,
+                               static_cast<float>(bitmap->GetWidth()),
+                               static_cast<float>(bitmap->GetHeight()), Gdiplus::UnitPixel,
+                               &attributes);
+}
+
 void Painter::drawImage(Rect bounds, const Image& image, Rect source, bool smooth) {
     if (bounds.isEmpty() || source.isEmpty() || image.isNull()) {
         return;

@@ -440,6 +440,13 @@ public:
 
     [[nodiscard]] float opacity() const noexcept;
 
+    // Draws an image above the widget tree with a uniform opacity; useful for
+    // snapshot cross-fades/window-level composition.
+    void setOverlayImage(Image image, float opacity = 1.0f);
+    void clearOverlayImage();
+    void setOverlayOpacity(float opacity);
+    [[nodiscard]] float overlayOpacity() const noexcept;
+
     // Animates opacity to target; the returned animation must outlive the window.
     [[nodiscard]] std::unique_ptr<Animation> fadeTo(
         float target, std::chrono::milliseconds duration = std::chrono::milliseconds{200},
@@ -714,6 +721,7 @@ private:
 
 
 }  // export
+
 
 
 
