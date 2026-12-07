@@ -473,3 +473,28 @@ TEST_CASE("table_view.visible_row_range") {
     CHECK(count > 0);
     CHECK(count < 50);
 }
+
+TEST_CASE("table_view.cell_painter_delegate") {
+    class DelegateModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 1; }
+        [[nodiscard]] int columnCount() const override { return 1; }
+        [[nodiscard]] std::string cellText(int, int) const override { return "cell"; }
+        [[nodiscard]] std::string headerText(int) const override { return "Header"; }
+    };
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({0.0f, 0.0f, 300.0f, 120.0f});
+    table.setModel(std::make_shared<DelegateModel>());
+    int painted = 0;
+    table.setCellPainter([&](ui::Painter& painter, const ui::Rect& cell, int, int, std::string_view) {
+        ++painted;
+        painter.fillRect(cell, ui::Color::fromRgb(0, 200, 0));
+    });
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    CHECK(painted > 0);
+    CHECK_EQ(image.pixelAt(20, 45), ui::Color::fromRgb(0, 200, 0));
+    table.clearCellPainter();
+}
+

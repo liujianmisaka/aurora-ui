@@ -165,6 +165,14 @@ public:
 
     void clearCellEditorFactory();
 
+    // Optional cell render delegate; receives the cell rect and displayed text.
+    using CellPainter = std::function<void(Painter& painter, const Rect& cell, int row,
+                                          int column, std::string_view text)>;
+
+    void setCellPainter(CellPainter painter);
+
+    void clearCellPainter();
+
     void commitEdit();
 
     void cancelEdit();
@@ -244,6 +252,8 @@ private:
     CellEditorFactory editor_factory_;
 
     Widget* custom_editor_ = nullptr;
+
+    CellPainter cell_painter_;
 
     std::vector<float> column_widths_;
 
@@ -462,6 +472,7 @@ private:
 
 
 }  // export
+
 
 
 

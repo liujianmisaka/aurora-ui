@@ -177,6 +177,16 @@ void TableView::clearCellEditorFactory() {
     finishEditing(false);
 }
 
+void TableView::setCellPainter(CellPainter painter) {
+    cell_painter_ = std::move(painter);
+    update();
+}
+
+void TableView::clearCellPainter() {
+    cell_painter_ = {};
+    update();
+}
+
 void TableView::finishEditing(bool commit) {
     if (custom_editor_ != nullptr) {
         custom_editor_->hide();
@@ -373,10 +383,16 @@ void TableView::paintEvent(PaintEvent& event) {
             for (int column = 0; column < columns; ++column) {
                 const Rect cell{area.x + columnOffsetFor(column), row_rect.y, columnWidthFor(column),
                                 row_height_};
-                const Color color = resolvedStyle().text.value_or(current_theme.palette.text);
-                painter.drawText(cell.deflated(Insets::all(kCellPadding)), model_->cellText(row, column),
-                                 resolvedStyle().font.value_or(current_theme.fonts.body), color,
-                                 TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
+                const std::string cell_text = model_->cellText(row, column);
+                const Rect cell_content = cell.deflated(Insets::all(kCellPadding));
+                if (cell_painter_) {
+                    cell_painter_(painter, cell_content, row, column, cell_text);
+                } else {
+                    const Color color = resolvedStyle().text.value_or(current_theme.palette.text);
+                    painter.drawText(cell_content, cell_text,
+                                     resolvedStyle().font.value_or(current_theme.fonts.body), color,
+                                     TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
+                }
             }
         }
     }
@@ -487,4 +503,5 @@ void TableView::keyPressEvent(KeyEvent& event) {
 }
 
 }  // namespace aurora
+
 
