@@ -845,10 +845,13 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
         ::LocalFree(wide_argv);
     }
     std::filesystem::path screenshot_dir;
+    std::filesystem::path style_path;
     bool direct2d = false;
     for (std::size_t index = 0; index < args.size(); ++index) {
         if (args[index] == "--screenshot" && index + 1 < args.size()) {
             screenshot_dir = args[index + 1];
+        } else if (args[index] == "--style" && index + 1 < args.size()) {
+            style_path = args[index + 1];
         } else if (args[index] == "--direct2d") {
             direct2d = true;
         }
@@ -856,6 +859,14 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
 
     try {
         ui::Application application("Aurora UI Gallery");
+        if (!style_path.empty()) {
+            const ui::Result<ui::StyleSheet> style = ui::loadStyleSheetFromFile(style_path);
+            if (!style) {
+                std::fprintf(stderr, "style load failed: %s\n", style.error().message.c_str());
+                return 1;
+            }
+            ui::setGlobalStyleSheet(*style);
+        }
         ui::Window window(ui::WindowOptions{
             .title = "Aurora UI — Gallery",
             .size = {kDesignWidth, kDesignHeight},

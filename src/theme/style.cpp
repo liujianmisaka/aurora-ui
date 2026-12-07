@@ -76,6 +76,14 @@ Status StyleSheet::loadFromString(std::string_view source) {
         if (position >= source.size()) {
             break;
         }
+        if (source[position] == '/' && position + 1 < source.size() &&
+            source[position + 1] == '/') {
+            position += 2;
+            while (position < source.size() && source[position] != '\n') {
+                ++position;
+            }
+            continue;
+        }
         const std::size_t selector_start = position;
         while (position < source.size() && source[position] != '{') {
             ++position;
@@ -180,6 +188,21 @@ const StyleSheet& globalStyleSheet() {
 
 void clearGlobalStyleSheet() {
     g_style_sheet.clear();
+}
+
+Result<StyleSheet> loadStyleSheetFromFile(const std::filesystem::path& file) {
+    std::ifstream stream(file, std::ios::binary);
+    if (!stream) {
+        return std::unexpected(Error::make(ErrorCode::Io, "style: cannot open file"));
+    }
+    const std::string text((std::istreambuf_iterator<char>(stream)),
+                           std::istreambuf_iterator<char>());
+    StyleSheet sheet;
+    const Status status = sheet.loadFromString(text);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    return sheet;
 }
 
 }  // namespace aurora

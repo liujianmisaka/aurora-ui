@@ -23,18 +23,73 @@ float applyEasing(Easing easing, float t) {
     }
 }
 
+namespace {
+
+AnimationManager g_animation_manager;
+
+}  // namespace
+
+AnimationManager& animationManager() {
+    return g_animation_manager;
+}
+
+void tickAnimations(std::chrono::milliseconds delta) {
+    g_animation_manager.tick(delta);
+}
+
+void AnimationManager::add(Animation& animation) {
+    if (std::find(animations_.begin(), animations_.end(), &animation) == animations_.end()) {
+        animations_.push_back(&animation);
+    }
+}
+
+void AnimationManager::remove(Animation& animation) {
+    animations_.erase(std::remove(animations_.begin(), animations_.end(), &animation),
+                      animations_.end());
+}
+
+void AnimationManager::tick(std::chrono::milliseconds delta) {
+    const std::vector<Animation*> active = animations_;
+    for (Animation* animation : active) {
+        if (animation != nullptr && animation->isRunning()) {
+            animation->advance(delta);
+        }
+    }
+    animations_.erase(std::remove_if(animations_.begin(), animations_.end(),
+                                     [](Animation* animation) {
+                                         return animation == nullptr || !animation->isRunning();
+                                     }),
+                      animations_.end());
+}
+
+void AnimationManager::clear() {
+    animations_.clear();
+}
+
 Animation::Animation(float from, float to, std::chrono::milliseconds duration, Easing easing)
     : from_(from), to_(to), duration_(std::max(std::chrono::milliseconds{1}, duration)),
       easing_(easing) {}
 
+Animation::~Animation() {
+    animationManager().remove(*this);
+}
+
 void Animation::start() {
     elapsed_ = std::chrono::milliseconds{0};
     running_ = true;
+    if (!registered_) {
+        registered_ = true;
+        animationManager().add(*this);
+    }
     valueChanged.emit(value());
 }
 
 void Animation::stop() {
     running_ = false;
+    if (registered_) {
+        registered_ = false;
+        animationManager().remove(*this);
+    }
 }
 
 void Animation::advance(std::chrono::milliseconds delta) {
@@ -45,6 +100,10 @@ void Animation::advance(std::chrono::milliseconds delta) {
     if (elapsed_ >= duration_) {
         elapsed_ = duration_;
         running_ = false;
+        if (registered_) {
+            registered_ = false;
+            animationManager().remove(*this);
+        }
         valueChanged.emit(to_);
         finished.emit();
         return;

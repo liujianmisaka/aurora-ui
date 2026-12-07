@@ -237,13 +237,19 @@ void ListBox::paintEvent(PaintEvent& event) {
     if (area.isEmpty()) {
         return;
     }
-    painter.fillRect(area, isEnabled() ? current_theme.palette.surface : current_theme.palette.surfaceAlt);
+    const StyleProperties style = resolvedStyle();
+    painter.fillRect(area, style.background.value_or(isEnabled() ? current_theme.palette.surface
+                                                               : current_theme.palette.surfaceAlt));
+    if (style.border) {
+        painter.drawRect(area.deflated(Insets::all(0.5f)), *style.border);
+    }
 
     const float row_h = rowHeight();
     const bool bar_visible = scrollbarVisible();
     const float bar = bar_visible ? scrollbarWidth() : 0.0f;
     const Rect list_area{0.0f, 0.0f, std::max(0.0f, area.width - bar), area.height};
-    const Color text_color = isEnabled() ? current_theme.palette.text : current_theme.palette.textDisabled;
+    const Color text_color = style.text.value_or(isEnabled() ? current_theme.palette.text
+                                                             : current_theme.palette.textDisabled);
 
     if (!items_.empty() && list_area.width > 0.0f && list_area.height > 0.0f) {
         painter.save();

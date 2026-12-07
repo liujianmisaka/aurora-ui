@@ -1,0 +1,18 @@
+// Aurora UI style resource preview.
+// Run: gallery.exe --style examples/gallery/style.aurora --screenshot <dir>
+Button {
+    background: #2563EB;
+    text: #FFFFFF;
+    radius: 6;
+}
+Button:hover {
+    background: #1D4ED8;
+}
+Label {
+    text: #0F172A;
+}
+Panel {
+    background: #F8FAFC;
+    border: #CBD5E1;
+    radius: 8;
+}

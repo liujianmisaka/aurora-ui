@@ -35,3 +35,15 @@ TEST_CASE("animation.easing_edges") {
     CHECK_NEAR(ui::applyEasing(ui::Easing::InQuad, 0.5f), 0.25f, 1.0e-6f);
     CHECK_NEAR(ui::applyEasing(ui::Easing::OutCubic, 0.5f), 0.875f, 1.0e-6f);
 }
+
+TEST_CASE("animation.manager_tick") {
+    ui::Animation animation(0.0f, 10.0f, std::chrono::milliseconds{100});
+    animation.start();
+    CHECK_EQ(ui::animationManager().count(), 1u);
+    ui::tickAnimations(std::chrono::milliseconds{50});
+    CHECK_NEAR(animation.value(), 5.0f, 0.01f);
+    ui::tickAnimations(std::chrono::milliseconds{60});
+    CHECK(!animation.isRunning());
+    CHECK_EQ(ui::animationManager().count(), 0u);
+    CHECK_NEAR(animation.value(), 10.0f, 1.0e-6f);
+}

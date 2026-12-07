@@ -77,3 +77,26 @@ TEST_CASE("style.parse_resource_text") {
     ui::StyleSheet invalid;
     CHECK(!invalid.loadFromString("Button { background: nope; }").has_value());
 }
+
+TEST_CASE("style.load_resource_file") {
+    const auto path = std::filesystem::temp_directory_path() / "aurora-style-test.aurora";
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    {
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        stream << "Label { text: #112233; }\n";
+        stream.flush();
+    }
+    REQUIRE(std::filesystem::exists(path));
+    const ui::Result<ui::StyleSheet> loaded = ui::loadStyleSheetFromFile(path);
+    CHECK(loaded.has_value());
+    if (loaded) {
+        const ui::StyleProperties props = loaded->resolve("Label", ui::StyleState::Normal);
+        CHECK(props.text.has_value());
+    }
+    std::filesystem::remove(path, error);
+}
+
+
+
+

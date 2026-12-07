@@ -18,12 +18,35 @@ enum class Easing : std::uint8_t {
 
 [[nodiscard]] float applyEasing(Easing easing, float t);
 
+class Animation;
+
+// Global registry for animations that should advance with the application
+// message loop (Application installs a ~16 ms Timer).
+class AnimationManager {
+public:
+    void add(Animation& animation);
+    void remove(Animation& animation);
+    void tick(std::chrono::milliseconds delta);
+    [[nodiscard]] std::size_t count() const noexcept { return animations_.size(); }
+    void clear();
+
+private:
+    std::vector<Animation*> animations_;
+};
+
+[[nodiscard]] AnimationManager& animationManager();
+void tickAnimations(std::chrono::milliseconds delta);
+
 // Time-based scalar animation. The owner calls advance() from a timer/event
 // loop; value() is linear in the supplied duration and uses the chosen easing.
 class Animation {
 public:
     Animation(float from, float to, std::chrono::milliseconds duration,
               Easing easing = Easing::Linear);
+    ~Animation();
+
+    Animation(const Animation&) = delete;
+    Animation& operator=(const Animation&) = delete;
 
     void start();
     void stop();
@@ -46,6 +69,7 @@ private:
     std::chrono::milliseconds elapsed_{0};
     Easing easing_ = Easing::Linear;
     bool running_ = false;
+    bool registered_ = false;
 };
 
 }  // namespace aurora

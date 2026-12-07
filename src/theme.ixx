@@ -267,6 +267,9 @@ void setGlobalStyleSheet(StyleSheet style_sheet);
 
 void clearGlobalStyleSheet();
 
+// Loads a style resource from disk; parse errors are returned as Result.
+[[nodiscard]] Result<StyleSheet> loadStyleSheetFromFile(const std::filesystem::path& file);
+
 
 
 }  // namespace aurora

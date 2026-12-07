@@ -47,6 +47,7 @@ struct Application::Impl {
     bool com_initialized = false;
     bool class_registered = false;
     HINSTANCE instance = nullptr;
+    Timer animation_timer;
 };
 
 Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
@@ -94,6 +95,8 @@ Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
         throw std::runtime_error(message);
     }
     impl_->class_registered = true;
+    impl_->animation_timer.timeout.connect([] { tickAnimations(std::chrono::milliseconds{16}); });
+    impl_->animation_timer.start(std::chrono::milliseconds{16});
     g_instance = this;
 }
 

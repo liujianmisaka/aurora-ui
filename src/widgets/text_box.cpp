@@ -310,7 +310,11 @@ void TextBox::paintEvent(PaintEvent& event) {
         }
     }
     const float radius = current_theme.metrics.controlRadius;
-    detail::paintSurface(painter, area, radius, fill, border, current_theme);
+    const StyleProperties style = resolvedStyle();
+    detail::paintSurface(painter, area, style.radius.value_or(radius),
+                         style.background.value_or(fill),
+                         style.border.has_value() ? style.border : std::optional<Color>(border),
+                         current_theme);
 
     const Rect text_area =
         area.deflated(Insets{kHorizontalPadding, kVerticalPadding, kHorizontalPadding, kVerticalPadding});
@@ -318,7 +322,7 @@ void TextBox::paintEvent(PaintEvent& event) {
         return;
     }
 
-    const Font& text_font = font();
+    const Font& text_font = style.font.value_or(font());
     const float line_height = textLineHeight(text_font);
     const float line_top = text_area.y + (text_area.height - line_height) * 0.5f;
     const std::wstring display = displayText();
