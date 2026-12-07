@@ -599,7 +599,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/15-P2-进度.md](docs/15-P2-进度.md) | i18n、Settings、打印/插件/COM、D2D 的 P2 进度 |
 | [docs/16-P3-进度.md](docs/16-P3-进度.md) | P3 生产硬化进度（D2D 直接绘制等） |
 | [docs/17-P4-P6-路线图.md](docs/17-P4-P6-路线图.md) | P4 生产硬化 / P5 框架服务 / P6 工具链生态的缺失项计划 |
-| [docs/18-P4-进度.md](docs/18-P4-进度.md) | P4 生产硬化实际进度 |
+| [docs/18-P4-进度.md](docs/18-P4-进度.md) | P4 生产硬化实际进度 |\n| [docs/19-P4-发布矩阵.md](docs/19-P4-发布矩阵.md) | P4 发布检查矩阵与安装脚本用法 |
 
 ## 脚本
 
@@ -630,6 +630,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 
