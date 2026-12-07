@@ -83,6 +83,192 @@ RichTextEditor::Position RichTextEditor::clampPosition(Position position) const 
     return position;
 }
 
+int RichTextEditor::absoluteOffset(Position position) const {
+    if (runs_.empty()) {
+        return 0;
+    }
+    const Position clamped = clampPosition(position);
+    int offset = 0;
+    for (int index = 0; index < clamped.run; ++index) {
+        offset += static_cast<int>(runs_[static_cast<std::size_t>(index)].text.size());
+    }
+    return offset + clamped.offset;
+}
+
+RichTextEditor::Position RichTextEditor::positionAt(int absolute_offset) const {
+    if (runs_.empty()) {
+        return {0, 0};
+    }
+    int remaining = std::clamp(absolute_offset, 0, static_cast<int>(text().size()));
+    for (int index = 0; index < static_cast<int>(runs_.size()); ++index) {
+        const int length = static_cast<int>(runs_[static_cast<std::size_t>(index)].text.size());
+        if (remaining <= length) {
+            return {index, remaining};
+        }
+        remaining -= length;
+    }
+    return {static_cast<int>(runs_.size()) - 1,
+            static_cast<int>(runs_.back().text.size())};
+}
+
+bool RichTextEditor::hasSelection() const {
+    return absoluteOffset(caret_) != absoluteOffset(anchor_);
+}
+
+std::string RichTextEditor::selectedText() const {
+    if (!hasSelection()) {
+        return {};
+    }
+    int start = absoluteOffset(anchor_);
+    int end = absoluteOffset(caret_);
+    if (start > end) {
+        std::swap(start, end);
+    }
+    const std::string flattened = text();
+    return flattened.substr(static_cast<std::size_t>(start),
+                            static_cast<std::size_t>(end - start));
+}
+
+void RichTextEditor::setSelectionRange(int start, int end) {
+    anchor_ = positionAt(start);
+    caret_ = positionAt(end);
+    update();
+}
+
+void RichTextEditor::selectAll() {
+    if (runs_.empty()) {
+        return;
+    }
+    anchor_ = positionAt(0);
+    caret_ = positionAt(static_cast<int>(text().size()));
+    update();
+}
+
+void RichTextEditor::clearSelection() {
+    anchor_ = clampPosition(caret_);
+    update();
+}
+
+void RichTextEditor::setSelectionBold(bool bold) {
+    if (!hasSelection()) {
+        bold_ = bold;
+        return;
+    }
+    int start = absoluteOffset(anchor_);
+    int end = absoluteOffset(caret_);
+    if (start > end) {
+        std::swap(start, end);
+    }
+    std::vector<TextRun> result;
+    int run_start = 0;
+    for (const TextRun& run : runs_) {
+        const int run_end = run_start + static_cast<int>(run.text.size());
+        const int inside_start = std::max(start, run_start);
+        const int inside_end = std::min(end, run_end);
+        if (inside_start >= inside_end) {
+            result.push_back(run);
+        } else {
+            if (inside_start > run_start) {
+                result.push_back(TextRun{run.text.substr(0, static_cast<std::size_t>(inside_start - run_start)),
+                                         run.color, run.bold, run.italic});
+            }
+            result.push_back(TextRun{
+                run.text.substr(static_cast<std::size_t>(inside_start - run_start),
+                                static_cast<std::size_t>(inside_end - inside_start)),
+                run.color, bold, run.italic});
+            if (inside_end < run_end) {
+                result.push_back(TextRun{
+                    run.text.substr(static_cast<std::size_t>(inside_end - run_start)),
+                    run.color, run.bold, run.italic});
+            }
+        }
+        run_start = run_end;
+    }
+    runs_ = std::move(result);
+    setSelectionRange(start, end);
+    notifyChanged();
+}
+
+void RichTextEditor::setSelectionItalic(bool italic) {
+    if (!hasSelection()) {
+        italic_ = italic;
+        return;
+    }
+    int start = absoluteOffset(anchor_);
+    int end = absoluteOffset(caret_);
+    if (start > end) {
+        std::swap(start, end);
+    }
+    std::vector<TextRun> result;
+    int run_start = 0;
+    for (const TextRun& run : runs_) {
+        const int run_end = run_start + static_cast<int>(run.text.size());
+        const int inside_start = std::max(start, run_start);
+        const int inside_end = std::min(end, run_end);
+        if (inside_start >= inside_end) {
+            result.push_back(run);
+        } else {
+            if (inside_start > run_start) {
+                result.push_back(TextRun{run.text.substr(0, static_cast<std::size_t>(inside_start - run_start)),
+                                         run.color, run.bold, run.italic});
+            }
+            result.push_back(TextRun{
+                run.text.substr(static_cast<std::size_t>(inside_start - run_start),
+                                static_cast<std::size_t>(inside_end - inside_start)),
+                run.color, run.bold, italic});
+            if (inside_end < run_end) {
+                result.push_back(TextRun{
+                    run.text.substr(static_cast<std::size_t>(inside_end - run_start)),
+                    run.color, run.bold, run.italic});
+            }
+        }
+        run_start = run_end;
+    }
+    runs_ = std::move(result);
+    setSelectionRange(start, end);
+    notifyChanged();
+}
+
+void RichTextEditor::setSelectionColor(std::optional<Color> color) {
+    if (!hasSelection()) {
+        color_ = color;
+        return;
+    }
+    int start = absoluteOffset(anchor_);
+    int end = absoluteOffset(caret_);
+    if (start > end) {
+        std::swap(start, end);
+    }
+    std::vector<TextRun> result;
+    int run_start = 0;
+    for (const TextRun& run : runs_) {
+        const int run_end = run_start + static_cast<int>(run.text.size());
+        const int inside_start = std::max(start, run_start);
+        const int inside_end = std::min(end, run_end);
+        if (inside_start >= inside_end) {
+            result.push_back(run);
+        } else {
+            if (inside_start > run_start) {
+                result.push_back(TextRun{run.text.substr(0, static_cast<std::size_t>(inside_start - run_start)),
+                                         run.color, run.bold, run.italic});
+            }
+            result.push_back(TextRun{
+                run.text.substr(static_cast<std::size_t>(inside_start - run_start),
+                                static_cast<std::size_t>(inside_end - inside_start)),
+                color, run.bold, run.italic});
+            if (inside_end < run_end) {
+                result.push_back(TextRun{
+                    run.text.substr(static_cast<std::size_t>(inside_end - run_start)),
+                    run.color, run.bold, run.italic});
+            }
+        }
+        run_start = run_end;
+    }
+    runs_ = std::move(result);
+    setSelectionRange(start, end);
+    notifyChanged();
+}
+
 void RichTextEditor::insertText(std::string text) {
     if (text.empty()) {
         return;
@@ -163,6 +349,44 @@ float RichTextEditor::caretX() const {
     return x;
 }
 
+void RichTextEditor::setCaret(Position position, bool extend_selection) {
+    const Position clamped = clampPosition(position);
+    if (!extend_selection) {
+        anchor_ = clamped;
+    }
+    caret_ = clamped;
+    update();
+}
+
+RichTextEditor::Position RichTextEditor::hitPosition(float local_x) const {
+    if (runs_.empty()) {
+        return {0, 0};
+    }
+    float x = 0.0f;
+    Position best{0, 0};
+    float best_distance = std::numeric_limits<float>::max();
+    for (int run_index = 0; run_index < static_cast<int>(runs_.size()); ++run_index) {
+        const TextRun& run = runs_[static_cast<std::size_t>(run_index)];
+        const Font run_font = run.bold ? theme().fonts.bodyStrong : font();
+        const std::size_t length = run.text.size();
+        std::size_t offset = 0;
+        while (offset <= length) {
+            const float width = measureText(run.text.substr(0, offset), run_font).width;
+            const float distance = std::abs(x + width - local_x);
+            if (distance < best_distance) {
+                best_distance = distance;
+                best = {run_index, static_cast<int>(offset)};
+            }
+            if (offset == length) {
+                break;
+            }
+            offset = nextUtf8Offset(run.text, offset);
+        }
+        x += measureText(run.text, run_font).width;
+    }
+    return best;
+}
+
 void RichTextEditor::paintEvent(PaintEvent& event) {
     Painter& painter = event.painter();
     const Theme& current_theme = theme();
@@ -196,34 +420,28 @@ void RichTextEditor::mousePressEvent(MouseEvent& event) {
     setFocus();
     if (runs_.empty()) {
         caret_ = {0, 0};
+        anchor_ = caret_;
         event.accept();
         return;
     }
-    const float target = event.position().x - rect().x - 10.0f;
-    float x = 0.0f;
-    Position best{0, 0};
-    float best_distance = std::numeric_limits<float>::max();
-    for (int run_index = 0; run_index < static_cast<int>(runs_.size()); ++run_index) {
-        const TextRun& run = runs_[static_cast<std::size_t>(run_index)];
-        const Font run_font = run.bold ? theme().fonts.bodyStrong : font();
-        const std::size_t length = run.text.size();
-        std::size_t offset = 0;
-        while (offset <= length) {
-            const float width = measureText(run.text.substr(0, offset), run_font).width;
-            const float distance = std::abs(x + width - target);
-            if (distance < best_distance) {
-                best_distance = distance;
-                best = {run_index, static_cast<int>(offset)};
-            }
-            if (offset == length) {
-                break;
-            }
-            offset = nextUtf8Offset(run.text, offset);
-        }
-        x += measureText(run.text, run_font).width;
-    }
-    caret_ = best;
+    setCaret(hitPosition(event.position().x - rect().x - 10.0f), false);
+    selecting_ = true;
     event.accept();
+}
+
+void RichTextEditor::mouseMoveEvent(MouseEvent& event) {
+    if (selecting_) {
+        setCaret(hitPosition(event.position().x - rect().x - 10.0f), true);
+        event.accept();
+    }
+}
+
+void RichTextEditor::mouseReleaseEvent(MouseEvent& event) {
+    if (selecting_) {
+        setCaret(hitPosition(event.position().x - rect().x - 10.0f), true);
+        selecting_ = false;
+        event.accept();
+    }
 }
 
 void RichTextEditor::keyPressEvent(KeyEvent& event) {
@@ -299,4 +517,9 @@ void RichTextEditor::notifyChanged() {
 }
 
 }  // namespace aurora
+
+
+
+
+
 

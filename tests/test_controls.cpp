@@ -569,3 +569,25 @@ TEST_CASE("controls.print_pagination") {
     dialog.setPage(1);
     CHECK_EQ(dialog.pageIndex(), 1);
 }
+
+TEST_CASE("controls.rich_text_selection_formatting") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({10.0f, 10.0f, 320.0f, 36.0f});
+    editor.setRuns({ui::TextRun{.text = "Hello world"}});
+    editor.setSelectionRange(0, 5);
+    CHECK(editor.hasSelection());
+    CHECK_EQ(editor.selectedText(), std::string("Hello"));
+    editor.setSelectionBold(true);
+    CHECK(editor.runs().size() >= 2u);
+    CHECK(editor.runs().front().bold);
+    CHECK_EQ(editor.selectedText(), std::string("Hello"));
+    editor.selectAll();
+    CHECK_EQ(editor.selectedText(), std::string("Hello world"));
+    editor.setSelectionColor(ui::Color::fromRgb(200, 0, 0));
+    CHECK(editor.runs().front().color.has_value());
+    editor.clearSelection();
+    CHECK(!editor.hasSelection());
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+}

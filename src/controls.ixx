@@ -181,6 +181,17 @@ public:
     void backspace();
     void clear();
 
+    // Selection is expressed in UTF-8 byte offsets over the flattened text.
+    [[nodiscard]] bool hasSelection() const;
+    [[nodiscard]] std::string selectedText() const;
+    void setSelectionRange(int start, int end);
+    void selectAll();
+    void clearSelection();
+
+    void setSelectionBold(bool bold);
+    void setSelectionItalic(bool italic);
+    void setSelectionColor(std::optional<Color> color);
+
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
 
@@ -188,6 +199,8 @@ public:
 
 protected:
     void mousePressEvent(MouseEvent& event) override;
+    void mouseMoveEvent(MouseEvent& event) override;
+    void mouseReleaseEvent(MouseEvent& event) override;
     void keyPressEvent(KeyEvent& event) override;
     void textInputEvent(TextInputEvent& event) override;
     void focusInEvent(FocusEvent& event) override;
@@ -200,12 +213,18 @@ private:
     };
 
     [[nodiscard]] Position clampPosition(Position position) const;
+    [[nodiscard]] int absoluteOffset(Position position) const;
+    [[nodiscard]] Position positionAt(int absolute_offset) const;
     [[nodiscard]] float caretX() const;
+    [[nodiscard]] Position hitPosition(float local_x) const;
+    void setCaret(Position position, bool extend_selection);
     void ensureRun();
     void notifyChanged();
 
     std::vector<TextRun> runs_;
     Position caret_;
+    Position anchor_;
+    bool selecting_ = false;
     bool bold_ = false;
     bool italic_ = false;
     std::optional<Color> color_;
