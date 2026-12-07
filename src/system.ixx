@@ -81,6 +81,21 @@ namespace aurora {
 
 [[nodiscard]] Status setClipboardText(std::string_view utf8_text);
 
+// RAII COM apartment for callers outside Application's own initialization.
+class ComApartment {
+public:
+    explicit ComApartment(bool single_threaded = true);
+    ~ComApartment();
+
+    ComApartment(const ComApartment&) = delete;
+    ComApartment& operator=(const ComApartment&) = delete;
+
+    [[nodiscard]] bool isValid() const noexcept { return initialized_; }
+
+private:
+    bool initialized_ = false;
+};
+
 // INI-backed persistent settings. Keys are stored in the [aurora] section.
 class Settings {
 public:

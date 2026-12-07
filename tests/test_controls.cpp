@@ -496,3 +496,22 @@ TEST_CASE("controls.print_preview_dialog") {
     CHECK(!view.image().isNull());
     CHECK(!view.stretch());
 }
+
+TEST_CASE("controls.print_preview_pages") {
+    ui::Window source(makeOptions());
+    auto& label = source.content().emplaceChild<ui::Label>("Page source");
+    label.setGeometry({10.0f, 10.0f, 200.0f, 24.0f});
+    const ui::Image page = source.renderToImage(1.0f);
+    ui::PrintPreviewDialog dialog(std::vector<ui::Image>{page, page});
+    CHECK_EQ(dialog.pageCount(), 2);
+    CHECK_EQ(dialog.pageIndex(), 0);
+    dialog.setPage(1);
+    CHECK_EQ(dialog.pageIndex(), 1);
+    CHECK(!dialog.previewImage().isNull());
+    dialog.setPage(99);
+    CHECK_EQ(dialog.pageIndex(), 1);
+    dialog.setPage(-5);
+    CHECK_EQ(dialog.pageIndex(), 0);
+    const ui::Image image = dialog.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+}

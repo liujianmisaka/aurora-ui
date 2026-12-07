@@ -97,6 +97,9 @@ public:
 
     Button& addButton(std::string text, DialogResult result);
 
+    // Appends a button that does not close the dialog (page navigation etc.).
+    Button& addActionButton(std::string text);
+
 
 
     // Shows the dialog modally (disables `owner` or the active window) and pumps
@@ -127,12 +130,24 @@ class PrintPreviewDialog final : public Dialog {
 public:
     explicit PrintPreviewDialog(Window& source, std::string title = "Print Preview");
 
-    [[nodiscard]] const Image& previewImage() const noexcept { return preview_; }
+    PrintPreviewDialog(std::vector<Image> pages, std::string title = "Print Preview");
+
+    [[nodiscard]] const Image& previewImage() const;
+
+    void setPages(std::vector<Image> pages);
+
+    [[nodiscard]] int pageCount() const noexcept { return static_cast<int>(pages_.size()); }
+    [[nodiscard]] int pageIndex() const noexcept { return page_index_; }
+
+    void setPage(int index);
 
     Signal<void()> printRequested;
 
 private:
-    Image preview_;
+    void updatePage();
+
+    std::vector<Image> pages_;
+    int page_index_ = 0;
     ImageView* view_ = nullptr;
 };
 

@@ -193,6 +193,13 @@ Button& Dialog::addButton(std::string text, DialogResult result) {
     return *raw;
 }
 
+Button& Dialog::addActionButton(std::string text) {
+    auto button = std::make_unique<Button>(std::move(text));
+    Button* raw = button.get();
+    root_->addButton(std::move(button));
+    return *raw;
+}
+
 DialogResult Dialog::exec(Window* owner) {
     return showModal(owner);
 }
@@ -236,3 +243,4 @@ DialogResult MessageDialog::show(Window* owner, std::string title, std::string t
 }
 
 }  // namespace aurora
+

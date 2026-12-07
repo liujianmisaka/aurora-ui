@@ -101,3 +101,8 @@ TEST_CASE("settings.plugin_entry_contract") {
     const ui::Result<ui::PluginDescriptor> descriptor = plugin->initialize(1);
     CHECK(!descriptor.has_value());
 }
+
+TEST_CASE("settings.com_apartment") {
+    ui::ComApartment apartment(true);
+    CHECK(apartment.isValid());
+}
