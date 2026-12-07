@@ -86,21 +86,24 @@ void GroupBox::paintEvent(PaintEvent& event) {
     if (area.isEmpty()) {
         return;
     }
+    const StyleProperties style = resolvedStyle();
     const float border_width = theme_ref.metrics.borderWidth;
     const Rect border_rect = area.deflated(Insets::all(border_width * 0.5f));
-    painter.drawRoundedRect(border_rect, theme_ref.metrics.cornerRadius, theme_ref.palette.border, border_width);
+    painter.drawRoundedRect(border_rect, style.radius.value_or(theme_ref.metrics.cornerRadius),
+                            style.border.value_or(theme_ref.palette.border), border_width);
 
     if (title_.empty()) {
         return;
     }
-    const Font& title_font = font();
+    const Font& title_font = style.font.value_or(font());
     const float height = titleHeight();
     const Size measured = measureText(title_, title_font);
     const Rect title_background{kTitleInset - kTitlePadding, 0.0f, measured.width + kTitlePadding * 2.0f, height};
     painter.fillRect(title_background, theme_ref.palette.window);
     const Rect title_rect{kTitleInset, 0.0f, measured.width + 2.0f, height};
     painter.drawText(title_rect, title_, title_font,
-                     isEnabled() ? theme_ref.palette.text : theme_ref.palette.textDisabled,
+                     style.text.value_or(isEnabled() ? theme_ref.palette.text
+                                                     : theme_ref.palette.textDisabled),
                      TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, false);
 }
 

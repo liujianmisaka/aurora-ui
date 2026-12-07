@@ -66,7 +66,8 @@ void StatusBar::paintEvent(PaintEvent& event) {
     if (area.isEmpty()) {
         return;
     }
-    painter.fillRect(area, theme_ref.palette.surface);
+    const StyleProperties style = resolvedStyle();
+    painter.fillRect(area, style.background.value_or(theme_ref.palette.surface));
     painter.fillRect(Rect{area.x, area.y, area.width, kSeparatorHeight}, theme_ref.palette.separator);
 
     const Font& small_font = theme_ref.fonts.smallText;
@@ -75,8 +76,9 @@ void StatusBar::paintEvent(PaintEvent& event) {
     const TextAlignment right_alignment{TextHAlign::Right, TextVAlign::Middle};
 
     if (!text_.empty()) {
-        const Color color = isEnabled() ? theme_ref.palette.text : theme_ref.palette.textDisabled;
-        painter.drawText(text_area, text_, small_font, color, left_alignment, false, true);
+        const Color color = style.text.value_or(isEnabled() ? theme_ref.palette.text
+                                                            : theme_ref.palette.textDisabled);
+        painter.drawText(text_area, text_, style.font.value_or(small_font), color, left_alignment, false, true);
     }
     if (!right_text_.empty()) {
         const Color color = isEnabled() ? theme_ref.palette.textSecondary : theme_ref.palette.textDisabled;

@@ -197,9 +197,10 @@ void TabView::paintEvent(PaintEvent& event) {
     if (header.isEmpty()) {
         return;
     }
-    painter.fillRect(header, current_theme.palette.surfaceAlt);
+    const StyleProperties style = resolvedStyle();
+    painter.fillRect(header, style.background.value_or(current_theme.palette.surfaceAlt));
     ensureTabRects();
-    const Font& text_font = current_theme.fonts.body;
+    const Font& text_font = style.font.value_or(current_theme.fonts.body);
     const bool widget_enabled = isEnabled();
     const TextAlignment centered{TextHAlign::Center, TextVAlign::Middle};
     const float pill_inset = 5.0f;
@@ -217,7 +218,7 @@ void TabView::paintEvent(PaintEvent& event) {
         } else if (hovered && widget_enabled) {
             painter.fillRoundedRect(pill, current_theme.metrics.controlRadius, current_theme.palette.surfaceHover);
         }
-        Color text_color = current_theme.palette.textSecondary;
+        Color text_color = style.text.value_or(current_theme.palette.textSecondary);
         if (!widget_enabled) {
             text_color = current_theme.palette.textDisabled;
         } else if (active) {

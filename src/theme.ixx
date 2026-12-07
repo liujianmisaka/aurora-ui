@@ -230,6 +230,7 @@ struct StyleProperties {
     std::optional<Color> background;
     std::optional<Color> text;
     std::optional<Color> border;
+    std::optional<Color> accent;
     std::optional<float> radius;
     std::optional<Insets> padding;
     std::optional<Font> font;
@@ -277,4 +278,5 @@ void clearGlobalStyleSheet();
 
 
 }  // export
+
 

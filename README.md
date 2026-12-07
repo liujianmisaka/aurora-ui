@@ -66,7 +66,7 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 事件系统 | ✅ 已实现 | 命中测试 → 目标事件 → 父链**冒泡**；焦点（`FocusPolicy`）、悬停、鼠标捕获；`Mouse/Wheel/Key/TextInput/Composition/Paint/Resize/Focus/Close/ContextMenu` 事件；IME 组合文本内联显示 |
 | 布局 | ✅ 已实现 | `Constraints` + `Layout` 两阶段接口；`BoxLayout` / `GridLayout` / `FlowLayout`；`layoutStretch` / `layoutAlignment` / 边距 / `invalidateLayout` |
 | 绘制 | ✅ 已实现 | GDI+ 双缓冲 + `Painter`；文本布局/度量/字体回退走 DirectWrite；`WindowOptions::direct2d_text` 可选 Direct2D 批处理后端（形状/渐变/Path/图像/文本，WIC frame 一次合成，默认 GDI+ 快速路径）；`Path` / `Font` / `Image` |
-| 主题/样式 | ✅ 已实现（基础） | `Theme` 亮/暗/高对比度；`StyleSheet` 强类型 class/state 选择器、资源文本 parser、全局/局部覆盖；Button/Label/Panel/TextBox/ListBox/CheckBox/ComboBox/TableView/TreeView/ScrollView 已接入 |
+| 主题/样式 | ✅ 已实现（基础） | `Theme` 亮/暗/高对比度；`StyleSheet` 强类型 class/state 选择器、资源文本 parser、全局/局部覆盖；Button/Label/Panel/TextBox/ListBox/CheckBox/ComboBox/TableView/TreeView/ScrollView/TabView/GroupBox/StatusBar/ProgressBar/Slider 已接入 |
 | 动画 | ✅ 已实现（基础） | `Animation` + 4 种 easing + `advance()`；全局事件循环驱动、AnimationGroup、Widget 几何过渡、Window 透明度/淡入淡出已接入；合成器待补 |
 | DPI | ✅ 已实现 | per-monitor v2、`Window::dpi()/scale()`、`WM_DPICHANGED` 重排；公共 API 全 DIP |
 | 离屏渲染 / 截图 | ✅ 已实现 | `Window::renderToImage(scale)` / `saveScreenshot(path, scale)`，窗口不可见时同样可用 |
@@ -620,6 +620,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 

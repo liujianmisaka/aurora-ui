@@ -59,17 +59,21 @@ void ProgressBar::paintEvent(PaintEvent& event) {
         return;
     }
     const float radius = area.height * 0.5f;
-    painter.fillRoundedRect(area, radius, theme_ref.palette.surfaceAlt);
+    const StyleProperties style = resolvedStyle();
+    painter.fillRoundedRect(area, style.radius.value_or(radius),
+                            style.background.value_or(theme_ref.palette.surfaceAlt));
 
     const float filled_width = area.width * value_;
     if (filled_width > 0.0f) {
         const Rect progress{area.x, area.y, filled_width, area.height};
-        painter.fillRoundedRect(progress, std::min(radius, filled_width * 0.5f), theme_ref.palette.accent);
+        painter.fillRoundedRect(progress, std::min(radius, filled_width * 0.5f),
+                                style.accent.value_or(theme_ref.palette.accent));
     }
 
     if (show_text_) {
         const std::string label = std::format("{:.0f}%", value_ * 100.0f);
-        painter.drawText(area, label, theme_ref.fonts.smallText, theme_ref.palette.text,
+        painter.drawText(area, label, style.font.value_or(theme_ref.fonts.smallText),
+                         style.text.value_or(theme_ref.palette.text),
                          TextAlignment{TextHAlign::Center, TextVAlign::Middle}, false, false);
     }
 }

@@ -220,13 +220,15 @@ void Slider::paintEvent(PaintEvent& event) {
     const Point center = thumbCenter();
     const float ratio = valueRatio();
 
-    const Color track_color = theme_ref.palette.surfaceAlt;
-    const Color filled_color = enabled ? theme_ref.palette.accent : theme_ref.palette.textDisabled;
+    const Color track_color = resolvedStyle().background.value_or(theme_ref.palette.surfaceAlt);
+    const Color filled_color = resolvedStyle().accent.value_or(
+        enabled ? theme_ref.palette.accent : theme_ref.palette.textDisabled);
     Color thumb_color = theme_ref.palette.textDisabled;
     if (enabled) {
         thumb_color = isPressed() ? theme_ref.palette.accentPressed
                                   : (isHovered() ? theme_ref.palette.accentHover : theme_ref.palette.accent);
     }
+    thumb_color = resolvedStyle().accent.value_or(thumb_color);
 
     if (orientation_ == Orientation::Horizontal) {
         if (track.width > 0.0f) {
