@@ -233,6 +233,22 @@ struct WindowOptions {
 
 
 
+// Text plugin manifest:
+//   name=my-plugin
+//   version=1.2.0
+//   entry=aurora_plugin_init
+//   abi=1
+//   dependencies=a,b
+struct PluginManifest {
+    std::string name;
+    std::string version;
+    std::string entry = "aurora_plugin_init";
+    std::uint32_t abi_version = 1;
+    std::vector<std::string> dependencies;
+};
+
+[[nodiscard]] Result<PluginManifest> loadPluginManifest(const std::filesystem::path& file);
+
 // Minimal native plugin boundary: loads a DLL and resolves C symbols through
 // the stable aurora.abi-style entry points. The handle is owned.
 struct PluginDescriptor {
@@ -263,7 +279,9 @@ public:
     [[nodiscard]] void* symbol(std::string_view name) const;
 
     // Resolves aurora_plugin_init and validates the descriptor ABI version.
-    [[nodiscard]] Result<PluginDescriptor> initialize(std::uint32_t host_abi_version = 1) const;
+    [[nodiscard]] Result<PluginDescriptor> initialize(
+        std::uint32_t host_abi_version = 1,
+        std::string_view entry = "aurora_plugin_init") const;
 
 private:
     void* handle_ = nullptr;
@@ -696,6 +714,7 @@ private:
 
 
 }  // export
+
 
 
 

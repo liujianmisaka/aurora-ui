@@ -156,3 +156,25 @@ TEST_CASE("settings.service_registry") {
     registry.clear();
     CHECK_EQ(registry.size(), 0u);
 }
+
+TEST_CASE("settings.plugin_manifest") {
+    const auto path = std::filesystem::current_path() / "aurora-plugin-test.manifest";
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    {
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        stream << "name=my-plugin\nversion=1.2.0\nentry=my_entry\nabi=1\ndependencies=a,b\n";
+    }
+    const ui::Result<ui::PluginManifest> manifest = ui::loadPluginManifest(path);
+    REQUIRE(manifest.has_value());
+    CHECK_EQ(manifest->name, std::string("my-plugin"));
+    CHECK_EQ(manifest->version, std::string("1.2.0"));
+    CHECK_EQ(manifest->entry, std::string("my_entry"));
+    CHECK_EQ(manifest->abi_version, 1u);
+    CHECK_EQ(manifest->dependencies.size(), 2u);
+
+    const ui::Result<ui::Plugin> plugin = ui::Plugin::load(std::filesystem::path(L"kernel32.dll"));
+    REQUIRE(plugin.has_value());
+    CHECK(!plugin->initialize(manifest->abi_version, manifest->entry).has_value());
+    std::filesystem::remove(path, error);
+}

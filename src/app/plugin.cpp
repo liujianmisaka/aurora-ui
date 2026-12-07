@@ -10,6 +10,56 @@ import :internal;
 
 namespace aurora {
 
+Result<PluginManifest> loadPluginManifest(const std::filesystem::path& file) {
+    std::ifstream stream(file, std::ios::binary);
+    if (!stream) {
+        return std::unexpected(Error::make(ErrorCode::Io, "plugin manifest: cannot open file"));
+    }
+    PluginManifest manifest;
+    std::string line;
+    while (std::getline(stream, line)) {
+        const std::size_t separator = line.find('=');
+        if (separator == std::string::npos) {
+            continue;
+        }
+        const std::string key = line.substr(0, separator);
+        const std::string value = line.substr(separator + 1);
+        if (key == "name") {
+            manifest.name = value;
+        } else if (key == "version") {
+            manifest.version = value;
+        } else if (key == "entry") {
+            manifest.entry = value;
+        } else if (key == "abi") {
+            try {
+                manifest.abi_version = static_cast<std::uint32_t>(std::stoul(value));
+            } catch (...) {
+                return std::unexpected(
+                    Error::make(ErrorCode::InvalidFormat, "plugin manifest: invalid abi"));
+            }
+        } else if (key == "dependencies") {
+            std::size_t start = 0;
+            while (start <= value.size()) {
+                const std::size_t end = value.find(',', start);
+                const std::string dependency =
+                    value.substr(start, end == std::string::npos ? std::string::npos : end - start);
+                if (!dependency.empty()) {
+                    manifest.dependencies.push_back(dependency);
+                }
+                if (end == std::string::npos) {
+                    break;
+                }
+                start = end + 1;
+            }
+        }
+    }
+    if (manifest.name.empty()) {
+        return std::unexpected(
+            Error::make(ErrorCode::InvalidFormat, "plugin manifest: missing name"));
+    }
+    return manifest;
+}
+
 Plugin::~Plugin() {
     if (handle_ != nullptr) {
         ::FreeLibrary(static_cast<HMODULE>(handle_));
@@ -44,8 +94,9 @@ Result<Plugin> Plugin::load(const std::filesystem::path& file) {
     return plugin;
 }
 
-Result<PluginDescriptor> Plugin::initialize(std::uint32_t host_abi_version) const {
-    const auto init = reinterpret_cast<PluginInitFunction>(symbol("aurora_plugin_init"));
+Result<PluginDescriptor> Plugin::initialize(std::uint32_t host_abi_version,
+                                           std::string_view entry) const {
+    const auto init = reinterpret_cast<PluginInitFunction>(symbol(entry));
     if (init == nullptr) {
         return std::unexpected(
             Error::make(ErrorCode::NotFound, "plugin: missing aurora_plugin_init"));
@@ -67,4 +118,5 @@ void* Plugin::symbol(std::string_view name) const {
 }
 
 }  // namespace aurora
+
 
