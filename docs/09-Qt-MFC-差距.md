@@ -48,7 +48,7 @@ OLE/COM 对象托管、拖拽式可视化设计器、跨平台后端。
 | Settings | ✅ | INI 持久化；窗口几何保存/恢复；主题保存/恢复 |
 | 打印/预览 | 🟡 | `Window::print()`；多页 `PrintPreviewDialog` + ImageView；无分页/页边距/打印机选择细化 |
 | 插件/COM | 🟡 | `Plugin` DLL 加载、符号解析、`aurora_plugin_init` + ABI 校验；`ComApartment`；无插件依赖注入/热加载/清单、无 OLE/COM 对象托管封装 |
-| 渲染/GPU | 🟡 | GDI+ 默认；D2D WIC 批处理；DXGI/D2D Hwnd 呈现 opt-in；无 D2D 直接矢量绘制、无 GPU 合成器 |
+| 渲染/GPU | 🟡 | GDI+ 默认；D2D WIC 批处理；DXGI/D2D Hwnd 呈现 opt-in；`D2DRenderer` 独立直接矢量绘制；无 Widget 级 D2D 绘制/合成器 |
 | 资源/设计器 | 🟡 | 样式资源 + `gallery --style`；`examples/designer_preview` 从 `.aurora.ui` 构建表单；无拖拽设计器/资源编译器 |
 | ABI | 🟡 | C ABI v2 稳定；C++ module 源码兼容，不承诺跨编译器/跨版本二进制兼容 |
 | 测试/稳定性 | ✅ | 184 用例 / 1,659 checks；8 CTest；Debug/Release；stress/soak/fuzz/memory smoke |
@@ -108,7 +108,7 @@ UIA 客户端 audit 已覆盖 Invoke/Value/Text/Selection/Table/Grid/Scroll/Expa
 ### 4.4 渲染与 GPU：有呈现路径，缺硬件绘制与合成器
 - 默认 GDI+ CPU；D2D WIC 批处理 opt-in；
 - DXGI GPU 呈现、D2D HwndRenderTarget 呈现 opt-in；
-- 但没有 D2D 直接矢量/文本绘制、GPU 合成器、特效、视频/大画布优化。
+- 已有独立 `D2DRenderer` 直接矢量/文本绘制；但尚未接入 Widget/Painter，仍无 GPU 合成器、特效、视频/大画布优化。
 - 高帧率动画、复杂视觉效果、超大 UI 与 Qt 的 RHI/合成器仍有明显差距。
 
 ### 4.5 工具链、设计器与资源系统
@@ -193,3 +193,4 @@ UIA 客户端 audit 已覆盖 Invoke/Value/Text/Selection/Table/Grid/Scroll/Expa
 - P0/P1/P2 验收：[docs/10](10-P0-验收.md)、[docs/14](14-P1-进度.md)、[docs/15](15-P2-进度.md)
 - 屏幕阅读器：[docs/13](13-屏幕阅读器验收.md)
 - 示例：`examples/gallery`、`examples/sticky_notes`、`examples/designer_preview`
+

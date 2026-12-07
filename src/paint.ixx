@@ -101,6 +101,8 @@ namespace detail {
 
 struct ImageData;
 
+struct D2DRendererImpl;
+
 }
 
 
@@ -186,6 +188,34 @@ namespace aurora {
 
 
 // Vector path used for icons and custom shapes. Coordinates are in DIPs.
+
+struct D2DRendererImpl;
+
+// Direct2D HwndRenderTarget vector/text renderer for custom GPU-drawn
+// surfaces. Coordinates are physical pixels; colors are straight alpha.
+class D2DRenderer final {
+public:
+    D2DRenderer();
+    ~D2DRenderer();
+
+    D2DRenderer(const D2DRenderer&) = delete;
+    D2DRenderer& operator=(const D2DRenderer&) = delete;
+
+    [[nodiscard]] bool begin(void* hwnd, Size pixel_size);
+    void end();
+
+    [[nodiscard]] bool isValid() const noexcept;
+
+    void clear(Color color);
+    void fillRect(Rect rect, Color color);
+    void drawRect(Rect rect, Color color, float width = 1.0f);
+    void drawLine(Point from, Point to, Color color, float width = 1.0f);
+    void drawText(Rect rect, std::string_view text, Color color, float font_size = 14.0f,
+                  TextAlignment alignment = {});
+
+private:
+    std::unique_ptr<D2DRendererImpl> impl_;
+};
 
 class Path {
 
@@ -350,4 +380,5 @@ private:
 
 
 }  // export
+
 

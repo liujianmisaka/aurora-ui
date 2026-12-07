@@ -1,0 +1,208 @@
+// Aurora UI: Direct2D direct vector/text renderer.
+module;
+
+#include <windows.h>
+#include <d2d1.h>
+#include <dwrite.h>
+
+module aurora;
+
+import std;
+import :internal;
+
+namespace aurora {
+
+struct D2DRendererImpl {
+    ID2D1Factory* factory = nullptr;
+    ID2D1HwndRenderTarget* target = nullptr;
+    IDWriteFactory* write_factory = nullptr;
+    int width = 0;
+    int height = 0;
+
+    void release() {
+        if (target != nullptr) {
+            target->Release();
+            target = nullptr;
+        }
+        if (factory != nullptr) {
+            factory->Release();
+            factory = nullptr;
+        }
+        if (write_factory != nullptr) {
+            write_factory->Release();
+            write_factory = nullptr;
+        }
+        width = 0;
+        height = 0;
+    }
+
+    void brush(Color color, ID2D1SolidColorBrush** out) {
+        target->CreateSolidColorBrush(
+            D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                         color.a / 255.0f),
+            out);
+    }
+};
+
+D2DRenderer::D2DRenderer() : impl_(std::make_unique<D2DRendererImpl>()) {}
+
+D2DRenderer::~D2DRenderer() {
+    if (impl_ != nullptr) {
+        impl_->release();
+    }
+}
+
+bool D2DRenderer::begin(void* hwnd, Size pixel_size) {
+    if (hwnd == nullptr || pixel_size.width <= 0.0f || pixel_size.height <= 0.0f) {
+        return false;
+    }
+    if (impl_->factory == nullptr &&
+        FAILED(::D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &impl_->factory))) {
+        return false;
+    }
+    if (impl_->write_factory == nullptr) {
+        if (FAILED(::DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                         reinterpret_cast<IUnknown**>(&impl_->write_factory)))) {
+            return false;
+        }
+    }
+    const UINT32 width = static_cast<UINT32>(pixel_size.width);
+    const UINT32 height = static_cast<UINT32>(pixel_size.height);
+    if (impl_->target == nullptr) {
+        if (FAILED(impl_->factory->CreateHwndRenderTarget(
+                D2D1::RenderTargetProperties(),
+                D2D1::HwndRenderTargetProperties(static_cast<HWND>(hwnd),
+                                                 D2D1::SizeU(width, height)),
+                &impl_->target))) {
+            impl_->release();
+            return false;
+        }
+        impl_->width = static_cast<int>(width);
+        impl_->height = static_cast<int>(height);
+    } else if (impl_->width != static_cast<int>(width) ||
+               impl_->height != static_cast<int>(height)) {
+        if (FAILED(impl_->target->Resize(D2D1::SizeU(width, height)))) {
+            impl_->release();
+            return false;
+        }
+        impl_->width = static_cast<int>(width);
+        impl_->height = static_cast<int>(height);
+    }
+    impl_->target->BeginDraw();
+    return true;
+}
+
+void D2DRenderer::end() {
+    if (impl_->target == nullptr) {
+        return;
+    }
+    if (impl_->target->EndDraw() == D2DERR_RECREATE_TARGET) {
+        impl_->release();
+    }
+}
+
+bool D2DRenderer::isValid() const noexcept {
+    return impl_ != nullptr && impl_->target != nullptr;
+}
+
+void D2DRenderer::clear(Color color) {
+    if (impl_->target == nullptr) {
+        return;
+    }
+    impl_->target->Clear(D2D1::ColorF(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f,
+                                      color.a / 255.0f));
+}
+
+void D2DRenderer::fillRect(Rect rect, Color color) {
+    if (impl_->target == nullptr) {
+        return;
+    }
+    ID2D1SolidColorBrush* brush = nullptr;
+    impl_->brush(color, &brush);
+    if (brush != nullptr) {
+        impl_->target->FillRectangle(
+            D2D1::RectF(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height), brush);
+        brush->Release();
+    }
+}
+
+void D2DRenderer::drawRect(Rect rect, Color color, float width) {
+    if (impl_->target == nullptr) {
+        return;
+    }
+    ID2D1SolidColorBrush* brush = nullptr;
+    impl_->brush(color, &brush);
+    if (brush != nullptr) {
+        impl_->target->DrawRectangle(
+            D2D1::RectF(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height), brush,
+            std::max(0.5f, width));
+        brush->Release();
+    }
+}
+
+void D2DRenderer::drawLine(Point from, Point to, Color color, float width) {
+    if (impl_->target == nullptr) {
+        return;
+    }
+    ID2D1SolidColorBrush* brush = nullptr;
+    impl_->brush(color, &brush);
+    if (brush != nullptr) {
+        impl_->target->DrawLine(D2D1::Point2F(from.x, from.y), D2D1::Point2F(to.x, to.y), brush,
+                                std::max(0.5f, width));
+        brush->Release();
+    }
+}
+
+void D2DRenderer::drawText(Rect rect, std::string_view text, Color color, float font_size,
+                           TextAlignment alignment) {
+    if (impl_->target == nullptr || impl_->write_factory == nullptr || text.empty()) {
+        return;
+    }
+    IDWriteTextFormat* format = nullptr;
+    if (FAILED(impl_->write_factory->CreateTextFormat(
+            L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+            DWRITE_FONT_STRETCH_NORMAL, font_size, L"zh-CN", &format))) {
+        return;
+    }
+    switch (alignment.horizontal) {
+        case TextHAlign::Center:
+            format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            break;
+        case TextHAlign::Right:
+            format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+            break;
+        case TextHAlign::Left:
+        default:
+            format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+            break;
+    }
+    switch (alignment.vertical) {
+        case TextVAlign::Top:
+            format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+            break;
+        case TextVAlign::Bottom:
+            format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_FAR);
+            break;
+        case TextVAlign::Middle:
+        default:
+            format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            break;
+    }
+    const std::wstring wide = utf8ToWide(text);
+    IDWriteTextLayout* layout = nullptr;
+    if (SUCCEEDED(impl_->write_factory->CreateTextLayout(
+            wide.c_str(), static_cast<UINT32>(wide.size()), format, rect.width, rect.height,
+            &layout)) &&
+        layout != nullptr) {
+        ID2D1SolidColorBrush* brush = nullptr;
+        impl_->brush(color, &brush);
+        if (brush != nullptr) {
+            impl_->target->DrawTextLayout(D2D1::Point2F(rect.x, rect.y), layout, brush);
+            brush->Release();
+        }
+        layout->Release();
+    }
+    format->Release();
+}
+
+}  // namespace aurora

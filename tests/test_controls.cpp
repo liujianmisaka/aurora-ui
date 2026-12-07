@@ -530,3 +530,23 @@ TEST_CASE("controls.d2d_present_smoke") {
     REQUIRE(!image.isNull());
     window.hide();
 }
+
+TEST_CASE("controls.d2d_vector_renderer") {
+    ui::Window window(makeOptions());
+    window.show();
+    if (auto* application = ui::Application::instance(); application != nullptr) {
+        (void)application->processEvents();
+    }
+    ui::D2DRenderer renderer;
+    const bool began = renderer.begin(window.nativeHandle(), {240.0f, 120.0f});
+    CHECK(began);
+    if (began) {
+        renderer.clear(ui::Color::fromRgb(20, 20, 20));
+        renderer.fillRect({10.0f, 10.0f, 100.0f, 40.0f}, ui::Color::fromRgb(40, 90, 200));
+        renderer.drawRect({10.0f, 10.0f, 100.0f, 40.0f}, ui::Color::fromRgb(240, 240, 240));
+        renderer.drawLine({0.0f, 0.0f}, {200.0f, 100.0f}, ui::Color::fromRgb(255, 0, 0));
+        renderer.drawText({10.0f, 60.0f, 200.0f, 30.0f}, "Aurora D2D", ui::Color::fromRgb(255, 255, 255));
+        renderer.end();
+    }
+    window.hide();
+}
