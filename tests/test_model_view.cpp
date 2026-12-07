@@ -384,3 +384,38 @@ TEST_CASE("table_view.edit_validator") {
     CHECK_EQ(model->value, std::string("accepted"));
 }
 
+
+TEST_CASE("table_view.column_widths") {
+    class ColumnsModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 2; }
+        [[nodiscard]] int columnCount() const override { return 2; }
+        [[nodiscard]] std::string cellText(int row, int column) const override {
+            return std::to_string(row) + ":" + std::to_string(column);
+        }
+        [[nodiscard]] std::string headerText(int column) const override {
+            return column == 0 ? "A" : "B";
+        }
+        void sort(int column, bool) override { sorted_column = column; }
+        int sorted_column = -1;
+    };
+
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({0.0f, 0.0f, 300.0f, 160.0f});
+    auto model = std::make_shared<ColumnsModel>();
+    table.setModel(model);
+    CHECK_NEAR(table.columnWidth(0), 150.0f, 1.0e-6f);
+    table.setColumnWidth(0, 80.0f);
+    table.setColumnWidth(1, 120.0f);
+    CHECK_NEAR(table.columnWidth(0), 80.0f, 1.0e-6f);
+    CHECK_NEAR(table.columnWidth(1), 120.0f, 1.0e-6f);
+    const ui::Rect first = table.cellBounds(0, 0);
+    const ui::Rect second = table.cellBounds(0, 1);
+    CHECK_NEAR(first.x, 0.0f, 1.0e-6f);
+    CHECK_NEAR(first.width, 80.0f, 1.0e-6f);
+    CHECK_NEAR(second.x, 80.0f, 1.0e-6f);
+    CHECK_NEAR(second.width, 120.0f, 1.0e-6f);
+    table.resetColumnWidths();
+    CHECK_NEAR(table.columnWidth(1), 150.0f, 1.0e-6f);
+}

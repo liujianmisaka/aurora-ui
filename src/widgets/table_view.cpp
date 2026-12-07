@@ -62,10 +62,50 @@ Rect TableView::cellRect(int row, int column) const {
     if (column < 0 || column >= columns) {
         return {};
     }
-    const float column_width = area.width / static_cast<float>(columns);
+    const float width = columnWidthFor(column);
     const float y = area.y + kHeaderHeight +
                     static_cast<float>(row - first_visible_row_) * row_height_;
-    return {area.x + static_cast<float>(column) * column_width, y, column_width, row_height_};
+    return {area.x + columnOffsetFor(column), y, width, row_height_};
+}
+
+float TableView::columnWidthFor(int column) const {
+    const Rect area = rect();
+    const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 1;
+    if (column < 0 || column >= columns) {
+        return 0.0f;
+    }
+    if (static_cast<int>(column_widths_.size()) == columns &&
+        column_widths_[static_cast<std::size_t>(column)] > 0.0f) {
+        return column_widths_[static_cast<std::size_t>(column)];
+    }
+    return area.width / static_cast<float>(columns);
+}
+
+float TableView::columnOffsetFor(int column) const {
+    float offset = 0.0f;
+    for (int index = 0; index < column; ++index) {
+        offset += columnWidthFor(index);
+    }
+    return offset;
+}
+
+void TableView::setColumnWidth(int column, float width) {
+    const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 0;
+    if (column < 0 || column >= columns || width <= 0.0f) {
+        return;
+    }
+    column_widths_.resize(static_cast<std::size_t>(columns), 0.0f);
+    column_widths_[static_cast<std::size_t>(column)] = width;
+    update();
+}
+
+float TableView::columnWidth(int column) const {
+    return columnWidthFor(column);
+}
+
+void TableView::resetColumnWidths() {
+    column_widths_.clear();
+    update();
 }
 
 void TableView::beginEdit(int row, int column) {
@@ -228,9 +268,8 @@ void TableView::paintEvent(PaintEvent& event) {
     painter.drawLine({area.x, header.bottom() - 0.5f}, {area.right(), header.bottom() - 0.5f},
                      current_theme.palette.separator);
     if (model_ != nullptr && columns > 0) {
-        const float column_width = area.width / static_cast<float>(columns);
         for (int column = 0; column < columns; ++column) {
-            const Rect cell{area.x + column * column_width, area.y, column_width, kHeaderHeight};
+            const Rect cell{area.x + columnOffsetFor(column), area.y, columnWidthFor(column), kHeaderHeight};
             std::string title = model_->headerText(column);
             if (sorting_enabled_ && sort_column_ == column) {
                 title += sort_ascending_ ? "  ↑" : "  ↓";
@@ -249,7 +288,6 @@ void TableView::paintEvent(PaintEvent& event) {
     if (model_ != nullptr) {
         const int row_count = model_->rowCount();
         const int last_row = std::min(row_count, first_visible_row_ + visible_rows + 1);
-        const float column_width = columns > 0 ? area.width / static_cast<float>(columns) : area.width;
         for (int row = first_visible_row_; row < last_row; ++row) {
             const Rect row_rect{area.x, row_area_top + (row - first_visible_row_) * row_height_, area.width,
                                 row_height_};
@@ -259,7 +297,8 @@ void TableView::paintEvent(PaintEvent& event) {
                 painter.fillRect(row_rect, current_theme.palette.surfaceAlt);
             }
             for (int column = 0; column < columns; ++column) {
-                const Rect cell{area.x + column * column_width, row_rect.y, column_width, row_height_};
+                const Rect cell{area.x + columnOffsetFor(column), row_rect.y, columnWidthFor(column),
+                                row_height_};
                 const Color color = resolvedStyle().text.value_or(current_theme.palette.text);
                 painter.drawText(cell.deflated(Insets::all(kCellPadding)), model_->cellText(row, column),
                                  resolvedStyle().font.value_or(current_theme.fonts.body), color,
@@ -275,10 +314,14 @@ void TableView::mousePressEvent(MouseEvent& event) {
     if (sorting_enabled_ && model_ != nullptr && event.position().y < kHeaderHeight) {
         const Rect area = rect();
         const int columns = std::max(1, model_->columnCount());
-        const float column_width = area.width / static_cast<float>(columns);
-        const int column = std::clamp(
-            static_cast<int>((event.position().x - area.x) / std::max(1.0f, column_width)), 0,
-            columns - 1);
+        const float x = event.position().x - area.x;
+        int column = columns - 1;
+        for (int index = 0; index < columns; ++index) {
+            if (x < columnOffsetFor(index) + columnWidthFor(index)) {
+                column = index;
+                break;
+            }
+        }
         if (column == sort_column_) {
             sort_ascending_ = !sort_ascending_;
         } else {
@@ -305,10 +348,14 @@ void TableView::mouseDoubleClickEvent(MouseEvent& event) {
     if (row >= 0) {
         const Rect area = rect();
         const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 1;
-        const float column_width = area.width / static_cast<float>(columns);
-        const int column = std::clamp(
-            static_cast<int>((event.position().x - area.x) / std::max(1.0f, column_width)), 0,
-            columns - 1);
+        const float x = event.position().x - area.x;
+        int column = columns - 1;
+        for (int index = 0; index < columns; ++index) {
+            if (x < columnOffsetFor(index) + columnWidthFor(index)) {
+                column = index;
+                break;
+            }
+        }
         setCurrentRow(row);
         rowActivated.emit(row);
         if (editable_ && model_ != nullptr) {

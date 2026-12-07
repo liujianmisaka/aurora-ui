@@ -154,6 +154,13 @@ public:
     // Header click sorting (calls TableModel::sort and emits sortChanged).
     void setSortingEnabled(bool enabled);
 
+    // Per-column widths. Unset columns share the remaining width equally.
+    void setColumnWidth(int column, float width);
+
+    [[nodiscard]] float columnWidth(int column) const;
+
+    void resetColumnWidths();
+
     [[nodiscard]] bool isSortingEnabled() const noexcept { return sorting_enabled_; }
 
     [[nodiscard]] int sortColumn() const noexcept { return sort_column_; }
@@ -204,11 +211,17 @@ private:
 
     [[nodiscard]] Rect cellRect(int row, int column) const;
 
+    [[nodiscard]] float columnWidthFor(int column) const;
+
+    [[nodiscard]] float columnOffsetFor(int column) const;
+
 
 
     std::shared_ptr<TableModel> model_;
 
     CellEditValidator edit_validator_;
+
+    std::vector<float> column_widths_;
 
     ScopedConnection model_changed_connection_;
 
