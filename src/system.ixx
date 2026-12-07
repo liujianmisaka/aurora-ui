@@ -81,7 +81,31 @@ namespace aurora {
 
 [[nodiscard]] Status setClipboardText(std::string_view utf8_text);
 
+// INI-backed persistent settings. Keys are stored in the [aurora] section.
+class Settings {
+public:
+    explicit Settings(std::filesystem::path file);
 
+    [[nodiscard]] const std::filesystem::path& file() const noexcept { return file_; }
+
+    void reload();
+
+    [[nodiscard]] std::string value(std::string_view key,
+                                   std::string_view fallback = {}) const;
+    [[nodiscard]] int intValue(std::string_view key, int fallback = 0) const;
+    [[nodiscard]] bool boolValue(std::string_view key, bool fallback = false) const;
+
+    void setValue(std::string_view key, std::string_view value);
+    void setIntValue(std::string_view key, int value);
+    void setBoolValue(std::string_view key, bool value);
+    void remove(std::string_view key);
+
+    [[nodiscard]] Status sync();
+
+private:
+    std::filesystem::path file_;
+    std::unordered_map<std::string, std::string> values_;
+};
 
 }  // namespace aurora
 

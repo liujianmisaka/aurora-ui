@@ -2,7 +2,7 @@
 //
 // The public API is split into layered module partitions:
 //   aurora:core       value types, errors, signals, constraints
-//   aurora:events     event types and event payloads
+//   aurora:events     event types and event payloads\n//   aurora:i18n       translation catalogs
 //   aurora:system     Timer/clipboard services\n//   aurora:animation  easing and value animations
 //   aurora:paint      Font/Image/Path/Painter
 //   aurora:theme      Theme and color roles
@@ -21,6 +21,7 @@ import std;
 
 export import :core;
 export import :events;
+export import :i18n;
 export import :system;
 export import :animation;
 export import :paint;
@@ -31,6 +32,8 @@ export import :controls;
 export import :model_view;
 export import :app;
 export import :dialog;
+
+
 
 
 
