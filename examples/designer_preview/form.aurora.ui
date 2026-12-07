@@ -1,0 +1,7 @@
+window "Aurora UI Designer Preview" 640 420
+label "Name" 24 24 100 24
+textbox "Ada Lovelace" 130 24 240 28
+label "Role" 24 68 100 24
+textbox "Engineer" 130 68 240 28
+button "Apply" 130 116 100 32
+button "Cancel" 240 116 100 32

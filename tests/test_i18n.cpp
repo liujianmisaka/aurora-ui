@@ -114,3 +114,28 @@ TEST_CASE("i18n.tab_titles") {
     CHECK_EQ(std::string(tabs.tabTitle(0)), std::string("首页"));
     ui::translator().setLanguage("en");
 }
+
+TEST_CASE("i18n.textbox_placeholder") {
+    ui::translator().addCatalog("en", {{"hint", "Type here"}});
+    ui::translator().addCatalog("zh", {{"hint", "请输入"}});
+    ui::Window window(ui::WindowOptions{
+        .title = "i18n",
+        .size = {320.0f, 200.0f},
+        .minimumSize = {160.0f, 120.0f},
+        .resizable = false,
+        .centered = false,
+        .startMaximized = false,
+        .darkTitleBar = false,
+        .frame = ui::WindowFrame::Standard,
+        .topMost = false,
+        .toolWindow = true,
+    });
+    auto& box = window.content().emplaceChild<ui::TextBox>();
+    box.setPlaceholderKey("hint");
+    CHECK_EQ(box.placeholder(), std::string("Type here"));
+    if (auto* application = ui::Application::instance(); application != nullptr) {
+        application->setLanguage("zh");
+    }
+    CHECK_EQ(box.placeholder(), std::string("请输入"));
+    ui::translator().setLanguage("en");
+}

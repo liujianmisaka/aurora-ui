@@ -609,6 +609,10 @@ public:
     [[nodiscard]] std::string placeholder() const;
     void setPlaceholder(std::string placeholder);
 
+    void setPlaceholderKey(std::string key);
+
+    void retranslate() override;
+
     [[nodiscard]] bool isReadOnly() const noexcept { return read_only_; }
     void setReadOnly(bool read_only);
     [[nodiscard]] bool isComposing() const noexcept { return !composition_.empty(); }
@@ -1256,6 +1260,7 @@ private:
 
 
 }  // export
+
 
 
 

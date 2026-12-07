@@ -100,6 +100,16 @@ void TextBox::setPlaceholder(std::string placeholder) {
     update();
 }
 
+void TextBox::setPlaceholderKey(std::string key) {
+    setTextKey(std::move(key));
+}
+
+void TextBox::retranslate() {
+    if (!textKey().empty()) {
+        setPlaceholder(tr(textKey()));
+    }
+}
+
 void TextBox::setReadOnly(bool read_only) {
     if (read_only_ == read_only) {
         return;
@@ -752,5 +762,6 @@ void TextBox::restartBlink() {
 }
 
 }  // namespace aurora
+
 
 
