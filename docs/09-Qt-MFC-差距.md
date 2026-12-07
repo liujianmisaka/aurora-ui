@@ -1,7 +1,7 @@
 # 09 · Aurora UI 现状与 Qt / MFC 差距
 
 > 更新时间：2026-12-07
-> 当前版本：`v0.4.0`；P0 / P1 / P2 的**代码级目标**已完成，P3 生产硬化与 P4 生态仍在路线图上。
+> 当前版本：`v0.4.0`；P0 / P1 / P2 / P3 的**代码级目标**已完成，真实语音验收、完整 BiDi/复杂脚本、D2D GPU 合成器与拖拽设计器列为 P4/外部 QA。
 >
 > 结论先说：Aurora 已经是一个**可构建、可安装、可测试、可扩展的 Windows 自绘 UI 工具包**，
 > 不再是“玩具 demo”；但在控件生态、复杂文本、无障碍实机验收、工具链/设计器、
@@ -13,7 +13,7 @@
 | 指标 | 当前值 |
 |---|---|
 | 源码 | 75 个文件 / 约 18,972 行（`src/**`） |
-| 测试 | 33 个文件 / 约 5,856 行；184 用例 / 1,659 checks |
+| 测试 | 33 个文件 / 约 6,300 行；196 用例 / 1,717 checks；10 个 CTest |
 | 文档 | 15 篇 Markdown（含本文件） |
 | 公共 module partitions | 13 个：`core / events / i18n / system / animation / paint / theme / layout / widget / controls / model_view / app / dialog` |
 | 私有/独立模块 | `aurora:internal`、`aurora.abi` |
@@ -39,19 +39,19 @@ OLE/COM 对象托管、拖拽式可视化设计器、跨平台后端。
 | 布局 | 🟡 | Box/Grid/Flow、stretch/alignment、sizeHint；无 Qt sizePolicy/布局动画 |
 | 控件 | 🟡 | 约 30 个基础控件：Panel/Label/ImageView/Button/CheckBox/RadioButton/ProgressBar/Slider/GroupBox/TextBox/TextArea/ListBox/ComboBox/ScrollView/ScrollBar/TabView/Ribbon/ToolBar/StatusBar/DatePicker/MenuBar/TableView/TreeView/RichText…；无图表/属性表/向导/停靠/托盘/通知 |
 | 文本/IME | 🟡 | DirectWrite 文本、多行 TextArea、UTF-8/16、选区/光标、IME composition + 候选窗定位、Undo/Redo、代理对/组合字符导航、基础 RTL；无完整 BiDi/复杂脚本整形、无查找替换 |
-| 富文本 | 🟡 | `RichTextLabel` + `RichTextEditor`（单段落 runs、粗体/斜体/颜色插入）；无选区格式、富文本 IME、段落/列表/图片 |
-| Model/View | 🟡 | TableModel/TableView/TreeView、选择/排序、`FilteredTableModel` 过滤、内联编辑 + 校验、列宽、只绘制可见行；无编辑器工厂/模型层虚拟化 API/delegate |
+| 富文本 | 🟡 | `RichTextLabel` + `RichTextEditor`（单段落 runs、选区粗体/斜体/颜色、鼠标拖选/Shift 扩选）；无段落/列表/图片、富文本 IME、查找替换 |
+| Model/View | 🟡 | TableModel/TableView/TreeView、选择/排序、`FilteredTableModel` 过滤、内联编辑 + 校验、列宽、cell painter delegate、editor factory、`visibleRowRange()` 虚拟化；无完整模型层分页/索引契约 |
 | 主题/样式 | ✅ | Light/Dark/HighContrast；`StyleSheet` + 资源文本 parser + 全局/局部覆盖；主要标准控件已接入 |
 | 动画/过渡 | 🟡 | `Animation`/easing/`AnimationGroup`、Application 16 ms 驱动、Widget 几何过渡、Window 透明度；无多控件合成器/转场编排 |
-| 无障碍 | 🟡 | UIA fragment 树 + Text/Scroll/Selection/Table/Grid/ExpandCollapse 等 Pattern；客户端 audit；Narrator/NVDA 实机遍历仍待人工验收 |
+| 无障碍 | 🟡 | UIA fragment 树 + Text/Scroll/Selection/Table/Grid/ExpandCollapse 等 Pattern；`uia_audit` 工具；Narrator/NVDA 实机遍历仍待人工验收 |
 | i18n | ✅ | `aurora:i18n`：Translator/`tr()`、文本 catalog、文件加载；Window title、TabView、Label/Button、TextBox placeholder 支持 retranslate |
 | Settings | ✅ | INI 持久化；窗口几何保存/恢复；主题保存/恢复 |
 | 打印/预览 | 🟡 | `Window::print()`；多页 `PrintPreviewDialog` + ImageView；无分页/页边距/打印机选择细化 |
 | 插件/COM | 🟡 | `Plugin` DLL 加载、符号解析、`aurora_plugin_init` + ABI 校验；`ComApartment`；无插件依赖注入/热加载/清单、无 OLE/COM 对象托管封装 |
-| 渲染/GPU | 🟡 | GDI+ 默认；D2D WIC 批处理；DXGI/D2D Hwnd 呈现 opt-in；`D2DRenderer` 独立直接矢量绘制；无 Widget 级 D2D 绘制/合成器 |
+| 渲染/GPU | 🟡 | GDI+ 默认；D2D WIC 批处理；DXGI/D2D Hwnd 呈现 opt-in；`D2DRenderer` 直接矢量/文本；窗口 overlay 合成；无 Widget 级 D2D 绘制/GPU 合成器 |
 | 资源/设计器 | 🟡 | 样式资源 + `gallery --style`；`examples/designer_preview` 从 `.aurora.ui` 构建表单；无拖拽设计器/资源编译器 |
 | ABI | 🟡 | C ABI v2 稳定；C++ module 源码兼容，不承诺跨编译器/跨版本二进制兼容 |
-| 测试/稳定性 | ✅ | 184 用例 / 1,659 checks；8 CTest；Debug/Release；stress/soak/fuzz/memory smoke |
+| 测试/稳定性 | ✅ | 196 用例 / 1,717 checks；10 CTest（含 UIA audit/benchmark）；Debug/Release；stress/soak/fuzz/memory smoke |
 
 ## 3. 与 Qt / MFC 总览
 
@@ -64,9 +64,9 @@ OLE/COM 对象托管、拖拽式可视化设计器、跨平台后端。
 | 控件广度 | 5 | 3 | 2 | 约 30 个基础控件；无图表/属性表/停靠/托盘/通知/Web |
 | 布局 | 5 | 2 | 3 | Box/Grid/Flow；无完整 sizePolicy |
 | 主题/样式 | 5 | 3 | 3 | 强类型 StyleSheet；无 QSS 完整选择器/伪状态/动画样式 |
-| 文本/复杂文本 | 5 | 3 | 2 | 多行/IME/Undo/基础 RTL；无完整 BiDi/复杂脚本/富文本选区格式 |
+| 文本/复杂文本 | 5 | 3 | 2 | 多行/IME/Undo/基础 RTL/富文本选区格式；无完整 BiDi/复杂脚本 |
 | IME | 5 | 3 | 2 | composition + 候选窗定位；缺翻页/复杂输入法手工验收 |
-| Model/View | 5 | 3 | 3 | 选择/排序/过滤/编辑/列宽/基础虚拟化；缺 delegate/editor factory/模型层虚拟化 |
+| Model/View | 5 | 3 | 3 | 选择/排序/过滤/编辑/列宽/ delegate/editor factory/基础虚拟化；缺完整模型层分页契约 |
 | 无障碍 | 5 | 3 | 3 | Pattern 与客户端 audit 已有；Narrator/NVDA 实机验收未完成 |
 | 窗口/对话框 | 5 | 4 | 3 | Window/Dialog/FileDialog/PrintPreview；无多文档/停靠/托盘 |
 | 图形/动画 | 5 | 2 | 2 | 有动画/透明度/D2D 呈现；无 GPU 合成器/特效/矢量 D2D |
@@ -165,32 +165,35 @@ UIA 客户端 audit 已覆盖 Invoke/Value/Text/Selection/Table/Grid/Scroll/Expa
 
 ## 7. 路线图
 
-### P0 / P1 / P2：代码级已完成
+### P0 / P1 / P2 / P3：代码级已完成
 - P0：安全销毁、多行文本、文件对话框、ToolBar、UIA 基础 Pattern、C ABI v2、CPack、soak；
 - P1：animation/style/ModelView 增强、DXGI/D2D 呈现、Widget 过渡；
-- P2：i18n、Settings、多页打印预览、插件入口/加载、ComApartment、D2D Hwnd 呈现、资源驱动设计预览。
+- P2：i18n、Settings、多页打印预览、插件入口/加载、ComApartment、D2D Hwnd 呈现、资源驱动设计预览；\n- P3：UIA audit、富文本选区格式、Model/View delegate/editor factory/虚拟化、D2D 直接绘制、overlay 合成、插件热加载/DI/清单、打印分页、多 scale/多 GPU 枚举 benchmark。
 - 具体证据见 [docs/10](10-P0-验收.md)、[docs/14](14-P1-进度.md)、[docs/15](15-P2-进度.md)。
 
-### P3 · 生产硬化（建议优先）
-1. **Narrator/NVDA 实机验收 + 高对比度矩阵**；
-2. **富文本选区格式 + 完整 BiDi/复杂脚本**；
-3. **Model/View delegate/editor factory/模型层虚拟化**；
-4. **D2D 直接矢量/文本绘制 + 合成器**；
-5. **插件依赖注入/热加载/清单**；
-6. **多页打印分页/页边距/打印机选择**；
-7. **大规模/长时/多显卡/多 DPI 验证与 benchmark**。
+### P3 · 生产硬化（代码级已完成）
+- UIA audit 工具、富文本选区格式、Model/View delegate/editor factory/虚拟化、D2D 直接绘制、overlay 合成、插件热加载/DI/清单、打印分页、多 scale/多 GPU 枚举 benchmark。
+- 证据见 [docs/16](16-P3-进度.md)。
 
-### P4 · 生态与工具
-- 拖拽式可视化设计器 + 资源编译器；
-- 网络/SQL/多媒体/WebView/OLE（按产品需要裁剪）；
-- 安装器、IDE 集成、翻译工具、示例库、外部文档/社区。
-
+### P4 · 外部 QA 与深度能力
+1. **Narrator/NVDA 实机语音验收 + 高对比度矩阵**；
+2. **完整 BiDi/复杂脚本**；
+3. **D2D GPU 合成器/硬件特效、Widget 级 D2D 绘制**；
+4. **多 GPU 适配器选择/绑定**；
+5. **模型层分页/索引/大数据虚拟化**；
+6. **大规模/长时/多显卡/多 DPI 性能矩阵**；
+7. 拖拽式可视化设计器 + 资源编译器；
+8. 网络/SQL/多媒体/WebView/OLE（按产品需要裁剪）。
 ## 8. 证据索引
 
 - 架构/模块：[docs/01](01-架构与设计.md)、[docs/05](05-性能与模块化.md)
 - 控件契约：[docs/03](03-控件与实现约定.md)
 - ABI/发布：[docs/07](07-ABI与发布.md)、[docs/12](12-C++-ABI策略.md)
-- P0/P1/P2 验收：[docs/10](10-P0-验收.md)、[docs/14](14-P1-进度.md)、[docs/15](15-P2-进度.md)
+- P0/P1/P2/P3 验收：[docs/10](10-P0-验收.md)、[docs/14](14-P1-进度.md)、[docs/15](15-P2-进度.md)、[docs/16](16-P3-进度.md)
 - 屏幕阅读器：[docs/13](13-屏幕阅读器验收.md)
 - 示例：`examples/gallery`、`examples/sticky_notes`、`examples/designer_preview`
+
+
+
+
 
