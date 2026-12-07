@@ -112,6 +112,7 @@ void CheckBox::paintEvent(PaintEvent& event) {
     const bool enabled = isEnabled();
     const detail::ControlVisualState state{isHovered(), isPressed(), hasFocus(), enabled};
     const Rect box{0.0f, (area.height - kBoxSize) * 0.5f, kBoxSize, kBoxSize};
+    const StyleProperties style = resolvedStyle();
 
     if (checked_) {
         Color fill = theme_ref.palette.surfaceAlt;
@@ -119,6 +120,7 @@ void CheckBox::paintEvent(PaintEvent& event) {
             fill = isPressed() ? theme_ref.palette.accentPressed
                                : (isHovered() ? theme_ref.palette.accentHover : theme_ref.palette.accent);
         }
+        fill = style.background.value_or(fill);
         painter.fillRoundedRect(box, kBoxRadius, fill);
         const Color mark_color = enabled ? theme_ref.palette.onAccent : theme_ref.palette.textDisabled;
         detail::drawCheckMark(painter, box, mark_color, 2.0f);
@@ -136,8 +138,9 @@ void CheckBox::paintEvent(PaintEvent& event) {
     if (!text_.empty()) {
         const Rect text_rect{box.right() + kBoxGap, 0.0f, std::max(0.0f, area.width - box.right() - kBoxGap),
                              area.height};
-        const Color text_color = enabled ? theme_ref.palette.text : theme_ref.palette.textDisabled;
-        painter.drawText(text_rect, text_, font(), text_color, TextAlignment{}, false, true);
+        const Color text_color =
+            style.text.value_or(enabled ? theme_ref.palette.text : theme_ref.palette.textDisabled);
+        painter.drawText(text_rect, text_, style.font.value_or(font()), text_color, TextAlignment{}, false, true);
     }
 }
 

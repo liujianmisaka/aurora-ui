@@ -37,6 +37,24 @@ private:
 [[nodiscard]] AnimationManager& animationManager();
 void tickAnimations(std::chrono::milliseconds delta);
 
+// Runs a set of animations together and reports when all are finished.
+class AnimationGroup {
+public:
+    void add(Animation& animation);
+    void remove(Animation& animation);
+    void start();
+    void stop();
+    void advance(std::chrono::milliseconds delta);
+    [[nodiscard]] bool isRunning() const noexcept { return running_; }
+    [[nodiscard]] std::size_t count() const noexcept { return animations_.size(); }
+
+    Signal<void()> finished;
+
+private:
+    std::vector<Animation*> animations_;
+    bool running_ = false;
+};
+
 // Time-based scalar animation. The owner calls advance() from a timer/event
 // loop; value() is linear in the supplied duration and uses the chosen easing.
 class Animation {

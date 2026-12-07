@@ -119,6 +119,7 @@ void ComboBox::paintEvent(PaintEvent& event) {
     state.focused = hasFocus();
     state.enabled = enabled;
 
+    const StyleProperties style = resolvedStyle();
     const Color fill = detail::interactiveFill(current_theme.palette.surfaceAlt, current_theme, state);
     Color border = current_theme.palette.border;
     if (enabled) {
@@ -128,19 +129,23 @@ void ComboBox::paintEvent(PaintEvent& event) {
             border = current_theme.palette.borderStrong;
         }
     }
-    detail::paintSurface(painter, area, current_theme.metrics.controlRadius, fill, border, current_theme);
+    detail::paintSurface(painter, area, style.radius.value_or(current_theme.metrics.controlRadius),
+                         style.background.value_or(fill),
+                         style.border.has_value() ? style.border : std::optional<Color>(border),
+                         current_theme);
 
     const Rect text_area = area.deflated(
         Insets{kHorizontalPadding, 4.0f, kHorizontalPadding + kChevronReserve, 4.0f});
     if (text_area.width > 0.0f) {
         const std::string value = currentText();
         if (!value.empty()) {
-            painter.drawText(text_area, value, font(),
-                             enabled ? current_theme.palette.text : current_theme.palette.textDisabled,
+            painter.drawText(text_area, value, style.font.value_or(font()),
+                             style.text.value_or(enabled ? current_theme.palette.text
+                                                         : current_theme.palette.textDisabled),
                              TextAlignment{}, false, true);
         } else if (!placeholder_.empty()) {
-            painter.drawText(text_area, placeholder_, font(), current_theme.palette.textDisabled,
-                             TextAlignment{}, false, true);
+            painter.drawText(text_area, placeholder_, style.font.value_or(font()),
+                             current_theme.palette.textDisabled, TextAlignment{}, false, true);
         }
     }
 

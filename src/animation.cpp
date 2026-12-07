@@ -66,6 +66,54 @@ void AnimationManager::clear() {
     animations_.clear();
 }
 
+void AnimationGroup::add(Animation& animation) {
+    if (std::find(animations_.begin(), animations_.end(), &animation) == animations_.end()) {
+        animations_.push_back(&animation);
+    }
+}
+
+void AnimationGroup::remove(Animation& animation) {
+    animations_.erase(std::remove(animations_.begin(), animations_.end(), &animation),
+                      animations_.end());
+}
+
+void AnimationGroup::start() {
+    running_ = true;
+    for (Animation* animation : animations_) {
+        if (animation != nullptr) {
+            animation->start();
+        }
+    }
+}
+
+void AnimationGroup::stop() {
+    running_ = false;
+    for (Animation* animation : animations_) {
+        if (animation != nullptr) {
+            animation->stop();
+        }
+    }
+}
+
+void AnimationGroup::advance(std::chrono::milliseconds delta) {
+    if (!running_) {
+        return;
+    }
+    bool any_running = false;
+    for (Animation* animation : animations_) {
+        if (animation != nullptr && animation->isRunning()) {
+            animation->advance(delta);
+        }
+        if (animation != nullptr && animation->isRunning()) {
+            any_running = true;
+        }
+    }
+    if (!any_running) {
+        running_ = false;
+        finished.emit();
+    }
+}
+
 Animation::Animation(float from, float to, std::chrono::milliseconds duration, Easing easing)
     : from_(from), to_(to), duration_(std::max(std::chrono::milliseconds{1}, duration)),
       easing_(easing) {}

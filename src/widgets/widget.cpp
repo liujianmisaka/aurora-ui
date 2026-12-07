@@ -210,6 +210,22 @@ void Widget::setGeometry(Rect geometry) {
     }
 }
 
+std::unique_ptr<Animation> Widget::animateGeometry(Rect target,
+                                                  std::chrono::milliseconds duration,
+                                                  Easing easing) {
+    const Rect start = geometry();
+    auto animation = std::make_unique<Animation>(0.0f, 1.0f, duration, easing);
+    animation->valueChanged.connect([this, start, target](float t) {
+        const float clamped = std::clamp(t, 0.0f, 1.0f);
+        setGeometry(Rect{std::lerp(start.x, target.x, clamped),
+                         std::lerp(start.y, target.y, clamped),
+                         std::lerp(start.width, target.width, clamped),
+                         std::lerp(start.height, target.height, clamped)});
+    });
+    animation->start();
+    return animation;
+}
+
 Point Widget::mapToWindow(Point point) const noexcept {
     Point result = point;
     for (const Widget* current = this; current != nullptr; current = current->parent_) {

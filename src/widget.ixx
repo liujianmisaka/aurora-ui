@@ -3,6 +3,7 @@ export module aurora:widget;
 
 import std;
 import :core;
+import :animation;
 import :events;
 import :paint;
 import :theme;
@@ -192,6 +193,12 @@ public:
     void setSize(Size size);
 
     void setGeometry(Rect geometry);
+
+    // Animates geometry from the current rect to target. The returned animation
+    // must outlive the widget; it advances with the Application timer.
+    [[nodiscard]] std::unique_ptr<Animation> animateGeometry(
+        Rect target, std::chrono::milliseconds duration = std::chrono::milliseconds{200},
+        Easing easing = Easing::OutQuad);
 
 
 
