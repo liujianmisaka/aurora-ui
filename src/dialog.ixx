@@ -132,6 +132,9 @@ public:
 
     PrintPreviewDialog(std::vector<Image> pages, std::string title = "Print Preview");
 
+    PrintPreviewDialog(Window& source, PrintPageSettings settings,
+                       std::string title = "Print Preview");
+
     [[nodiscard]] const Image& previewImage() const;
 
     void setPages(std::vector<Image> pages);

@@ -270,6 +270,31 @@ private:
     std::filesystem::path path_;
 };
 
+// Owns loaded plugin DLLs and provides simple hot-reload orchestration.
+class PluginManager {
+public:
+    [[nodiscard]] Result<Plugin*> load(const std::filesystem::path& file);
+
+    [[nodiscard]] bool unload(const std::filesystem::path& file);
+
+    [[nodiscard]] Result<Plugin*> reload(const std::filesystem::path& file);
+
+    void clear();
+
+    [[nodiscard]] std::size_t count() const noexcept { return plugins_.size(); }
+    [[nodiscard]] Plugin* at(std::size_t index) noexcept;
+    [[nodiscard]] const Plugin* at(std::size_t index) const noexcept;
+
+private:
+    std::vector<Plugin> plugins_;
+};
+
+// Page geometry for print pagination/preview (pixels at 96 DPI).
+struct PrintPageSettings {
+    Size page_size{794.0f, 1123.0f};  // A4 portrait at 96 DPI
+    Insets margins{48.0f, 48.0f, 48.0f, 48.0f};
+};
+
 // Top-level native window. A Window owns a Widget tree (see content()) but is
 
 // itself not a Widget: native lifetime and widget lifetime stay decoupled.
@@ -424,6 +449,15 @@ public:
     // Opens the system print dialog and prints the current window content at
     // 96-DPI pixel size. Cancel is a successful no-op.
     [[nodiscard]] Status print(std::string document_name = "Aurora UI");
+
+    // Prints the window split into pages using the supplied geometry/margins.
+    [[nodiscard]] Status printPages(const PrintPageSettings& settings,
+                                    std::string document_name = "Aurora UI");
+
+    // Splits the rendered window into page images using the supplied page
+    // geometry/margins; used by print preview.
+    [[nodiscard]] std::vector<Image> renderPrintPages(const PrintPageSettings& settings,
+                                                      float scale_override = 1.0f);
 
 
 
@@ -642,6 +676,7 @@ private:
 
 
 }  // export
+
 
 
 

@@ -72,5 +72,61 @@ Status Window::print(std::string document_name) {
     return result;
 }
 
+std::vector<Image> Window::renderPrintPages(const PrintPageSettings& settings,
+                                            float scale_override) {
+    Image source = renderToImage(scale_override);
+    if (source.isNull()) {
+        return {};
+    }
+    auto* bitmap = static_cast<Gdiplus::Bitmap*>(source.nativeBitmapHandle());
+    if (bitmap == nullptr || bitmap->GetLastStatus() != Gdiplus::Ok) {
+        return {};
+    }
+    const int page_width = std::max(1, static_cast<int>(std::lround(settings.page_size.width)));
+    const int page_height = std::max(1, static_cast<int>(std::lround(settings.page_size.height)));
+    const int margin_left = std::max(0, static_cast<int>(std::lround(settings.margins.left)));
+    const int margin_top = std::max(0, static_cast<int>(std::lround(settings.margins.top)));
+    const int margin_right = std::max(0, static_cast<int>(std::lround(settings.margins.right)));
+    const int margin_bottom = std::max(0, static_cast<int>(std::lround(settings.margins.bottom)));
+    const int content_width = std::max(1, page_width - margin_left - margin_right);
+    const int content_height = std::max(1, page_height - margin_top - margin_bottom);
+    const Size source_size = source.size();
+    const float fit = std::min(1.0f, static_cast<float>(content_width) /
+                                        std::max(1.0f, source_size.width));
+    const int source_slice = std::max(1, static_cast<int>(std::floor(content_height / fit)));
+    const int page_count =
+        std::max(1, (static_cast<int>(source_size.height) + source_slice - 1) / source_slice);
+    std::vector<Image> pages;
+    pages.reserve(static_cast<std::size_t>(page_count));
+    for (int page = 0; page < page_count; ++page) {
+        Image page_image = Image::create(page_width, page_height);
+        auto* page_bitmap = static_cast<Gdiplus::Bitmap*>(page_image.nativeBitmapHandle());
+        if (page_bitmap == nullptr) {
+            break;
+        }
+        Gdiplus::Graphics graphics(page_bitmap);
+        graphics.SetCompositingMode(Gdiplus::CompositingModeSourceCopy);
+        graphics.Clear(Gdiplus::Color(255, 255, 255, 255));
+        graphics.SetCompositingMode(Gdiplus::CompositingModeSourceOver);
+        graphics.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        const int source_y = page * source_slice;
+        const int slice_height = std::min(source_slice, static_cast<int>(source_size.height) - source_y);
+        if (slice_height > 0) {
+            const float destination_width = source_size.width * fit;
+            const float destination_height = slice_height * fit;
+            const float destination_x =
+                margin_left + (content_width - destination_width) * 0.5f;
+            graphics.DrawImage(bitmap,
+                               Gdiplus::RectF(destination_x, static_cast<float>(margin_top),
+                                              destination_width, destination_height),
+                               0.0f, static_cast<float>(source_y), source_size.width,
+                               static_cast<float>(slice_height), Gdiplus::UnitPixel);
+        }
+        pages.push_back(std::move(page_image));
+    }
+    return pages;
+}
+
 }  // namespace aurora
+
 

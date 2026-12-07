@@ -550,3 +550,22 @@ TEST_CASE("controls.d2d_vector_renderer") {
     }
     window.hide();
 }
+
+TEST_CASE("controls.print_pagination") {
+    ui::Window window(makeOptions());
+    window.setSize({320.0f, 1200.0f});
+    window.content().emplaceChild<ui::Panel>().setGeometry({0.0f, 0.0f, 320.0f, 1200.0f});
+    ui::PrintPageSettings settings;
+    settings.page_size = {400.0f, 400.0f};
+    settings.margins = {20.0f, 20.0f, 20.0f, 20.0f};
+    std::vector<ui::Image> pages = window.renderPrintPages(settings);
+    CHECK(pages.size() >= 3);
+    if (!pages.empty()) {
+        CHECK_EQ(pages.front().size().width, 400.0f);
+        CHECK_EQ(pages.front().size().height, 400.0f);
+    }
+    ui::PrintPreviewDialog dialog(std::move(pages));
+    CHECK(dialog.pageCount() >= 3);
+    dialog.setPage(1);
+    CHECK_EQ(dialog.pageIndex(), 1);
+}

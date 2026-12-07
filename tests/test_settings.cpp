@@ -128,3 +128,19 @@ TEST_CASE("settings.application_theme") {
     application->setTheme(ui::Theme::light());
     std::filesystem::remove(path, error);
 }
+
+TEST_CASE("settings.plugin_manager") {
+    ui::PluginManager manager;
+    const auto kernel32 = std::filesystem::path(L"kernel32.dll");
+    const ui::Result<ui::Plugin*> loaded = manager.load(kernel32);
+    REQUIRE(loaded.has_value());
+    CHECK_EQ(manager.count(), 1u);
+    CHECK((*loaded)->isValid());
+    CHECK(manager.load(kernel32).has_value());
+    CHECK_EQ(manager.count(), 1u);
+    CHECK(manager.reload(kernel32).has_value());
+    CHECK_EQ(manager.count(), 1u);
+    CHECK(manager.unload(kernel32));
+    CHECK_EQ(manager.count(), 0u);
+    manager.clear();
+}
