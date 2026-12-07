@@ -131,6 +131,9 @@ public:
     // Cell bounds in local coordinates (used by UI Automation).
     [[nodiscard]] Rect cellBounds(int row, int column) const;
 
+    // Visible row range for model-level virtualization: [first, first+count).
+    [[nodiscard]] std::pair<int, int> visibleRowRange() const;
+
     // Inline cell editing on double click / beginEdit(). The editor is a child
     // TextBox overlay; commit calls TableModel::setCellText().
     void setEditable(bool editable);
@@ -146,6 +149,21 @@ public:
     void setCellEditValidator(CellEditValidator validator);
 
     void clearCellEditValidator();
+
+    // Optional custom editor factory. The factory owns the returned widget and
+    // must invoke commit/cancel to finish editing.
+    struct CellEditorContext {
+        int row = 0;
+        int column = 0;
+        std::string value;
+        std::function<void(std::string)> commit;
+        std::function<void()> cancel;
+    };
+    using CellEditorFactory = std::function<std::unique_ptr<Widget>(const CellEditorContext&)>;
+
+    void setCellEditorFactory(CellEditorFactory factory);
+
+    void clearCellEditorFactory();
 
     void commitEdit();
 
@@ -209,6 +227,8 @@ private:
 
     void finishEditing(bool commit);
 
+    void finishEditingWithValue(int row, int column, std::string value);
+
     [[nodiscard]] Rect cellRect(int row, int column) const;
 
     [[nodiscard]] float columnWidthFor(int column) const;
@@ -220,6 +240,10 @@ private:
     std::shared_ptr<TableModel> model_;
 
     CellEditValidator edit_validator_;
+
+    CellEditorFactory editor_factory_;
+
+    Widget* custom_editor_ = nullptr;
 
     std::vector<float> column_widths_;
 

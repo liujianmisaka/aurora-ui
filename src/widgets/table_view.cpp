@@ -119,6 +119,25 @@ void TableView::beginEdit(int row, int column) {
     setCurrentRow(row);
     edit_row_ = row;
     edit_column_ = column;
+    if (editor_factory_) {
+        CellEditorContext context{
+            row, column, model_->cellText(row, column),
+            [this, row, column](std::string value) {
+                finishEditingWithValue(row, column, std::move(value));
+            },
+            [this] { finishEditing(false); }};
+        std::unique_ptr<Widget> custom = editor_factory_(context);
+        if (!custom) {
+            edit_row_ = -1;
+            edit_column_ = -1;
+            return;
+        }
+        custom_editor_ = &addChild(std::move(custom));
+        custom_editor_->setGeometry(cellRect(row, column));
+        custom_editor_->setFocus();
+        update();
+        return;
+    }
     editor_ = &emplaceChild<TextBox>(model_->cellText(row, column));
     editor_->setGeometry(cellRect(row, column));
     editor_->submitted.connect([this] { commitEdit(); });
@@ -126,7 +145,48 @@ void TableView::beginEdit(int row, int column) {
     update();
 }
 
+void TableView::finishEditingWithValue(int row, int column, std::string value) {
+    if (custom_editor_ != nullptr) {
+        custom_editor_->hide();
+        custom_editor_->deleteLater();
+        custom_editor_ = nullptr;
+    }
+    edit_row_ = -1;
+    edit_column_ = -1;
+    if (model_ != nullptr && row >= 0 && column >= 0) {
+        if (edit_validator_ && !edit_validator_(row, column, value)) {
+            editRejected.emit(row, column);
+            update();
+            return;
+        }
+        if (model_->setCellText(row, column, value)) {
+            refresh();
+        }
+        cellEdited.emit(row, column, value);
+    }
+    update();
+}
+
+void TableView::setCellEditorFactory(CellEditorFactory factory) {
+    editor_factory_ = std::move(factory);
+    finishEditing(false);
+}
+
+void TableView::clearCellEditorFactory() {
+    editor_factory_ = {};
+    finishEditing(false);
+}
+
 void TableView::finishEditing(bool commit) {
+    if (custom_editor_ != nullptr) {
+        custom_editor_->hide();
+        custom_editor_->deleteLater();
+        custom_editor_ = nullptr;
+        edit_row_ = -1;
+        edit_column_ = -1;
+        update();
+        return;
+    }
     if (editor_ == nullptr) {
         return;
     }
@@ -205,6 +265,20 @@ Rect TableView::rowRect(int row) const {
 
 Rect TableView::cellBounds(int row, int column) const {
     return cellRect(row, column);
+}
+
+std::pair<int, int> TableView::visibleRowRange() const {
+    if (model_ == nullptr) {
+        return {0, 0};
+    }
+    const int row_count = model_->rowCount();
+    const float row_area = std::max(0.0f, rect().height - kHeaderHeight);
+    const int visible = row_height_ > 0.0f
+                            ? static_cast<int>(std::ceil(row_area / row_height_))
+                            : 0;
+    const int first = std::clamp(first_visible_row_, 0, std::max(0, row_count - 1));
+    const int count = std::max(0, std::min(visible + 1, row_count - first));
+    return {first, count};
 }
 
 Size TableView::sizeHint() const {

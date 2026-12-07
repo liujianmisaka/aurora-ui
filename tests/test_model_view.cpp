@@ -419,3 +419,57 @@ TEST_CASE("table_view.column_widths") {
     table.resetColumnWidths();
     CHECK_NEAR(table.columnWidth(1), 150.0f, 1.0e-6f);
 }
+
+TEST_CASE("table_view.custom_editor_factory") {
+    class FactoryModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 1; }
+        [[nodiscard]] int columnCount() const override { return 1; }
+        [[nodiscard]] std::string cellText(int, int) const override { return value; }
+        [[nodiscard]] std::string headerText(int) const override { return "Name"; }
+        bool setCellText(int, int, std::string text) override {
+            value = std::move(text);
+            notifyChanged();
+            return true;
+        }
+        std::string value = "original";
+    };
+
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    auto model = std::make_shared<FactoryModel>();
+    table.setModel(model);
+    table.setEditable(true);
+    table.setCellEditorFactory([](const ui::TableView::CellEditorContext& context) {
+        auto button = std::make_unique<ui::Button>("Commit");
+        button->clicked.connect([context] { context.commit("factory"); });
+        return button;
+    });
+    table.beginEdit(0, 0);
+    auto* editor = dynamic_cast<ui::Button*>(table.children().back());
+    REQUIRE(editor != nullptr);
+    editor->clicked.emit();
+    CHECK_EQ(model->value, std::string("factory"));
+    table.clearCellEditorFactory();
+}
+
+TEST_CASE("table_view.visible_row_range") {
+    class BigModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 10000; }
+        [[nodiscard]] int columnCount() const override { return 1; }
+        [[nodiscard]] std::string cellText(int row, int) const override {
+            return std::to_string(row);
+        }
+        [[nodiscard]] std::string headerText(int) const override { return "Row"; }
+    };
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({0.0f, 0.0f, 300.0f, 200.0f});
+    table.setRowHeight(24.0f);
+    table.setModel(std::make_shared<BigModel>());
+    const auto [first, count] = table.visibleRowRange();
+    CHECK_EQ(first, 0);
+    CHECK(count > 0);
+    CHECK(count < 50);
+}
