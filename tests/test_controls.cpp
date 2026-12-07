@@ -455,3 +455,28 @@ TEST_CASE("controls.dxgi_present_smoke") {
     REQUIRE(!image.isNull());
     window.hide();
 }
+
+TEST_CASE("controls.window_opacity") {
+    ui::WindowOptions options = makeOptions();
+    options.opacity = 0.5f;
+    ui::Window window(options);
+    CHECK_NEAR(window.opacity(), 0.5f, 1.0e-6f);
+    window.show();
+    window.setOpacity(0.25f);
+    CHECK_NEAR(window.opacity(), 0.25f, 1.0e-6f);
+    window.setOpacity(2.0f);
+    CHECK_NEAR(window.opacity(), 1.0f, 1.0e-6f);
+    window.hide();
+}
+
+TEST_CASE("controls.window_fade_transition") {
+    ui::WindowOptions options = makeOptions();
+    options.opacity = 1.0f;
+    ui::Window window(options);
+    std::unique_ptr<ui::Animation> fade =
+        window.fadeTo(0.0f, std::chrono::milliseconds{100});
+    ui::tickAnimations(std::chrono::milliseconds{50});
+    CHECK_NEAR(window.opacity(), 0.25f, 0.02f);
+    ui::tickAnimations(std::chrono::milliseconds{60});
+    CHECK_NEAR(window.opacity(), 0.0f, 1.0e-6f);
+}

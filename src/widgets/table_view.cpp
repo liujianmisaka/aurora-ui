@@ -212,7 +212,7 @@ void TableView::paintEvent(PaintEvent& event) {
     if (area.isEmpty()) {
         return;
     }
-    painter.fillRect(area, current_theme.palette.surface);
+    painter.fillRect(area, resolvedStyle().background.value_or(current_theme.palette.surface));
 
     const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 0;
     const float row_area_top = area.y + kHeaderHeight;
@@ -260,15 +260,15 @@ void TableView::paintEvent(PaintEvent& event) {
             }
             for (int column = 0; column < columns; ++column) {
                 const Rect cell{area.x + column * column_width, row_rect.y, column_width, row_height_};
-                const Color color = row == current_row_ ? current_theme.palette.text : current_theme.palette.text;
+                const Color color = resolvedStyle().text.value_or(current_theme.palette.text);
                 painter.drawText(cell.deflated(Insets::all(kCellPadding)), model_->cellText(row, column),
-                                 current_theme.fonts.body, color,
+                                 resolvedStyle().font.value_or(current_theme.fonts.body), color,
                                  TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
             }
         }
     }
 
-    painter.drawRect(area, current_theme.palette.border, 1.0f);
+    painter.drawRect(area, resolvedStyle().border.value_or(current_theme.palette.border), 1.0f);
 }
 
 void TableView::mousePressEvent(MouseEvent& event) {

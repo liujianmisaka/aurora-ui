@@ -133,6 +133,7 @@ struct Window::Impl {
     bool modal = false;
     bool modal_running = false;
     bool force_close = false;
+    float opacity = 1.0f;
     bool layout_requested = true;
     bool layout_busy = false;
     bool dirty_full = true;
@@ -334,6 +335,7 @@ Window::Window(WindowOptions options) : impl_(std::make_unique<Impl>()) {
     if (application == nullptr) {
         throw std::runtime_error("aurora::Window requires a live aurora::Application instance");
     }
+    impl_->opacity = std::clamp(options.opacity, 0.0f, 1.0f);
     impl_->options = std::move(options);
 
     DWORD style = WS_OVERLAPPEDWINDOW;
@@ -557,6 +559,32 @@ float Window::scale() const noexcept {
     return impl_->scale;
 }
 
+void Window::setOpacity(float opacity) {
+    impl_->opacity = std::clamp(opacity, 0.0f, 1.0f);
+    if (impl_->hwnd == nullptr) {
+        return;
+    }
+    LONG_PTR style = ::GetWindowLongPtrW(impl_->hwnd, GWL_EXSTYLE);
+    if ((style & WS_EX_LAYERED) == 0) {
+        ::SetWindowLongPtrW(impl_->hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
+    }
+    const BYTE alpha = static_cast<BYTE>(std::lround(impl_->opacity * 255.0f));
+    ::SetLayeredWindowAttributes(impl_->hwnd, 0, alpha, LWA_ALPHA);
+}
+
+float Window::opacity() const noexcept {
+    return impl_->opacity;
+}
+
+std::unique_ptr<Animation> Window::fadeTo(float target, std::chrono::milliseconds duration,
+                                          Easing easing) {
+    auto animation = std::make_unique<Animation>(impl_->opacity, std::clamp(target, 0.0f, 1.0f),
+                                                 duration, easing);
+    animation->valueChanged.connect([this](float value) { setOpacity(value); });
+    animation->start();
+    return animation;
+}
+
 const Theme& Window::theme() const {
     if (Application* application = Application::instance(); application != nullptr) {
         return application->theme();
@@ -588,6 +616,9 @@ void Window::show() {
     impl_->options.startMaximized = false;
     ::ShowWindow(impl_->hwnd, command);
     ::UpdateWindow(impl_->hwnd);
+    if (impl_->opacity < 1.0f) {
+        setOpacity(impl_->opacity);
+    }
     if (impl_->options.frame == WindowFrame::Borderless) {
         ::SetForegroundWindow(impl_->hwnd);
     }
@@ -1808,6 +1839,8 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+
+
 
 
 

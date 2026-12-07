@@ -5,6 +5,7 @@ import std;
 import :core;
 import :events;
 import :system;
+import :animation;
 import :paint;
 import :theme;
 import :widget;
@@ -212,6 +213,9 @@ struct WindowOptions {
     // and present through the GPU compositor instead of BitBlt.
     bool dxgi_present = false;
 
+    // Initial whole-window opacity (1.0 = fully opaque).
+    float opacity = 1.0f;
+
 };
 
 
@@ -311,6 +315,17 @@ public:
     [[nodiscard]] int dpi() const noexcept;
 
     [[nodiscard]] float scale() const noexcept;
+
+    // Whole-window opacity in [0, 1] using a layered window. Useful for
+    // fade-in/out transitions driven by an Animation.
+    void setOpacity(float opacity);
+
+    [[nodiscard]] float opacity() const noexcept;
+
+    // Animates opacity to target; the returned animation must outlive the window.
+    [[nodiscard]] std::unique_ptr<Animation> fadeTo(
+        float target, std::chrono::milliseconds duration = std::chrono::milliseconds{200},
+        Easing easing = Easing::OutQuad);
 
     [[nodiscard]] const Theme& theme() const;
 

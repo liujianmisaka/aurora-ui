@@ -66,8 +66,8 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 事件系统 | ✅ 已实现 | 命中测试 → 目标事件 → 父链**冒泡**；焦点（`FocusPolicy`）、悬停、鼠标捕获；`Mouse/Wheel/Key/TextInput/Composition/Paint/Resize/Focus/Close/ContextMenu` 事件；IME 组合文本内联显示 |
 | 布局 | ✅ 已实现 | `Constraints` + `Layout` 两阶段接口；`BoxLayout` / `GridLayout` / `FlowLayout`；`layoutStretch` / `layoutAlignment` / 边距 / `invalidateLayout` |
 | 绘制 | ✅ 已实现 | GDI+ 双缓冲 + `Painter`；文本布局/度量/字体回退走 DirectWrite；`WindowOptions::direct2d_text` 可选 Direct2D 批处理后端（形状/渐变/Path/图像/文本，WIC frame 一次合成，默认 GDI+ 快速路径）；`Path` / `Font` / `Image` |
-| 主题/样式 | ✅ 已实现（基础） | `Theme` 亮/暗/高对比度；`StyleSheet` 强类型 class/state 选择器、资源文本 parser、全局/局部覆盖；Button/Label/Panel/TextBox/ListBox/CheckBox/ComboBox 已接入 |
-| 动画 | ✅ 已实现（基础） | `Animation` + 4 种 easing + `advance()`；全局事件循环驱动、AnimationGroup、Widget 几何过渡已接入；合成器待补 |
+| 主题/样式 | ✅ 已实现（基础） | `Theme` 亮/暗/高对比度；`StyleSheet` 强类型 class/state 选择器、资源文本 parser、全局/局部覆盖；Button/Label/Panel/TextBox/ListBox/CheckBox/ComboBox/TableView/TreeView/ScrollView 已接入 |
+| 动画 | ✅ 已实现（基础） | `Animation` + 4 种 easing + `advance()`；全局事件循环驱动、AnimationGroup、Widget 几何过渡、Window 透明度/淡入淡出已接入；合成器待补 |
 | DPI | ✅ 已实现 | per-monitor v2、`Window::dpi()/scale()`、`WM_DPICHANGED` 重排；公共 API 全 DIP |
 | 离屏渲染 / 截图 | ✅ 已实现 | `Window::renderToImage(scale)` / `saveScreenshot(path, scale)`，窗口不可见时同样可用 |
 | Timer / 剪贴板 | ✅ 已实现 | 绑定消息循环的 `Timer`；UTF-8 文本剪贴板 `clipboardText()` / `setClipboardText()` |
@@ -81,11 +81,11 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 模块化构建 | ✅ 已实现 | 聚合 `export module aurora;` + 12 个分层 module partitions（core/events/system/animation/paint/theme/layout/widget/controls/model_view/app/dialog）+ 独立稳定 ABI 模块 `aurora.abi`；`src/**/*.cpp` 全部是 module implementation units |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
 | Aurora Notes 看板示例 | ✅ 已实现 | `sticky_notes.exe`：三列看板、卡片拖放/滚动、选中编辑、增删/移动、`%APPDATA%/AuroraNotes/board.dat` 本地持久化；`--screenshot <path>` 离屏截图 |
-| 测试套件 | ✅ 已建立 | 自研框架 + **166 用例 / 1591 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **168 用例 / 1596 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 166 用例 / 1591 checks 全绿，gallery 截图人工审查通过。版本：`v0.4.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 168 用例 / 1596 checks 全绿，gallery 截图人工审查通过。版本：`v0.4.0`。
 
 ## 环境要求
 
@@ -127,7 +127,7 @@ cmake --build --preset msvc
 # 7. 生成 Aurora Notes 离线截图
 .\build\msvc\bin\sticky_notes.exe --screenshot build\sticky-shots
 
-# 8. 运行测试（166 用例 + module smoke + module gate + Aurora Notes smoke）
+# 8. 运行测试（168 用例 + module smoke + module gate + Aurora Notes smoke）
 ctest --preset msvc
 
 # 9. Release 构建与性能基准
@@ -474,7 +474,7 @@ aurora-ui/
 ├─ tests/
 │  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
-│  └─ *.cpp                            # 166 用例 / 1591 checks
+│  └─ *.cpp                            # 168 用例 / 1596 checks
 ├─ examples/hello, gallery, sticky_notes, module_demo
 ├─ benchmarks/                         # aurora_benchmarks
 ├─ docs/（01 架构 / 02 快速上手 / 03 控件 / 04 审查 / 05 性能与模块化 / 06 MSVC 工具链与模块）
@@ -620,6 +620,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 

@@ -183,7 +183,7 @@ void ScrollView::paintEvent(PaintEvent& event) {
     if (area.isEmpty()) {
         return;
     }
-    event.painter().fillRect(area, theme().palette.surface);
+    event.painter().fillRect(area, resolvedStyle().background.value_or(theme().palette.surface));
 }
 
 void ScrollView::wheelEvent(WheelEvent& event) {

@@ -338,7 +338,7 @@ void TreeView::paintEvent(PaintEvent& event) {
     const int visible_rows = std::max(1, static_cast<int>(area.height / row_height_));
     first_visible_row_ = std::clamp(first_visible_row_, 0,
                                     std::max(0, static_cast<int>(rows.size()) - 1));
-    painter.fillRect(area, current_theme.palette.surface);
+    painter.fillRect(area, resolvedStyle().background.value_or(current_theme.palette.surface));
     for (int index = 0; index < visible_rows; ++index) {
         const int row_index = first_visible_row_ + index;
         if (row_index >= static_cast<int>(rows.size())) {
@@ -371,13 +371,14 @@ void TreeView::paintEvent(PaintEvent& event) {
         const float text_x = area.x + indent + (has_children ? 16.0f : 4.0f);
         const Rect text_rect{text_x, row_rect.y, std::max(0.0f, area.right() - text_x - kEdgePadding),
                              row_height_};
-        painter.drawText(text_rect, row.node->text(), current_theme.fonts.body, current_theme.palette.text,
+        painter.drawText(text_rect, row.node->text(), resolvedStyle().font.value_or(current_theme.fonts.body),
+                         resolvedStyle().text.value_or(current_theme.palette.text),
                          TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
         if (row.node == drop_target_) {
             painter.drawRect(row_rect.deflated(Insets::all(1.0f)), current_theme.palette.accent, 1.5f);
         }
     }
-    painter.drawRect(area, current_theme.palette.border, 1.0f);
+    painter.drawRect(area, resolvedStyle().border.value_or(current_theme.palette.border), 1.0f);
 }
 
 void TreeView::mousePressEvent(MouseEvent& event) {
