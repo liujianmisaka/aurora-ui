@@ -144,3 +144,15 @@ TEST_CASE("settings.plugin_manager") {
     CHECK_EQ(manager.count(), 0u);
     manager.clear();
 }
+
+TEST_CASE("settings.service_registry") {
+    ui::ServiceRegistry registry;
+    int value = 42;
+    registry.registerService("answer", [&]() -> void* { return &value; });
+    CHECK(registry.contains("answer"));
+    CHECK_EQ(registry.size(), 1u);
+    CHECK_EQ(registry.resolve("answer"), static_cast<void*>(&value));
+    CHECK(registry.resolve("missing") == nullptr);
+    registry.clear();
+    CHECK_EQ(registry.size(), 0u);
+}

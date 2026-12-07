@@ -10,3 +10,4 @@ if(TARGET uia_audit)
     set_tests_properties(aurora_uia_audit_tool PROPERTIES LABELS "a11y")
 endif()
 
+aurora_add_console_example(render_benchmark render_benchmark/main.cpp)

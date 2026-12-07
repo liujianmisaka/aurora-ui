@@ -270,6 +270,26 @@ private:
     std::filesystem::path path_;
 };
 
+// Small service registry used for plugin dependency injection. Factories are
+// invoked on resolve; lifetime is owned by the service implementation.
+class ServiceRegistry {
+public:
+    using Factory = std::move_only_function<void*()>;
+
+    void registerService(std::string name, Factory factory);
+
+    [[nodiscard]] void* resolve(std::string_view name) const;
+
+    [[nodiscard]] bool contains(std::string_view name) const;
+
+    void clear();
+
+    [[nodiscard]] std::size_t size() const noexcept { return services_.size(); }
+
+private:
+    mutable std::unordered_map<std::string, Factory> services_;
+};
+
 // Owns loaded plugin DLLs and provides simple hot-reload orchestration.
 class PluginManager {
 public:
@@ -676,6 +696,8 @@ private:
 
 
 }  // export
+
+
 
 
 
