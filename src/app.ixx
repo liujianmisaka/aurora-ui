@@ -4,6 +4,7 @@ export module aurora:app;
 import std;
 import :core;
 import :events;
+import :i18n;
 import :system;
 import :animation;
 import :paint;
@@ -76,6 +77,10 @@ public:
     void setTheme(Theme theme);
 
     [[nodiscard]] const Theme& theme() const noexcept;
+
+    void setLanguage(std::string language);
+
+    [[nodiscard]] std::string language() const;
 
 
 
@@ -315,6 +320,8 @@ public:
     [[nodiscard]] int dpi() const noexcept;
 
     [[nodiscard]] float scale() const noexcept;
+
+    void retranslate();
 
     // Whole-window opacity in [0, 1] using a layered window. Useful for
     // fade-in/out transitions driven by an Animation.
@@ -582,6 +589,7 @@ private:
 
 
 }  // export
+
 
 
 

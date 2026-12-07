@@ -528,6 +528,13 @@ void Widget::clearStyle() {
     update();
 }
 
+void Widget::setTextKey(std::string key) {
+    text_key_ = std::move(key);
+    retranslate();
+}
+
+void Widget::retranslate() {}
+
 StyleProperties Widget::resolvedStyle() const {
     if (style_) {
         return *style_;
@@ -614,3 +621,4 @@ void Widget::cancelInteraction() {}
 void Widget::contextMenuEvent(ContextMenuEvent& /*event*/) {}
 
 }  // namespace aurora
+

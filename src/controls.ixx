@@ -77,6 +77,8 @@ public:
     void setText(std::string text);
     [[nodiscard]] const std::string& text() const noexcept { return text_; }
 
+    void retranslate() override;
+
     void setWrap(bool wrap);
     [[nodiscard]] bool wrap() const noexcept { return wrap_; }
 
@@ -210,6 +212,8 @@ public:
 
     void setText(std::string text);
     [[nodiscard]] const std::string& text() const noexcept { return text_; }
+
+    void retranslate() override;
 
     void setVariant(ButtonVariant variant);
     [[nodiscard]] ButtonVariant variant() const noexcept { return variant_; }
@@ -1226,6 +1230,8 @@ private:
 
 
 }  // export
+
+
 
 
 

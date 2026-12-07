@@ -5,6 +5,7 @@ import std;
 import :core;
 import :animation;
 import :events;
+import :i18n;
 import :paint;
 import :theme;
 import :layout;
@@ -388,6 +389,11 @@ public:
 
     void setFont(const Font& font);
 
+    // Optional translation key; retranslate() re-resolves it through the
+    // global Translator when the application language changes.
+    void setTextKey(std::string key);
+    [[nodiscard]] const std::string& textKey() const noexcept { return text_key_; }
+
     // Strongly typed per-widget style override; empty properties fall back to
     // the global StyleSheet and then to the widget's theme defaults.
     void setStyle(StyleProperties style);
@@ -397,6 +403,8 @@ public:
     [[nodiscard]] std::optional<StyleProperties> style() const noexcept { return style_; }
 
     [[nodiscard]] StyleProperties resolvedStyle() const;
+
+    virtual void retranslate();
 
 
 
@@ -558,6 +566,8 @@ private:
 
     std::optional<StyleProperties> style_;
 
+    std::string text_key_;
+
 
 
     mutable bool size_hint_dirty_ = true;
@@ -585,5 +595,6 @@ concept WidgetT = std::derived_from<T, Widget>;
 
 
 }  // export
+
 
 

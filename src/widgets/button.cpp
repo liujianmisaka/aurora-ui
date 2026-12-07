@@ -31,6 +31,12 @@ Button::Button(std::string text) : Widget("Button"), text_(std::move(text)) {
     setCursor(CursorShape::Hand);
 }
 
+void Button::retranslate() {
+    if (!textKey().empty()) {
+        setText(tr(textKey()));
+    }
+}
+
 void Button::setText(std::string text) {
     if (text_ == text) {
         return;
@@ -179,3 +185,4 @@ void Button::paintEvent(PaintEvent& event) {
 }
 
 }  // namespace aurora
+

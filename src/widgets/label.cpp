@@ -26,6 +26,12 @@ constexpr Insets kContentInsets{2.0f, 2.0f, 2.0f, 2.0f};
 
 Label::Label(std::string text) : Widget("Label"), text_(std::move(text)) {}
 
+void Label::retranslate() {
+    if (!textKey().empty()) {
+        setText(tr(textKey()));
+    }
+}
+
 void Label::setText(std::string text) {
     if (text_ == text) {
         return;
@@ -98,3 +104,4 @@ void Label::paintEvent(PaintEvent& event) {
 }
 
 }  // namespace aurora
+

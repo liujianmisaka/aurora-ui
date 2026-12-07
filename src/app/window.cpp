@@ -592,6 +592,12 @@ const Theme& Window::theme() const {
     return defaultTheme();
 }
 
+void Window::retranslate() {
+    if (impl_->content) {
+        impl_->content->forEachPreorder([](Widget& widget) { widget.retranslate(); });
+    }
+}
+
 void Window::applyTheme() {
     updateDarkTitleBar();
     if (impl_->content) {

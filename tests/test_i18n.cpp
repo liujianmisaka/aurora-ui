@@ -36,3 +36,32 @@ TEST_CASE("i18n.catalog_file") {
     CHECK_EQ(translator.translate("file"), std::string("文件"));
     std::filesystem::remove(path, error);
 }
+
+TEST_CASE("i18n.widget_retranslate") {
+    ui::translator().addCatalog("en", {{"hello", "Hello"}});
+    ui::translator().addCatalog("zh", {{"hello", "你好"}});
+    ui::Window window(ui::WindowOptions{
+        .title = "i18n",
+        .size = {320.0f, 200.0f},
+        .minimumSize = {160.0f, 120.0f},
+        .resizable = false,
+        .centered = false,
+        .startMaximized = false,
+        .darkTitleBar = false,
+        .frame = ui::WindowFrame::Standard,
+        .topMost = false,
+        .toolWindow = true,
+    });
+    auto& label = window.content().emplaceChild<ui::Label>();
+    label.setTextKey("hello");
+    CHECK_EQ(label.text(), std::string("Hello"));
+    auto& button = window.content().emplaceChild<ui::Button>();
+    button.setTextKey("hello");
+    if (auto* application = ui::Application::instance(); application != nullptr) {
+        application->setLanguage("zh");
+        CHECK_EQ(application->language(), std::string("zh"));
+    }
+    CHECK_EQ(label.text(), std::string("你好"));
+    CHECK_EQ(button.text(), std::string("你好"));
+    ui::translator().setLanguage("en");
+}

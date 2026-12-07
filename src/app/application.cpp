@@ -208,6 +208,19 @@ const Theme& Application::theme() const noexcept {
     return impl_->theme;
 }
 
+void Application::setLanguage(std::string language) {
+    translator().setLanguage(std::move(language));
+    for (Window* window : impl_->windows) {
+        if (window != nullptr) {
+            window->retranslate();
+        }
+    }
+}
+
+std::string Application::language() const {
+    return translator().language();
+}
+
 void Application::setQuitOnLastWindowClosed(bool enabled) noexcept {
     impl_->quit_on_last_window_closed = enabled;
 }
