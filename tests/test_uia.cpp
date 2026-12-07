@@ -690,3 +690,82 @@ TEST_CASE("uia.text_pattern_document_range") {
     }
     automation->Release();
 }
+
+TEST_CASE("uia.screen_reader_audit") {
+    ui::Window window(makeOptions());
+    auto& button = window.content().emplaceChild<ui::Button>("Run");
+    button.setName("Audit button");
+    button.setGeometry({10.0f, 10.0f, 80.0f, 28.0f});
+    auto& box = window.content().emplaceChild<ui::TextBox>();
+    box.setName("Audit text");
+    box.setText("value");
+    box.setGeometry({100.0f, 10.0f, 100.0f, 28.0f});
+    auto& area = window.content().emplaceChild<ui::TextArea>("note");
+    area.setName("Audit area");
+    area.setGeometry({10.0f, 45.0f, 100.0f, 60.0f});
+    auto& list = window.content().emplaceChild<ui::ListBox>();
+    list.setName("Audit list");
+    list.addItem("item");
+    list.setGeometry({120.0f, 45.0f, 100.0f, 60.0f});
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setName("Audit table");
+    table.setGeometry({10.0f, 115.0f, 200.0f, 80.0f});
+    class AuditModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 1; }
+        [[nodiscard]] int columnCount() const override { return 1; }
+        [[nodiscard]] std::string cellText(int, int) const override { return "cell"; }
+        [[nodiscard]] std::string headerText(int) const override { return "Header"; }
+    };
+    table.setModel(std::make_shared<AuditModel>());
+    auto& tree = window.content().emplaceChild<ui::TreeView>();
+    tree.setName("Audit tree");
+    tree.root().setExpanded(true);
+    (void)tree.root().addChild("child");
+    tree.setGeometry({220.0f, 115.0f, 120.0f, 80.0f});
+    auto& scroll = window.content().emplaceChild<ui::ScrollView>();
+    scroll.setName("Audit scroll");
+    scroll.setGeometry({10.0f, 205.0f, 150.0f, 60.0f});
+    auto& combo = window.content().emplaceChild<ui::ComboBox>();
+    combo.setName("Audit combo");
+    combo.addItem("choice");
+    combo.setGeometry({170.0f, 205.0f, 120.0f, 28.0f});
+
+    IUIAutomation* automation = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&automation))) ||
+        automation == nullptr) {
+        return;
+    }
+    IUIAutomationElement* root = nullptr;
+    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
+        root != nullptr) {
+        const auto has_pattern = [&](const wchar_t* name, PATTERNID pattern,
+                                     REFIID iid) -> bool {
+            IUIAutomationElement* element = findByName(automation, root, name);
+            if (element == nullptr) {
+                return false;
+            }
+            IUnknown* provider = nullptr;
+            const HRESULT result = element->GetCurrentPatternAs(pattern, iid, reinterpret_cast<void**>(&provider));
+            if (provider != nullptr) {
+                provider->Release();
+            }
+            element->Release();
+            return SUCCEEDED(result) && provider != nullptr;
+        };
+        CHECK(has_pattern(L"Audit button", UIA_InvokePatternId, __uuidof(IUIAutomationInvokePattern)));
+        CHECK(has_pattern(L"Audit text", UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern)));
+        CHECK(has_pattern(L"Audit text", UIA_TextPatternId, __uuidof(IUIAutomationTextPattern)));
+        CHECK(has_pattern(L"Audit area", UIA_TextPatternId, __uuidof(IUIAutomationTextPattern)));
+        CHECK(has_pattern(L"Audit list", UIA_SelectionPatternId, __uuidof(IUIAutomationSelectionPattern)));
+        CHECK(has_pattern(L"Audit table", UIA_TablePatternId, __uuidof(IUIAutomationTablePattern)));
+        CHECK(has_pattern(L"Audit table", UIA_GridPatternId, __uuidof(IUIAutomationGridPattern)));
+        CHECK(has_pattern(L"Audit tree", UIA_SelectionPatternId, __uuidof(IUIAutomationSelectionPattern)));
+        CHECK(has_pattern(L"Audit scroll", UIA_ScrollPatternId, __uuidof(IUIAutomationScrollPattern)));
+        CHECK(has_pattern(L"Audit combo", UIA_ExpandCollapsePatternId, __uuidof(IUIAutomationExpandCollapsePattern)));
+        root->Release();
+    }
+    automation->Release();
+}
+

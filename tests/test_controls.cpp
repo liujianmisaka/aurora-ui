@@ -412,3 +412,31 @@ TEST_CASE("controls.rich_text_label_runs") {
     const ui::Image image = window.renderToImage(1.0f);
     REQUIRE(!image.isNull());
 }
+
+TEST_CASE("controls.rich_text_editor_editing") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({10.0f, 10.0f, 300.0f, 36.0f});
+    editor.setRuns({
+        ui::TextRun{.text = "Hello "},
+        ui::TextRun{.text = "world", .bold = true},
+    });
+    CHECK_EQ(editor.text(), std::string("Hello world"));
+    editor.setFocus();
+    window.dispatchKeyPress(ui::Key::End);
+    editor.setBold(false);
+    editor.setColor(ui::Color::fromRgb(200, 0, 0));
+    window.dispatchTextInput("!");
+    CHECK_EQ(editor.text(), std::string("Hello world!"));
+    CHECK_EQ(editor.runs().size(), 3u);
+    CHECK(editor.runs().back().color.has_value());
+    window.dispatchKeyPress(ui::Key::Backspace);
+    CHECK_EQ(editor.text(), std::string("Hello world"));
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+}
+
+TEST_CASE("controls.cxx_api_version") {
+    static_assert(ui::kCxxApiVersion == 400);
+    CHECK_EQ(ui::kCxxApiVersion, 400u);
+}

@@ -136,6 +136,59 @@ private:
     std::vector<TextRun> runs_;
 };
 
+// Minimal editable rich-text field: runs are edited as a single paragraph and
+// new text inherits the current bold/italic/color style. Full selection-based
+// formatting is intentionally out of scope for this first editor.
+class RichTextEditor final : public Widget {
+public:
+    RichTextEditor();
+    ~RichTextEditor() override = default;
+
+    void setRuns(std::vector<TextRun> runs);
+    [[nodiscard]] const std::vector<TextRun>& runs() const noexcept { return runs_; }
+    [[nodiscard]] std::string text() const;
+
+    void setBold(bool bold);
+    [[nodiscard]] bool isBold() const noexcept { return bold_; }
+    void setItalic(bool italic);
+    [[nodiscard]] bool isItalic() const noexcept { return italic_; }
+    void setColor(std::optional<Color> color);
+    [[nodiscard]] std::optional<Color> color() const noexcept { return color_; }
+
+    void insertText(std::string text);
+    void backspace();
+    void clear();
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+    Signal<void()> textChanged;
+
+protected:
+    void mousePressEvent(MouseEvent& event) override;
+    void keyPressEvent(KeyEvent& event) override;
+    void textInputEvent(TextInputEvent& event) override;
+    void focusInEvent(FocusEvent& event) override;
+    void focusOutEvent(FocusEvent& event) override;
+
+private:
+    struct Position {
+        int run = 0;
+        int offset = 0;
+    };
+
+    [[nodiscard]] Position clampPosition(Position position) const;
+    [[nodiscard]] float caretX() const;
+    void ensureRun();
+    void notifyChanged();
+
+    std::vector<TextRun> runs_;
+    Position caret_;
+    bool bold_ = false;
+    bool italic_ = false;
+    std::optional<Color> color_;
+};
+
 }  // namespace aurora
 
 // ===== widgets/button.hpp =====

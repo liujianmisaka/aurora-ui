@@ -28,6 +28,14 @@ inline constexpr float kPi = 3.14159265358979323846f;
 
 inline constexpr float kEpsilon = 1.0e-4f;
 
+#ifndef AURORA_CXX_API_VERSION
+#define AURORA_CXX_API_VERSION 400
+#endif
+
+// Source-level C++ API version (MAJOR*10000 + MINOR*100 + PATCH). This is not a
+// binary ABI guarantee; see docs/12-C++-ABI策略.md.
+inline constexpr std::uint32_t kCxxApiVersion = AURORA_CXX_API_VERSION;
+
 
 
 [[nodiscard]] constexpr float clampf(float value, float low, float high) {

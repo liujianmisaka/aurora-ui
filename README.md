@@ -72,7 +72,7 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | Timer / 剪贴板 | ✅ 已实现 | 绑定消息循环的 `Timer`；UTF-8 文本剪贴板 `clipboardText()` / `setClipboardText()` |
 | 信号槽 / 错误处理 | ✅ 已实现 | 无 moc 的 `Signal<...>`（槽为 `std::move_only_function`）；`Connection` 可丢弃句柄 + `ScopedConnection` RAII；`Result<T>` / `Status`（`std::expected`） |
 | 基础控件（B 组） | ✅ 已实现 | `Label` / `Button` / `CheckBox` / `RadioButton` / `ProgressBar` / `Slider` / `GroupBox` / `Separator` / `Spacer` / `StatusBar` |
-| 文本与滚动控件（C 组） | ✅ 已实现 | `ScrollBar` / `TextBox` / `TextArea` / `ListBox` / `ScrollView` / `ComboBox`；`TextArea` 支持多行编辑、滚动、inline IME、Undo/Redo、字形簇导航；新增 `RichTextLabel` 富文本展示、`TextArea` 基础 RTL 方向 |
+| 文本与滚动控件（C 组） | ✅ 已实现 | `ScrollBar` / `TextBox` / `TextArea` / `ListBox` / `ScrollView` / `ComboBox`；`TextArea` 支持多行编辑、滚动、inline IME、Undo/Redo、字形簇导航；新增 `RichTextLabel`/`RichTextEditor` 富文本展示与基础编辑、`TextArea` 基础 RTL 方向 |
 | 模型/视图与树表 | ✅ 已实现 | 抽象 `TableModel` + `FilteredTableModel` + `TableView`（选择/键盘/滚轮/双击激活/双击内联编辑/表头排序/过滤代理）；自持有 `TreeNode` + `TreeView`（展开/折叠/键盘导航/双击重命名/拖拽节点重挂载） |
 | 复杂控件（D 组） | ✅ 已实现 | `TabView` / `MenuBar` / `ToolBar` / `Ribbon` / `DatePicker` / `Dialog` / `MessageDialog` / `FileDialog`（见 [docs/03](docs/03-控件与实现约定.md) 契约） |
 | 无障碍 | ✅ 已实现（UIA 客户端测试） | 顶层窗口 UIA provider + 控件级 fragment 树（Name/ControlType/Bounds/Enabled/Focus、父子/兄弟导航、SetFocus）；Button/CheckBox/RadioButton/TextBox 的 Invoke/Toggle/Value Pattern，ComboBox 的 ExpandCollapse Pattern，ListBox 的 Selection/SelectionItem Pattern，TextBox/TextArea 的 TextPattern，TableView/TreeView 的 Selection Pattern、TableView 的 Table/Grid Pattern，TreeItem 的 ExpandCollapse/SelectionItem，ScrollView 的 Scroll Pattern；`WM_GETOBJECT` 暴露完整 fragment 树；焦点/名称变更事件；高对比度主题 |
@@ -80,11 +80,11 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 模块化构建 | ✅ 已实现 | 聚合 `export module aurora;` + 11 个分层 module partitions（core/events/system/paint/theme/layout/widget/controls/model_view/app/dialog）+ 独立稳定 ABI 模块 `aurora.abi`；`src/**/*.cpp` 全部是 module implementation units |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
 | Aurora Notes 看板示例 | ✅ 已实现 | `sticky_notes.exe`：三列看板、卡片拖放/滚动、选中编辑、增删/移动、`%APPDATA%/AuroraNotes/board.dat` 本地持久化；`--screenshot <path>` 离屏截图 |
-| 测试套件 | ✅ 已建立 | 自研框架 + **154 用例 / 1527 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **157 用例 / 1544 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 154 用例 / 1527 checks 全绿，gallery 截图人工审查通过。版本：`v0.4.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 157 用例 / 1544 checks 全绿，gallery 截图人工审查通过。版本：`v0.4.0`。
 
 ## 环境要求
 
@@ -94,7 +94,8 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 编译器 | **MSVC 19.40+**（实测 19.51.36252 / VS 2022-18 Professional） | Ninja + `import std`；CMake 配置阶段检查 MSVC |
 | CMake | **>= 4.2**（实测 4.3.2） | `FILE_SET CXX_MODULES`、`CXX_MODULE_STD` 与 CMake Presets v6 |
 | 生成器 | **Ninja** | 单配置；`cmake/msvc-toolchain.cmake` 自动定位 MSVC/SDK，无需 Developer Prompt |
-| 工具链 | Visual Studio C++ workload + Windows 10/11 SDK | `cmake/msvc-toolchain.cmake` 自动发现；`import std` 由 CMake 构建 `std`/`std.compat` BMI |\n| 可选（IntelliSense） | clang-cl 22+ | `compile-commands` preset 生成 compile_commands.json；不参与实际构建 |
+| 工具链 | Visual Studio C++ workload + Windows 10/11 SDK | `cmake/msvc-toolchain.cmake` 自动发现；`import std` 由 CMake 构建 `std`/`std.compat` BMI |
+| 可选（IntelliSense） | clang-cl 22+ | `compile-commands` preset 生成 compile_commands.json；不参与实际构建 |
 | PowerShell | Windows PowerShell 5.1 或 PowerShell 7+ | `scripts/*.ps1` 同时兼容两者 |
 
 运行时依赖仅为系统自带的 Win32 / GDI+ / DWM 等 DLL（`gdiplus`、`user32`、`gdi32`、`ole32`、`dwmapi`、`imm32` 等，由 CMake 自动链接），静态库本身无第三方依赖。
@@ -125,7 +126,7 @@ cmake --build --preset msvc
 # 7. 生成 Aurora Notes 离线截图
 .\build\msvc\bin\sticky_notes.exe --screenshot build\sticky-shots
 
-# 8. 运行测试（154 用例 + module smoke + module gate + Aurora Notes smoke）
+# 8. 运行测试（157 用例 + module smoke + module gate + Aurora Notes smoke）
 ctest --preset msvc
 
 # 9. Release 构建与性能基准
@@ -472,7 +473,7 @@ aurora-ui/
 ├─ tests/
 │  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
-│  └─ *.cpp                            # 154 用例 / 1527 checks
+│  └─ *.cpp                            # 157 用例 / 1544 checks
 ├─ examples/hello, gallery, sticky_notes, module_demo
 ├─ benchmarks/                         # aurora_benchmarks
 ├─ docs/（01 架构 / 02 快速上手 / 03 控件 / 04 审查 / 05 性能与模块化 / 06 MSVC 工具链与模块）
@@ -585,6 +586,8 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/08-Aurora-Notes.md](docs/08-Aurora-Notes.md) | Aurora Notes 便签看板示例：功能、运行、持久化与实现结构 |
 | [docs/09-Qt-MFC-差距.md](docs/09-Qt-MFC-差距.md) | 与 Qt/MFC 的完整差距分析、优劣势、P0/P1/P2 路线图 |
 | [docs/10-P0-验收.md](docs/10-P0-验收.md) | v0.4.0 P0 交付项、测试结果与剩余 P0 项 |
+<｜begin▁of▁sentence｜>| [docs/12-C++-ABI策略.md](docs/12-C++-ABI策略.md) | C ABI 稳定边界与 C++ module 源码兼容策略 |
+| [docs/13-屏幕阅读器验收.md](docs/13-屏幕阅读器验收.md) | UIA 自动化审计 + Narrator/NVDA 人工验收清单 |
 
 ## 脚本
 
@@ -615,6 +618,11 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
+
+
+
+
 
 
 
