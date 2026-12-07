@@ -221,6 +221,25 @@ std::string Application::language() const {
     return translator().language();
 }
 
+void Application::saveSettings(Settings& settings) const {
+    settings.setValue("theme.name", impl_->theme.name);
+}
+
+bool Application::restoreSettings(Settings& settings) {
+    const std::string name = settings.value("theme.name");
+    if (name.empty()) {
+        return false;
+    }
+    if (name == "dark") {
+        setTheme(Theme::dark());
+    } else if (name == "high-contrast") {
+        setTheme(Theme::highContrast());
+    } else {
+        setTheme(Theme::light());
+    }
+    return true;
+}
+
 void Application::setQuitOnLastWindowClosed(bool enabled) noexcept {
     impl_->quit_on_last_window_closed = enabled;
 }
@@ -287,4 +306,5 @@ void Application::applyThemeToAllWindows() {
 }
 
 }  // namespace aurora
+
 

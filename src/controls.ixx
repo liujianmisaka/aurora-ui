@@ -1056,6 +1056,11 @@ public:
     // Appends a page, takes ownership and returns its index. The first page
     // becomes current automatically.
     int addTab(std::string title, std::unique_ptr<Widget> page);
+
+    // Adds a translated tab; the title is re-resolved on language changes.
+    int addTabKey(std::string title_key, std::unique_ptr<Widget> page);
+
+    void retranslate() override;
     // Removes the tab at `index` (the page is destroyed). Returns false when the
     // index is out of range.
     bool removeTab(int index);
@@ -1110,6 +1115,7 @@ private:
     [[nodiscard]] Rect pageRect() const;
 
     std::vector<Tab> tabs_;
+    std::vector<std::string> tab_keys_;
     int current_index_ = -1;
     int hover_index_ = -1;
     Align alignment_ = Align::Start;

@@ -106,3 +106,25 @@ TEST_CASE("settings.com_apartment") {
     ui::ComApartment apartment(true);
     CHECK(apartment.isValid());
 }
+
+TEST_CASE("settings.application_theme") {
+    const auto path = std::filesystem::current_path() / "aurora-app-settings-test.ini";
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    auto* application = ui::Application::instance();
+    REQUIRE(application != nullptr);
+    application->setTheme(ui::Theme::dark());
+    {
+        ui::Settings settings(path);
+        application->saveSettings(settings);
+        CHECK(settings.sync().has_value());
+    }
+    application->setTheme(ui::Theme::light());
+    {
+        ui::Settings settings(path);
+        CHECK(application->restoreSettings(settings));
+        CHECK(application->theme().isDark());
+    }
+    application->setTheme(ui::Theme::light());
+    std::filesystem::remove(path, error);
+}

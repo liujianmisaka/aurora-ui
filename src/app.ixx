@@ -82,6 +82,10 @@ public:
 
     [[nodiscard]] std::string language() const;
 
+    void saveSettings(Settings& settings) const;
+
+    [[nodiscard]] bool restoreSettings(Settings& settings);
+
 
 
     void setQuitOnLastWindowClosed(bool enabled) noexcept;
@@ -638,6 +642,7 @@ private:
 
 
 }  // export
+
 
 
 

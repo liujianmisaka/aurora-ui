@@ -89,3 +89,28 @@ TEST_CASE("i18n.window_title_key") {
     CHECK_EQ(window.title(), std::string("中文标题"));
     ui::translator().setLanguage("en");
 }
+
+TEST_CASE("i18n.tab_titles") {
+    ui::translator().addCatalog("en", {{"tab.home", "Home"}});
+    ui::translator().addCatalog("zh", {{"tab.home", "首页"}});
+    ui::Window window(ui::WindowOptions{
+        .title = "i18n",
+        .size = {320.0f, 200.0f},
+        .minimumSize = {160.0f, 120.0f},
+        .resizable = false,
+        .centered = false,
+        .startMaximized = false,
+        .darkTitleBar = false,
+        .frame = ui::WindowFrame::Standard,
+        .topMost = false,
+        .toolWindow = true,
+    });
+    auto& tabs = window.content().emplaceChild<ui::TabView>();
+    tabs.addTabKey("tab.home", std::make_unique<ui::Panel>());
+    CHECK_EQ(std::string(tabs.tabTitle(0)), std::string("Home"));
+    if (auto* application = ui::Application::instance(); application != nullptr) {
+        application->setLanguage("zh");
+    }
+    CHECK_EQ(std::string(tabs.tabTitle(0)), std::string("首页"));
+    ui::translator().setLanguage("en");
+}

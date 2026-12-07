@@ -54,6 +54,24 @@ int TabView::addTab(std::string title, std::unique_ptr<Widget> page) {
     return static_cast<int>(tabs_.size()) - 1;
 }
 
+int TabView::addTabKey(std::string title_key, std::unique_ptr<Widget> page) {
+    const int index = addTab(tr(title_key), std::move(page));
+    if (index >= 0) {
+        tab_keys_.resize(tabs_.size());
+        tab_keys_[static_cast<std::size_t>(index)] = std::move(title_key);
+    }
+    return index;
+}
+
+void TabView::retranslate() {
+    for (std::size_t index = 0; index < tab_keys_.size() && index < tabs_.size(); ++index) {
+        if (!tab_keys_[index].empty()) {
+            tabs_[index].title = tr(tab_keys_[index]);
+        }
+    }
+    update();
+}
+
 bool TabView::removeTab(int index) {
     if (index < 0 || index >= tabCount()) {
         return false;
@@ -118,6 +136,9 @@ std::string_view TabView::tabTitle(int index) const {
 void TabView::setTabTitle(int index, std::string title) {
     if (index < 0 || index >= tabCount()) {
         return;
+    }
+    if (index < static_cast<int>(tab_keys_.size())) {
+        tab_keys_[static_cast<std::size_t>(index)].clear();
     }
     Tab& tab = tabs_[static_cast<std::size_t>(index)];
     if (tab.title == title) {
