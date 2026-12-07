@@ -82,12 +82,23 @@ void Panel::paintEvent(PaintEvent& event) {
     Painter& painter = event.painter();
     const Rect local_rect = rect();
     const Theme& theme_ref = theme();
-    const auto background = background_role_.has_value() ? std::optional<Color>(theme_ref.color(*background_role_))
-                                                         : background_;
-    const auto border = border_role_.has_value() ? std::optional<Color>(theme_ref.color(*border_role_)) : border_;
+    auto background = background_role_.has_value() ? std::optional<Color>(theme_ref.color(*background_role_))
+                                                   : background_;
+    auto border = border_role_.has_value() ? std::optional<Color>(theme_ref.color(*border_role_)) : border_;
+    float radius = corner_radius_;
+    const StyleProperties style = resolvedStyle();
+    if (style.background) {
+        background = style.background;
+    }
+    if (style.border) {
+        border = style.border;
+    }
+    if (style.radius) {
+        radius = *style.radius;
+    }
     if (background.has_value() && background->a > 0) {
-        if (corner_radius_ > 0.0f) {
-            painter.fillRoundedRect(local_rect, corner_radius_, *background);
+        if (radius > 0.0f) {
+            painter.fillRoundedRect(local_rect, radius, *background);
         } else {
             painter.fillRect(local_rect, *background);
         }
@@ -95,8 +106,8 @@ void Panel::paintEvent(PaintEvent& event) {
     if (border.has_value() && border->a > 0) {
         const float border_width = theme_ref.metrics.borderWidth;
         const Rect border_rect = local_rect.deflated(Insets::all(border_width * 0.5f));
-        const float radius = std::max(0.0f, corner_radius_ - border_width * 0.5f);
-        painter.drawRoundedRect(border_rect, radius, *border, border_width);
+        const float border_radius = std::max(0.0f, radius - border_width * 0.5f);
+        painter.drawRoundedRect(border_rect, border_radius, *border, border_width);
     }
 }
 

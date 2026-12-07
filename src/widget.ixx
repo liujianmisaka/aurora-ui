@@ -381,6 +381,16 @@ public:
 
     void setFont(const Font& font);
 
+    // Strongly typed per-widget style override; empty properties fall back to
+    // the global StyleSheet and then to the widget's theme defaults.
+    void setStyle(StyleProperties style);
+
+    void clearStyle();
+
+    [[nodiscard]] std::optional<StyleProperties> style() const noexcept { return style_; }
+
+    [[nodiscard]] StyleProperties resolvedStyle() const;
+
 
 
     // -- Signals ------------------------------------------------------------
@@ -538,6 +548,8 @@ private:
 
 
     std::optional<Font> font_;
+
+    std::optional<StyleProperties> style_;
 
 
 

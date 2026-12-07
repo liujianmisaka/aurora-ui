@@ -89,7 +89,12 @@ void Label::paintEvent(PaintEvent& event) {
     } else if (color_.has_value()) {
         color = *color_;
     }
-    event.painter().drawText(rect().deflated(contentInsets()), text_, font(), color, alignment_, wrap_, !wrap_);
+    const StyleProperties style = resolvedStyle();
+    if (style.text) {
+        color = *style.text;
+    }
+    event.painter().drawText(rect().deflated(contentInsets()), text_, style.font.value_or(font()),
+                             color, alignment_, wrap_, !wrap_);
 }
 
 }  // namespace aurora

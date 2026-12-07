@@ -116,6 +116,7 @@ void Button::paintEvent(PaintEvent& event) {
     const float radius = theme_ref.metrics.controlRadius;
     const bool enabled = isEnabled();
     const detail::ControlVisualState state{isHovered(), isPressed(), hasFocus(), enabled};
+    const StyleProperties style = resolvedStyle();
 
     Color fill = theme_ref.palette.surfaceAlt;
     std::optional<Color> border = theme_ref.palette.border;
@@ -166,12 +167,15 @@ void Button::paintEvent(PaintEvent& event) {
             break;
     }
 
-    detail::paintSurface(painter, area, radius, fill, border, theme_ref);
+    detail::paintSurface(painter, area, style.radius.value_or(radius),
+                         style.background.value_or(fill),
+                         style.border.has_value() ? style.border : border, theme_ref);
     if (enabled && hasFocus()) {
-        detail::paintFocusRing(painter, area, radius, theme_ref);
+        detail::paintFocusRing(painter, area, style.radius.value_or(radius), theme_ref);
     }
-    painter.drawText(area.deflated(Insets::symmetric(kTextInset, 0.0f)), text_, font(), text_color, TextAlignment{},
-                     false, true);
+    const Insets insets = style.padding.value_or(Insets::symmetric(kTextInset, 0.0f));
+    painter.drawText(area.deflated(insets), text_, style.font.value_or(font()),
+                     style.text.value_or(text_color), TextAlignment{}, false, true);
 }
 
 }  // namespace aurora

@@ -500,6 +500,35 @@ void Widget::setFont(const Font& font) {
     update();
 }
 
+void Widget::setStyle(StyleProperties style) {
+    style_ = std::move(style);
+    invalidateLayout();
+    update();
+}
+
+void Widget::clearStyle() {
+    style_.reset();
+    invalidateLayout();
+    update();
+}
+
+StyleProperties Widget::resolvedStyle() const {
+    if (style_) {
+        return *style_;
+    }
+    StyleState state = StyleState::Normal;
+    if (!isEnabled()) {
+        state = StyleState::Disabled;
+    } else if (isPressed()) {
+        state = StyleState::Pressed;
+    } else if (hasFocus()) {
+        state = StyleState::Focused;
+    } else if (isHovered()) {
+        state = StyleState::Hover;
+    }
+    return globalStyleSheet().resolve(className(), state);
+}
+
 void Widget::attachToWindow(Window* window) {
     window_ = window;
     forEachPreorder([window](Widget& widget) { widget.window_ = window; });

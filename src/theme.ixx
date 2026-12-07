@@ -222,6 +222,51 @@ struct Theme {
 
 [[nodiscard]] const Theme& defaultTheme();
 
+// -- Strongly typed style / state system -----------------------------------
+
+enum class StyleState : std::uint8_t { Normal, Hover, Pressed, Focused, Disabled };
+
+struct StyleProperties {
+    std::optional<Color> background;
+    std::optional<Color> text;
+    std::optional<Color> border;
+    std::optional<float> radius;
+    std::optional<Insets> padding;
+    std::optional<Font> font;
+};
+
+// Class/state style sheet. Selectors are widget class names ("Button",
+// "Label", ...) or "*" for a wildcard. Later/more specific rules win.
+class StyleSheet {
+public:
+    void addRule(std::string selector, StyleState state, StyleProperties properties);
+
+    // Minimal resource syntax:
+    //   Button { background: #2563eb; text: #ffffff; radius: 6; }
+    //   Button:hover { background: #1d4ed8; }
+    Status loadFromString(std::string_view source);
+
+    void clear() noexcept;
+
+    [[nodiscard]] std::size_t ruleCount() const noexcept { return rules_.size(); }
+
+    [[nodiscard]] StyleProperties resolve(std::string_view widget_class, StyleState state) const;
+
+private:
+    struct Rule {
+        std::string selector;
+        StyleState state = StyleState::Normal;
+        StyleProperties properties;
+    };
+    std::vector<Rule> rules_;
+};
+
+void setGlobalStyleSheet(StyleSheet style_sheet);
+
+[[nodiscard]] const StyleSheet& globalStyleSheet();
+
+void clearGlobalStyleSheet();
+
 
 
 }  // namespace aurora
