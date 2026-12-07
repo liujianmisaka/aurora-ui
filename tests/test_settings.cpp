@@ -41,3 +41,56 @@ TEST_CASE("settings.ini_roundtrip") {
 
 
 
+
+TEST_CASE("settings.window_state") {
+    const auto path = std::filesystem::current_path() / "aurora-window-state-test.ini";
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    {
+        ui::Settings settings(path);
+        ui::Window window(ui::WindowOptions{
+            .title = "state",
+            .size = {320.0f, 200.0f},
+            .minimumSize = {160.0f, 120.0f},
+            .resizable = true,
+            .centered = false,
+            .startMaximized = false,
+            .darkTitleBar = false,
+            .frame = ui::WindowFrame::Standard,
+            .topMost = false,
+            .toolWindow = true,
+        });
+        window.setSize({440.0f, 280.0f});
+        window.setPosition({120.0f, 140.0f});
+        window.saveState(settings);
+        CHECK(settings.sync().has_value());
+    }
+    {
+        ui::Settings settings(path);
+        ui::Window window(ui::WindowOptions{
+            .title = "state2",
+            .size = {320.0f, 200.0f},
+            .minimumSize = {160.0f, 120.0f},
+            .resizable = true,
+            .centered = false,
+            .startMaximized = false,
+            .darkTitleBar = false,
+            .frame = ui::WindowFrame::Standard,
+            .topMost = false,
+            .toolWindow = true,
+        });
+        CHECK(window.restoreState(settings));
+        CHECK_NEAR(window.size().width, 440.0f, 1.0f);
+        CHECK_NEAR(window.size().height, 280.0f, 1.0f);
+    }
+    std::filesystem::remove(path, error);
+}
+
+TEST_CASE("settings.plugin_loader") {
+    const ui::Result<ui::Plugin> plugin = ui::Plugin::load(std::filesystem::path(L"kernel32.dll"));
+    REQUIRE(plugin.has_value());
+    CHECK(plugin->isValid());
+    CHECK(plugin->symbol("GetCurrentProcessId") != nullptr);
+    CHECK(plugin->symbol("NoSuchSymbol") == nullptr);
+    CHECK(!ui::Plugin::load(std::filesystem::path(L"nonexistent-aurora-plugin.dll")).has_value());
+}

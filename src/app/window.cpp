@@ -1068,6 +1068,30 @@ Status Window::saveScreenshot(const std::filesystem::path& file, float scale_ove
     return image.savePng(file);
 }
 
+void Window::saveState(Settings& settings, std::string_view key) const {
+    const Point window_position = position();
+    const Size window_size = size();
+    const std::string prefix(key);
+    settings.setIntValue(prefix + ".x", static_cast<int>(std::lround(window_position.x)));
+    settings.setIntValue(prefix + ".y", static_cast<int>(std::lround(window_position.y)));
+    settings.setIntValue(prefix + ".width", static_cast<int>(std::lround(window_size.width)));
+    settings.setIntValue(prefix + ".height", static_cast<int>(std::lround(window_size.height)));
+}
+
+bool Window::restoreState(Settings& settings, std::string_view key) {
+    const std::string prefix(key);
+    const int width = settings.intValue(prefix + ".width");
+    const int height = settings.intValue(prefix + ".height");
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+    setSize(Size{static_cast<float>(width), static_cast<float>(height)});
+    const int x = settings.intValue(prefix + ".x");
+    const int y = settings.intValue(prefix + ".y");
+    setPosition(Point{static_cast<float>(x), static_cast<float>(y)});
+    return true;
+}
+
 void Window::dispatchMouseMove(Point position, Modifier modifiers) {
     mouseMove(position, modifiers);
 }

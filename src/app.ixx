@@ -225,6 +225,29 @@ struct WindowOptions {
 
 
 
+// Minimal native plugin boundary: loads a DLL and resolves C symbols through
+// the stable aurora.abi-style entry points. The handle is owned.
+class Plugin {
+public:
+    Plugin() = default;
+    ~Plugin();
+
+    Plugin(const Plugin&) = delete;
+    Plugin& operator=(const Plugin&) = delete;
+    Plugin(Plugin&& other) noexcept;
+    Plugin& operator=(Plugin&& other) noexcept;
+
+    [[nodiscard]] static Result<Plugin> load(const std::filesystem::path& file);
+
+    [[nodiscard]] bool isValid() const noexcept { return handle_ != nullptr; }
+    [[nodiscard]] const std::filesystem::path& path() const noexcept { return path_; }
+    [[nodiscard]] void* symbol(std::string_view name) const;
+
+private:
+    void* handle_ = nullptr;
+    std::filesystem::path path_;
+};
+
 // Top-level native window. A Window owns a Widget tree (see content()) but is
 
 // itself not a Widget: native lifetime and widget lifetime stay decoupled.
@@ -367,6 +390,11 @@ public:
     [[nodiscard]] Status renderInto(Image& target, Rect dirty, float scale_override = 0.0f);
 
     [[nodiscard]] Status saveScreenshot(const std::filesystem::path& file, float scale_override = 0.0f);
+
+    // Persists/restores window position and size through Settings.
+    void saveState(Settings& settings, std::string_view key = "window") const;
+
+    [[nodiscard]] bool restoreState(Settings& settings, std::string_view key = "window");
 
     // Opens the system print dialog and prints the current window content at
     // 96-DPI pixel size. Cancel is a successful no-op.
