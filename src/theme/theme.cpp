@@ -145,6 +145,23 @@ Theme Theme::highContrast() {
     return theme;
 }
 
+double contrastRatio(Color foreground, Color background) {
+    const auto channel = [](std::uint8_t value) {
+        const double normalized = static_cast<double>(value) / 255.0;
+        return normalized <= 0.03928 ? normalized / 12.92
+                                     : std::pow((normalized + 0.055) / 1.055, 2.4);
+    };
+    const auto luminance = [&](Color color) {
+        return 0.2126 * channel(color.r) + 0.7152 * channel(color.g) +
+               0.0722 * channel(color.b);
+    };
+    const double first = luminance(foreground);
+    const double second = luminance(background);
+    const double lighter = std::max(first, second);
+    const double darker = std::min(first, second);
+    return (lighter + 0.05) / (darker + 0.05);
+}
+
 const Theme& defaultTheme() {
     // Intentionally leaked: static destruction would run after GdiplusShutdown.
     static const Theme* theme = new Theme(Theme::light());

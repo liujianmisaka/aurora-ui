@@ -127,14 +127,25 @@ int runAudit(aurora::Window& window) {
 
 int main(int argc, char** argv) {
     bool interactive = false;
+    bool high_contrast = false;
     for (int index = 1; index < argc; ++index) {
         if (std::string_view(argv[index]) == "--interactive") {
             interactive = true;
+        } else if (std::string_view(argv[index]) == "--high-contrast") {
+            high_contrast = true;
         }
     }
 
     try {
         aurora::Application application("Aurora UI UIA Audit");
+        if (high_contrast) {
+            application.setTheme(aurora::Theme::highContrast());
+        }
+        const aurora::Theme& theme = application.theme();
+        std::printf("theme=%s contrast(text/window)=%.2f contrast(onAccent/accent)=%.2f\n",
+                    theme.name.c_str(),
+                    aurora::contrastRatio(theme.palette.text, theme.palette.window),
+                    aurora::contrastRatio(theme.palette.onAccent, theme.palette.accent));
         aurora::Window window(aurora::WindowOptions{
             .title = "Aurora UI UIA Audit",
             .size = {760.0f, 520.0f},
@@ -187,4 +198,5 @@ int main(int argc, char** argv) {
         return 1;
     }
 }
+
 

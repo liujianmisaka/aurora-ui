@@ -222,6 +222,9 @@ struct Theme {
 
 [[nodiscard]] const Theme& defaultTheme();
 
+// WCAG 2.x relative contrast ratio for opaque colors (1.0..21.0).
+[[nodiscard]] double contrastRatio(Color foreground, Color background);
+
 // -- Strongly typed style / state system -----------------------------------
 
 enum class StyleState : std::uint8_t { Normal, Hover, Pressed, Focused, Disabled };
@@ -278,5 +281,6 @@ void clearGlobalStyleSheet();
 
 
 }  // export
+
 
 

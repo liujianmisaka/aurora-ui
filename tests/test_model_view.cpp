@@ -580,3 +580,17 @@ TEST_CASE("table_view.large_model_scale") {
 
 
 
+
+TEST_CASE("theme.contrast_matrix") {
+    const auto check = [](const ui::Theme& theme) {
+        const double text = ui::contrastRatio(theme.palette.text, theme.palette.window);
+        const double secondary = ui::contrastRatio(theme.palette.textSecondary, theme.palette.surface);
+        const double accent = ui::contrastRatio(theme.palette.onAccent, theme.palette.accent);
+        CHECK(text >= 4.5);
+        CHECK(secondary >= 3.0);
+        CHECK(accent >= 3.0);
+    };
+    check(ui::Theme::light());
+    check(ui::Theme::dark());
+    check(ui::Theme::highContrast());
+}
