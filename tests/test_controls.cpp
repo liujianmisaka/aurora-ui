@@ -913,3 +913,23 @@ TEST_CASE("controls.rich_text_editor_caret_rect") {
     CHECK(caret.x >= 20.0f);
     CHECK(caret.x <= 320.0f);
 }
+
+TEST_CASE("controls.rich_text_editor_rtl_caret") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({20.0f, 20.0f, 300.0f, 40.0f});
+    const std::string arabic = "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7";
+    editor.setRuns({ui::TextRun{.text = arabic}});
+    editor.setTextDirection(ui::TextDirection::RightToLeft);
+    editor.setFocus();
+    editor.setSelectionRange(0, 0);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    const float start_x = editor.caretRect().x;
+    editor.setSelectionRange(static_cast<int>(arabic.size()),
+                             static_cast<int>(arabic.size()));
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    const float end_x = editor.caretRect().x;
+    CHECK(start_x > end_x + 20.0f);
+}
+
+

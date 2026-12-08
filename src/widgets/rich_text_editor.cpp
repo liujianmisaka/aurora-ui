@@ -639,6 +639,16 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
     if (selection_start > selection_end) {
         std::swap(selection_start, selection_end);
     }
+    std::vector<std::string_view> run_texts;
+    run_texts.reserve(runs_.size());
+    for (const TextRun& run : runs_) {
+        run_texts.push_back(run.text);
+    }
+    const std::vector<int> visual_order = bidiRunOrder(run_texts, effective);
+    std::vector<int> rank(runs_.size(), 0);
+    for (std::size_t position = 0; position < visual_order.size(); ++position) {
+        rank[static_cast<std::size_t>(visual_order[position])] = static_cast<int>(position);
+    }
 
     for (int line_index = 0; line_index < static_cast<int>(lines.size()); ++line_index) {
         const auto [line_start, line_end] = lines[static_cast<std::size_t>(line_index)];
@@ -681,16 +691,6 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
                 continue;
             }
             line_segments.push_back(&segment);
-        }
-        std::vector<std::string_view> run_texts;
-        run_texts.reserve(runs_.size());
-        for (const TextRun& run : runs_) {
-            run_texts.push_back(run.text);
-        }
-        const std::vector<int> visual_order = bidiRunOrder(run_texts, effective);
-        std::vector<int> rank(runs_.size(), 0);
-        for (std::size_t position = 0; position < visual_order.size(); ++position) {
-            rank[static_cast<std::size_t>(visual_order[position])] = static_cast<int>(position);
         }
         std::stable_sort(line_segments.begin(), line_segments.end(),
                          [&](const RichSegment* left, const RichSegment* right) {
@@ -755,36 +755,86 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
     const int caret_line = lineIndexFor(lines, caret_absolute);
     const auto [caret_line_start, caret_line_end] =
         lines[static_cast<std::size_t>(caret_line)];
-    float caret_advance = 0.0f;
+    std::vector<const RichSegment*> caret_segments;
     for (const RichSegment& segment : segments) {
-        if (segment.absolute_start >= caret_line_end) {
-            break;
-        }
-        if (segment.absolute_start >= caret_absolute) {
-            break;
-        }
-        const int segment_end = segment.absolute_start + static_cast<int>(segment.text.size());
-        if (segment_end <= caret_line_start) {
+        const int segment_start = segment.absolute_start;
+        const int segment_end = segment_start + static_cast<int>(segment.text.size());
+        if (segment_end <= caret_line_start || segment_start >= caret_line_end) {
             continue;
         }
-        const int end = std::min(caret_absolute, segment_end);
-        if (end > segment.absolute_start) {
-            if (segment.run->image.has_value()) {
-                caret_advance += segment.run->image_size.isEmpty()
-                                     ? segment.run->image->size().width
-                                     : segment.run->image_size.width;
-                continue;
-            }
-            const Font run_font = segment.run->bold ? current_theme.fonts.bodyStrong : font();
-            caret_advance += painter
-                                 .measureText(std::string_view(segment.text).substr(
-                                                  0, static_cast<std::size_t>(end - segment.absolute_start)),
-                                              run_font)
-                                 .width;
+        caret_segments.push_back(&segment);
+    }
+    std::stable_sort(caret_segments.begin(), caret_segments.end(),
+                     [&](const RichSegment* left, const RichSegment* right) {
+                         const auto index_of = [&](const RichSegment* segment) {
+                             return static_cast<std::size_t>(segment->run - runs_.data());
+                         };
+                         return rank[index_of(left)] < rank[index_of(right)];
+                     });
+    const auto segment_width = [&](const RichSegment& segment) {
+        if (segment.run->image.has_value()) {
+            return segment.run->image_size.isEmpty() ? segment.run->image->size().width
+                                                      : segment.run->image_size.width;
+        }
+        const Font run_font = segment.run->bold ? current_theme.fonts.bodyStrong : font();
+        return painter.measureText(segment.text, run_font).width;
+    };
+    const RichSegment* caret_segment = nullptr;
+    for (const RichSegment& segment : segments) {
+        const int segment_start = segment.absolute_start;
+        const int segment_end = segment_start + static_cast<int>(segment.text.size());
+        if (segment_end < caret_line_start || segment_start > caret_line_end) {
+            continue;
+        }
+        if (caret_absolute >= segment_start && caret_absolute <= segment_end) {
+            caret_segment = &segment;
+            break;
         }
     }
-    const float caret_x = right_to_left ? area.right() - 10.0f - caret_advance
-                                        : left + caret_advance;
+    float caret_position = 0.0f;
+    if (caret_segment != nullptr) {
+        float accumulated = 0.0f;
+        for (const RichSegment* segment : caret_segments) {
+            if (segment == caret_segment) {
+                break;
+            }
+            accumulated += segment_width(*segment);
+        }
+        const int segment_start = caret_segment->absolute_start;
+        const int segment_end = segment_start + static_cast<int>(caret_segment->text.size());
+        const float width = segment_width(*caret_segment);
+        TextDirection segment_direction = detectTextDirection(caret_segment->text);
+        if (segment_direction == TextDirection::Auto) {
+            segment_direction = effective;
+        }
+        const bool segment_rtl = segment_direction == TextDirection::RightToLeft;
+        float local = 0.0f;
+        if (caret_absolute <= segment_start) {
+            local = segment_rtl ? width : 0.0f;
+        } else if (caret_absolute >= segment_end) {
+            local = segment_rtl ? 0.0f : width;
+        } else if (caret_segment->run->image.has_value()) {
+            local = segment_rtl ? 0.0f : width;
+        } else {
+            const Font run_font =
+                caret_segment->run->bold ? current_theme.fonts.bodyStrong : font();
+            const float prefix =
+                painter
+                    .measureText(std::string_view(caret_segment->text).substr(
+                                     0, static_cast<std::size_t>(caret_absolute - segment_start)),
+                                 run_font)
+                    .width;
+            local = segment_rtl ? width - prefix : prefix;
+        }
+        caret_position = accumulated + local;
+    }
+    float caret_line_width = 0.0f;
+    for (const RichSegment* segment : caret_segments) {
+        caret_line_width += segment_width(*segment);
+    }
+    const float caret_line_origin =
+        right_to_left ? area.right() - 10.0f - caret_line_width : left;
+    const float caret_x = caret_line_origin + caret_position;
     const float caret_y = top + static_cast<float>(caret_line) * line_height;
     const Point window_origin = mapToWindow({0.0f, 0.0f});
     caret_rect_ = {window_origin.x + caret_x, window_origin.y + caret_y, 2.0f, line_height};
