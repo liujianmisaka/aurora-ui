@@ -119,3 +119,21 @@ TEST_CASE("d2d.widget_paint_layer") {
     REQUIRE(!image.isNull());
     CHECK_EQ(image.pixelAt(40, 40), aurora::Color::fromRgb(255, 0, 0));
 }
+
+TEST_CASE("d2d.effect_graph_gaussian_blur") {
+    aurora::D2DCompositor compositor;
+    REQUIRE(compositor.begin({64.0f, 64.0f}));
+    compositor.clear(aurora::Color::fromRgb(255, 255, 255));
+    compositor.fillRect({16.0f, 16.0f, 32.0f, 32.0f}, aurora::Color::fromRgb(255, 0, 0));
+    REQUIRE(compositor.applyGaussianBlur(4.0f));
+    compositor.end();
+    const aurora::Image image = compositor.toImage();
+    REQUIRE(!image.isNull());
+    CHECK_EQ(image.size().width, 64.0f);
+    CHECK_EQ(image.size().height, 64.0f);
+    const aurora::Color edge = image.pixelAt(12, 32);
+    const aurora::Color center = image.pixelAt(32, 32);
+    CHECK(center.r > 200);
+    CHECK(edge.r > 200);
+    CHECK(edge.g < 250 || edge.b < 250);
+}

@@ -231,6 +231,35 @@ private:
     std::unique_ptr<D2DRendererImpl> impl_;
 };
 
+struct D2DCompositorImpl;
+
+// D2D 1.1 device-context compositor with an effect graph (currently Gaussian
+// blur). Used for hardware-accelerated window/widget effects.
+class D2DCompositor final {
+public:
+    D2DCompositor();
+    ~D2DCompositor();
+
+    D2DCompositor(const D2DCompositor&) = delete;
+    D2DCompositor& operator=(const D2DCompositor&) = delete;
+
+    [[nodiscard]] bool begin(Size pixel_size);
+    void end();
+    [[nodiscard]] bool isValid() const noexcept;
+
+    void clear(Color color);
+    void fillRect(Rect rect, Color color);
+    void drawRect(Rect rect, Color color, float width = 1.0f);
+
+    // Applies a Gaussian blur to the current target through a D2D effect graph.
+    [[nodiscard]] bool applyGaussianBlur(float standard_deviation);
+
+    [[nodiscard]] Image toImage();
+
+private:
+    std::unique_ptr<D2DCompositorImpl> impl_;
+};
+
 class Path {
 
 public:
