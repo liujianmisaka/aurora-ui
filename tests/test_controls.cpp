@@ -704,3 +704,21 @@ TEST_CASE("controls.rich_text_inline_image") {
     CHECK_EQ(pixel, ui::Color::fromRgb(255, 0, 0));
 }
 
+
+TEST_CASE("controls.rich_text_editor_image") {
+    ui::D2DRenderer image_renderer;
+    REQUIRE(image_renderer.beginOffscreen({16.0f, 16.0f}));
+    image_renderer.clear(ui::Color::fromRgb(0, 200, 0));
+    image_renderer.end();
+    const ui::Image image = image_renderer.toImage();
+    REQUIRE(!image.isNull());
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({20.0f, 20.0f, 320.0f, 60.0f});
+    editor.insertImage(image, {16.0f, 16.0f});
+    CHECK_EQ(editor.runs().size(), 1u);
+    CHECK(editor.runs().front().image.has_value());
+    const ui::Image rendered = window.renderToImage(1.0f);
+    REQUIRE(!rendered.isNull());
+    CHECK_EQ(rendered.pixelAt(35, 35), ui::Color::fromRgb(0, 200, 0));
+}

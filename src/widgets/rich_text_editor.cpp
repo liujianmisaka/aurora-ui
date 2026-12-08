@@ -447,6 +447,19 @@ void RichTextEditor::insertText(std::string text) {
     notifyChanged();
 }
 
+void RichTextEditor::insertImage(Image image, Size image_size) {
+    if (image.isNull()) {
+        return;
+    }
+    const Size size = image_size.isEmpty() ? image.size() : image_size;
+    runs_.push_back(TextRun{.text = "\xEF\xBF\xBC", .color = {}, .bold = bold_,
+                            .italic = italic_, .image = std::move(image),
+                            .image_size = size});
+    caret_ = {static_cast<int>(runs_.size()) - 1, 1};
+    anchor_ = caret_;
+    notifyChanged();
+}
+
 void RichTextEditor::backspace() {
     ensureRun();
     caret_ = clampPosition(caret_);
@@ -506,6 +519,13 @@ float RichTextEditor::caretX() const {
         const int start = std::max(segment_start, line_start);
         const int end = std::min(caret_absolute, segment_end);
         if (end > start) {
+            if (segment.run->image.has_value()) {
+                const Size image_size = segment.run->image_size.isEmpty()
+                                            ? segment.run->image->size()
+                                            : segment.run->image_size;
+                x += image_size.width;
+                continue;
+            }
             const Font run_font = segment.run->bold ? theme().fonts.bodyStrong : font();
             x += measureText(std::string_view(segment.text).substr(
                                  static_cast<std::size_t>(start - segment_start),
@@ -614,6 +634,15 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
             const int local_start = std::max(segment_start, line_start) - segment_start;
             const int local_end = std::min(segment_end, line_end) - segment_start;
             if (local_end <= local_start) {
+                continue;
+            }
+            if (segment.run->image.has_value()) {
+                const Size image_size = segment.run->image_size.isEmpty()
+                                            ? segment.run->image->size()
+                                            : segment.run->image_size;
+                painter.drawImage({x, y, image_size.width, image_size.height},
+                                  *segment.run->image, true);
+                x += image_size.width;
                 continue;
             }
             const std::string_view visible =

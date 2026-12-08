@@ -183,6 +183,7 @@ public:
     [[nodiscard]] std::optional<Color> color() const noexcept { return color_; }
 
     void insertText(std::string text);
+    void insertImage(Image image, Size image_size = {});
     void backspace();
     void clear();
 
@@ -1296,6 +1297,7 @@ private:
 
 
 }  // export
+
 
 
 
