@@ -1120,6 +1120,23 @@ void Window::updateImeWindows() {
     ::ImmReleaseContext(impl_->hwnd, context);
 }
 
+namespace {
+
+void paintD2DWidgetTree(Widget& widget, D2DRenderer& renderer, float scale) {
+    if (!widget.isVisible()) {
+        return;
+    }
+    const Rect bounds = widget.mapToWindow(widget.rect());
+    const Rect pixel_bounds{bounds.x * scale, bounds.y * scale, bounds.width * scale,
+                            bounds.height * scale};
+    widget.paintD2D(renderer, pixel_bounds);
+    for (Widget* child : widget.children()) {
+        paintD2DWidgetTree(*child, renderer, scale);
+    }
+}
+
+}  // namespace
+
 void Window::paintScene(void* native_graphics, float render_scale, Rect dirty) {
     if (native_graphics == nullptr || !impl_->content) {
         return;
@@ -1142,6 +1159,20 @@ void Window::paintScene(void* native_graphics, float render_scale, Rect dirty) {
     painter.clipRect({0.0f, 0.0f, client_size.width, client_size.height});
     painter.fillRect(target, theme().palette.window);
     paintContent(painter, target);
+    if (impl_->options.d2d_widgets) {
+        D2DRenderer renderer;
+        if (renderer.beginOffscreen({static_cast<float>(target_width),
+                                     static_cast<float>(target_height)})) {
+            renderer.clear(Color{0, 0, 0, 0});
+            paintD2DWidgetTree(*impl_->content, renderer, render_scale);
+            renderer.end();
+            const Image layer = renderer.toImage();
+            if (!layer.isNull()) {
+                painter.drawImage({0.0f, 0.0f, client_size.width, client_size.height}, layer,
+                                  true);
+            }
+        }
+    }
     if (!impl_->overlay_image.isNull() && impl_->overlay_opacity > 0.0f) {
         painter.drawImage({0.0f, 0.0f, client_size.width, client_size.height},
                           impl_->overlay_image, impl_->overlay_opacity, true);

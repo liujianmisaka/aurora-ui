@@ -225,6 +225,10 @@ struct WindowOptions {
     // DXGI adapter index for the presentation device; -1 = default adapter.
     int gpu_adapter = -1;
 
+    // Opt-in Direct2D widget layer: widgets can override paintD2D() and the
+    // framework composites the hardware-drawn result over the GDI+ tree.
+    bool d2d_widgets = false;
+
     // Opt-in Direct2D HwndRenderTarget presentation (GPU composition of the
     // GDI+ backbuffer; mutually exclusive with dxgi_present).
     bool d2d_present = false;

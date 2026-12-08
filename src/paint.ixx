@@ -211,6 +211,11 @@ public:
     D2DRenderer& operator=(const D2DRenderer&) = delete;
 
     [[nodiscard]] bool begin(void* hwnd, Size pixel_size);
+
+    // Offscreen WIC-backed target used for compositor/widget snapshots.
+    [[nodiscard]] bool beginOffscreen(Size pixel_size);
+    [[nodiscard]] Image toImage();
+
     void end();
 
     [[nodiscard]] bool isValid() const noexcept;
@@ -392,6 +397,7 @@ private:
 
 
 }  // export
+
 
 
 

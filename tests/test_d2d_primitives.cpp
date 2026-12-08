@@ -76,3 +76,46 @@ TEST_CASE("d2d.gradient_path_image") {
     CHECK(partial.pixelAt(80, 60).a > 0);
 }
 
+
+TEST_CASE("d2d.offscreen_compositor_target") {
+    aurora::D2DRenderer renderer;
+    REQUIRE(renderer.beginOffscreen({100.0f, 80.0f}));
+    renderer.clear(aurora::Color::fromRgb(255, 255, 255));
+    renderer.fillRect({10.0f, 10.0f, 40.0f, 30.0f}, aurora::Color::fromRgb(255, 0, 0));
+    renderer.drawRect({0.0f, 0.0f, 100.0f, 80.0f}, aurora::Color::fromRgb(0, 0, 0), 2.0f);
+    renderer.end();
+    const aurora::Image image = renderer.toImage();
+    REQUIRE(!image.isNull());
+    CHECK_EQ(image.size().width, 100.0f);
+    CHECK_EQ(image.size().height, 80.0f);
+    CHECK_EQ(image.pixelAt(20, 20), aurora::Color::fromRgb(255, 0, 0));
+    CHECK_EQ(image.pixelAt(80, 60), aurora::Color::fromRgb(255, 255, 255));
+}
+
+namespace {
+
+class D2DTestWidget final : public aurora::Widget {
+public:
+    D2DTestWidget() : Widget("D2DTestWidget") {}
+    void paintD2D(aurora::D2DRenderer& renderer, aurora::Rect bounds) override {
+        renderer.fillRect(bounds, aurora::Color::fromRgb(255, 0, 0));
+    }
+};
+
+}  // namespace
+
+TEST_CASE("d2d.widget_paint_layer") {
+    aurora::WindowOptions options{
+        .title = "D2D widget", .size = {320.0f, 160.0f},
+        .minimumSize = {160.0f, 80.0f}, .resizable = false, .centered = false,
+        .startMaximized = false, .darkTitleBar = false,
+        .frame = aurora::WindowFrame::Standard, .topMost = false, .toolWindow = true,
+    };
+    options.d2d_widgets = true;
+    aurora::Window window(options);
+    auto& widget = window.content().emplaceChild<D2DTestWidget>();
+    widget.setGeometry({20.0f, 20.0f, 100.0f, 50.0f});
+    const aurora::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    CHECK_EQ(image.pixelAt(40, 40), aurora::Color::fromRgb(255, 0, 0));
+}

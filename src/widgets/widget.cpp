@@ -306,6 +306,8 @@ Rect Widget::caretRect() const {
 
 void Widget::paintEvent(PaintEvent& /*event*/) {}
 
+void Widget::paintD2D(D2DRenderer& /*renderer*/, Rect /*pixel_bounds*/) {}
+
 void Widget::paintOverlayEvent(PaintEvent& /*event*/) {}
 
 bool Widget::isVisible() const {

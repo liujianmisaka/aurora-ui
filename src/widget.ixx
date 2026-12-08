@@ -240,6 +240,11 @@ public:
 
     virtual void paintEvent(PaintEvent& event);
 
+    // Optional Direct2D layer. When WindowOptions::d2d_widgets is enabled the
+    // framework renders this into an offscreen D2D target and composites it
+    // over the normal GDI+ widget tree. Bounds are physical pixels.
+    virtual void paintD2D(D2DRenderer& renderer, Rect pixel_bounds);
+
     // Called after all children are painted; used for scrollbars and overlays.
 
     virtual void paintOverlayEvent(PaintEvent& event);
