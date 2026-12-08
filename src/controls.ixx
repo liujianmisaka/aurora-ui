@@ -1107,6 +1107,9 @@ public:
     void paintEvent(PaintEvent& event) override;
 
 protected:
+    void mousePressEvent(MouseEvent& event) override;
+    void mouseMoveEvent(MouseEvent& event) override;
+    void mouseReleaseEvent(MouseEvent& event) override;
     void resizeEvent(ResizeEvent& event) override;
 
 private:
@@ -1119,6 +1122,9 @@ private:
     void arrangeDocks();
 
     std::vector<Entry> entries_;
+    int dragging_entry_ = -1;
+    Point drag_start_{};
+    float drag_start_extent_ = 0.0f;
 };
 
 }  // namespace aurora

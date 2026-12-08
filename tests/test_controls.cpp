@@ -1133,6 +1133,10 @@ TEST_CASE("controls.dock_container") {
     CHECK_EQ(fill.geometry().width, 479.0f);
     CHECK_EQ(fill.geometry().height, 339.0f);
     REQUIRE(!window.renderToImage(1.0f).isNull());
+    window.dispatchMousePress(docks.mapToWindow({120.0f, 100.0f}));
+    window.dispatchMouseMove(docks.mapToWindow({170.0f, 100.0f}));
+    window.dispatchMouseRelease(docks.mapToWindow({170.0f, 100.0f}));
+    CHECK_EQ(left.geometry().width, 170.0f);
 }
 
 TEST_CASE("controls.tray_icon") {
@@ -1372,3 +1376,4 @@ TEST_CASE("controls.resource_compiler_and_watcher") {
     std::filesystem::remove(compiled);
     (void)connection;
 }
+

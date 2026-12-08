@@ -81,6 +81,12 @@ public:
 
     bool showNotification(std::string title, std::string message);
 
+    [[nodiscard]] void* nativeHandle() const noexcept { return window_; }
+
+    Signal<void()> clicked;
+    Signal<void()> doubleClicked;
+    Signal<void()> rightClicked;
+
 private:
     void* window_ = nullptr;
     bool visible_ = false;
@@ -148,4 +154,5 @@ private:
 
 
 }  // export
+
 

@@ -15,6 +15,7 @@ namespace {
 
 constexpr UINT kTrayCallbackMessage = WM_APP + 0x51;
 constexpr UINT kTrayIconId = 1;
+constexpr wchar_t kTrayWindowClass[] = L"AuroraTrayWindow";
 
 NOTIFYICONDATAW makeTrayData(HWND window) {
     NOTIFYICONDATAW data{};
@@ -22,6 +23,47 @@ NOTIFYICONDATAW makeTrayData(HWND window) {
     data.hWnd = window;
     data.uID = kTrayIconId;
     return data;
+}
+
+LRESULT CALLBACK trayWindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == WM_NCCREATE) {
+        auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
+        ::SetWindowLongPtrW(window, GWLP_USERDATA,
+                            reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+        return TRUE;
+    }
+    if (message == kTrayCallbackMessage) {
+        auto* icon = reinterpret_cast<TrayIcon*>(
+            ::GetWindowLongPtrW(window, GWLP_USERDATA));
+        if (icon != nullptr) {
+            switch (LOWORD(lparam)) {
+                case WM_LBUTTONUP:
+                    icon->clicked.emit();
+                    break;
+                case WM_LBUTTONDBLCLK:
+                    icon->doubleClicked.emit();
+                    break;
+                case WM_RBUTTONUP:
+                    icon->rightClicked.emit();
+                    break;
+                default:
+                    break;
+            }
+        }
+        return 0;
+    }
+    return ::DefWindowProcW(window, message, wparam, lparam);
+}
+
+ATOM trayWindowClass() {
+    static const ATOM atom = [] {
+        WNDCLASSW window_class{};
+        window_class.lpfnWndProc = trayWindowProc;
+        window_class.hInstance = ::GetModuleHandleW(nullptr);
+        window_class.lpszClassName = kTrayWindowClass;
+        return ::RegisterClassW(&window_class);
+    }();
+    return atom;
 }
 
 }  // namespace
@@ -34,8 +76,11 @@ TrayIcon::~TrayIcon() {
 
 bool TrayIcon::show(std::string tooltip) {
     hide();
-    HWND window = ::CreateWindowExW(0, L"STATIC", L"AuroraTray", 0, 0, 0, 0, 0,
-                                    HWND_MESSAGE, nullptr, nullptr, nullptr);
+    if (trayWindowClass() == 0) {
+        return false;
+    }
+    HWND window = ::CreateWindowExW(0, kTrayWindowClass, L"AuroraTray", 0, 0, 0, 0, 0,
+                                    HWND_MESSAGE, nullptr, nullptr, this);
     if (window == nullptr) {
         return false;
     }
