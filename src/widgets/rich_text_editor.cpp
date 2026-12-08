@@ -665,15 +665,22 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
             }
         }
         float x = right_to_left ? area.right() - 10.0f - line_width : left;
+        std::vector<const RichSegment*> line_segments;
         for (const RichSegment& segment : segments) {
             const int segment_start = segment.absolute_start;
             const int segment_end = segment_start + static_cast<int>(segment.text.size());
-            if (segment_end <= line_start) {
+            if (segment_end <= line_start || segment_start >= line_end) {
                 continue;
             }
-            if (segment_start >= line_end) {
-                break;
-            }
+            line_segments.push_back(&segment);
+        }
+        if (right_to_left) {
+            std::reverse(line_segments.begin(), line_segments.end());
+        }
+        for (const RichSegment* segment_pointer : line_segments) {
+            const RichSegment& segment = *segment_pointer;
+            const int segment_start = segment.absolute_start;
+            const int segment_end = segment_start + static_cast<int>(segment.text.size());
             const int local_start = std::max(segment_start, line_start) - segment_start;
             const int local_end = std::min(segment_end, line_end) - segment_start;
             if (local_end <= local_start) {
