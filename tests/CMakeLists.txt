@@ -52,3 +52,8 @@ if(TARGET system_info)
     add_test(NAME aurora_system_info COMMAND $<TARGET_FILE:system_info>)
     set_tests_properties(aurora_system_info PROPERTIES LABELS "release")
 endif()
+if(TARGET d2d_compositor)
+    add_test(NAME aurora_d2d_compositor_tool
+        COMMAND $<TARGET_FILE:d2d_compositor> "${CMAKE_BINARY_DIR}/d2d-composite.png")
+    set_tests_properties(aurora_d2d_compositor_tool PROPERTIES LABELS "benchmark")
+endif()
