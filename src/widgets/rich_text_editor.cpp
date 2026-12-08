@@ -779,6 +779,11 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
             const Font run_font =
                 segment.run->bold ? current_theme.fonts.bodyStrong : font();
             const Size measured = painter.measureText(visible, run_font);
+            TextDirection segment_direction = detectTextDirection(segment.text);
+            if (segment_direction == TextDirection::Auto) {
+                segment_direction = effective;
+            }
+            const bool segment_rtl = segment_direction == TextDirection::RightToLeft;
             const int absolute_start = segment_start + local_start;
             const int absolute_end = segment_start + local_end;
             const int selected_start = std::max(absolute_start, selection_start);
@@ -796,12 +801,14 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
                                                             static_cast<std::size_t>(selected_end - selected_start)),
                                                         run_font)
                                            .width;
-                painter.fillRect({x + prefix, y, selected, line_height},
+                const float highlight_x =
+                    segment_rtl ? x + measured.width - prefix - selected : x + prefix;
+                painter.fillRect({highlight_x, y, selected, line_height},
                                  current_theme.palette.selection);
             }
             painter.drawText({x, y, measured.width + 2.0f, line_height}, visible, run_font,
                              segment.run->color.value_or(current_theme.palette.text),
-                             TextAlignment{TextHAlign::Left, TextVAlign::Middle, effective},
+                             TextAlignment{TextHAlign::Left, TextVAlign::Middle, segment_direction},
                              false, false);
             x += measured.width;
         }

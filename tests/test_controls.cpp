@@ -951,3 +951,30 @@ TEST_CASE("controls.rich_text_editor_rtl_hit_test") {
     CHECK_EQ(editor.selectionStart(), static_cast<int>(arabic.size()));
 }
 
+
+TEST_CASE("controls.rich_text_editor_rtl_selection_paint") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({20.0f, 20.0f, 300.0f, 40.0f});
+    const std::string arabic = "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7";
+    editor.setRuns({ui::TextRun{.text = arabic}});
+    editor.setTextDirection(ui::TextDirection::RightToLeft);
+    editor.setFocus();
+    editor.setSelectionRange(0, 4);
+    const ui::Image selected = window.renderToImage(1.0f);
+    editor.clearSelection();
+    const ui::Image plain = window.renderToImage(1.0f);
+    REQUIRE(!selected.isNull());
+    REQUIRE(!plain.isNull());
+    int changed = 0;
+    for (int y = 20; y < 60; ++y) {
+        for (int x = 20; x < 320; ++x) {
+            const ui::Color left = selected.pixelAt(x, y);
+            const ui::Color right = plain.pixelAt(x, y);
+            if (left.r != right.r || left.g != right.g || left.b != right.b) {
+                ++changed;
+            }
+        }
+    }
+    CHECK(changed > 0);
+}
