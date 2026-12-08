@@ -722,3 +722,26 @@ TEST_CASE("controls.rich_text_editor_image") {
     REQUIRE(!rendered.isNull());
     CHECK_EQ(rendered.pixelAt(35, 35), ui::Color::fromRgb(0, 200, 0));
 }
+
+TEST_CASE("controls.rich_text_list_style") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({20.0f, 20.0f, 320.0f, 80.0f});
+    editor.setRuns({ui::TextRun{.text = "one\ntwo"}});
+    editor.setListStyle(ui::ListStyle::Bullet);
+    CHECK(editor.listStyle() == ui::ListStyle::Bullet);
+    const ui::Image bullets = window.renderToImage(1.0f);
+    REQUIRE(!bullets.isNull());
+    int dark = 0;
+    for (int y = 25; y < 60; ++y) {
+        for (int x = 22; x < 40; ++x) {
+            if (bullets.pixelAt(x, y).r < 160) {
+                ++dark;
+            }
+        }
+    }
+    CHECK(dark > 0);
+    editor.setListStyle(ui::ListStyle::Numbered);
+    CHECK(editor.listStyle() == ui::ListStyle::Numbered);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+}

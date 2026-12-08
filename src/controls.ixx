@@ -143,6 +143,8 @@ struct TextRun {
     Size image_size{};
 };
 
+enum class ListStyle : std::uint8_t { None, Bullet, Numbered };
+
 // Lightweight inline rich-text display: a sequence of styled runs on one line.
 // Intended for labels/status text; a full rich-text editor remains future work.
 class RichTextLabel final : public Widget {
@@ -186,6 +188,9 @@ public:
     void insertImage(Image image, Size image_size = {});
     void backspace();
     void clear();
+
+    void setListStyle(ListStyle style);
+    [[nodiscard]] ListStyle listStyle() const noexcept { return list_style_; }
 
     // Selection is expressed in UTF-8 byte offsets over the flattened text.
     [[nodiscard]] bool hasSelection() const;
@@ -246,6 +251,7 @@ private:
     std::optional<Color> color_;
     std::wstring composition_;
     int composition_cursor_ = 0;
+    ListStyle list_style_ = ListStyle::None;
 };
 
 }  // namespace aurora
@@ -1297,6 +1303,7 @@ private:
 
 
 }  // export
+
 
 
 

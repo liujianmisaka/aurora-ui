@@ -460,6 +460,11 @@ void RichTextEditor::insertImage(Image image, Size image_size) {
     notifyChanged();
 }
 
+void RichTextEditor::setListStyle(ListStyle style) {
+    list_style_ = style;
+    update();
+}
+
 void RichTextEditor::backspace() {
     ensureRun();
     caret_ = clampPosition(caret_);
@@ -558,7 +563,8 @@ RichTextEditor::Position RichTextEditor::hitPosition(Point local_position) const
         static_cast<int>(lines.size()) - 1);
     const int line_start = lines[static_cast<std::size_t>(caret_line)].first;
     const int line_end = lines[static_cast<std::size_t>(caret_line)].second;
-    const float target = local_position.x - 10.0f;
+    const float target = local_position.x - 10.0f -
+                         (list_style_ == ListStyle::None ? 0.0f : 18.0f);
     float x = 0.0f;
     int best = line_start;
     float best_distance = std::numeric_limits<float>::max();
@@ -853,6 +859,7 @@ void RichTextEditor::notifyChanged() {
 }
 
 }  // namespace aurora
+
 
 
 
