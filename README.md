@@ -11,7 +11,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **状态**：`v0.5.0`，P0/P1/P2/P3 代码级目标已完成；P4 代码级目标基本完成，完整 BiDi/GPU effect graph/实机 QA 转 P5；完整 BiDi、D2D GPU 合成器、拖拽设计器、真实 Narrator/NVDA 验收列为 P4/外部 QA。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；控件与示例按里程碑推进，详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
+> **状态**：`v0.5.0`，P0–P4 代码级目标已完成；P5 框架服务与高级控件代码级完成（高级控件、HTTP/SQLite、音频/视频/WebView2、OLE/COM、文档/打印、资源系统、插件生态）。外部实机 Narrator/NVDA、真实 DPI/Windows 11/多 GPU 矩阵仍建议发布前补测。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
 
 ## 目录
 
@@ -603,7 +603,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/19-P4-发布矩阵.md](docs/19-P4-发布矩阵.md) | P4 发布检查矩阵与安装脚本用法 |
 | [docs/20-P4-外部验收指南.md](docs/20-P4-外部验收指南.md) | Narrator/NVDA、DPI、GPU、Windows 版本人工验收步骤 |
 | [docs/21-P4-验收报告.md](docs/21-P4-验收报告.md) | P4 本机自动化结果、功能矩阵与外部清单 |
-| [docs/22-P5-进度.md](docs/22-P5-进度.md) | P5 高级控件、HTTP 网络服务进度 |
+| [docs/22-P5-进度.md](docs/22-P5-进度.md) | P5 高级控件、HTTP/SQLite、媒体/WebView、OLE、资源、插件进度 |\n| [docs/23-P5-验收报告.md](docs/23-P5-验收报告.md) | P5 自动化结果与功能矩阵 |
 
 ## 脚本
 
@@ -634,6 +634,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 
