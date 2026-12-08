@@ -144,7 +144,7 @@ Rect TextArea::caretRect() const {
     const int column = std::clamp(caret_column_, 0, static_cast<int>(line.size()));
     const Size prefix = measureText(wideToUtf8(line.substr(0, static_cast<std::size_t>(column))),
                                     font());
-    const float x = direction_ == TextDirection::RightToLeft
+    const float x = effectiveDirection() == TextDirection::RightToLeft
                         ? area.x + area.width - 8.0f - prefix.width
                         : area.x + 8.0f + prefix.width;
     return {x, area.y + 8.0f + static_cast<float>(caret_line_ - scroll_line_) * line_height,
@@ -182,6 +182,13 @@ void TextArea::setCursorPosition(int line, int column) {
 void TextArea::setTextDirection(TextDirection direction) {
     direction_ = direction;
     update();
+}
+
+TextDirection TextArea::effectiveDirection() const {
+    if (direction_ != TextDirection::Auto) {
+        return direction_;
+    }
+    return detectTextDirection(text());
 }
 
 void TextArea::clampCursor() {
@@ -242,7 +249,7 @@ void TextArea::paintEvent(PaintEvent& event) {
     }
 
     const int last = std::min(lineCount(), scroll_line_ + visible);
-    const bool right_to_left = direction_ == TextDirection::RightToLeft;
+    const bool right_to_left = effectiveDirection() == TextDirection::RightToLeft;
     const TextHAlign line_alignment = right_to_left ? TextHAlign::Right : TextHAlign::Left;
     for (int line = scroll_line_; line < last; ++line) {
         const float y = text_area.y + static_cast<float>(line - scroll_line_) * line_height;
@@ -297,7 +304,7 @@ void TextArea::mousePressEvent(MouseEvent& event) {
     const int line = std::clamp(scroll_line_ + static_cast<int>((event.position().y - area.y) / line_height),
                                 0, std::max(0, lineCount() - 1));
     const std::wstring& content = lineAt(line);
-    const float target_x = direction_ == TextDirection::RightToLeft
+    const float target_x = effectiveDirection() == TextDirection::RightToLeft
                                ? area.right() - event.position().x
                                : event.position().x - area.x;
     int column = 0;
@@ -522,4 +529,5 @@ void TextArea::notifyTextChanged() {
 }
 
 }  // namespace aurora
+
 

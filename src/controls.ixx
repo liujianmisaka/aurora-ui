@@ -811,6 +811,7 @@ protected:
 private:
     [[nodiscard]] const std::wstring& lineAt(int index) const;
     [[nodiscard]] std::wstring& lineAt(int index);
+    [[nodiscard]] TextDirection effectiveDirection() const;
     void clampCursor();
     void scrollToCursor();
     void notifyTextChanged();

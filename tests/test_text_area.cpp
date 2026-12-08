@@ -128,3 +128,15 @@ TEST_CASE("text_area.rtl_direction") {
     const ui::Image image = window.renderToImage(1.0f);
     REQUIRE(!image.isNull());
 }
+
+TEST_CASE("text_area.auto_rtl_direction") {
+    ui::Window window(makeOptions());
+    auto& area = window.content().emplaceChild<ui::TextArea>();
+    area.setGeometry({20.0f, 20.0f, 300.0f, 100.0f});
+    area.setText("\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7");
+    area.setFocus();
+    CHECK(area.textDirection() == ui::TextDirection::Auto);
+    const ui::Rect caret = area.caretRect();
+    CHECK(caret.x > 150.0f);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+}
