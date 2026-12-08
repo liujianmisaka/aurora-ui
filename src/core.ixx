@@ -947,6 +947,11 @@ namespace aurora {
 [[nodiscard]] std::vector<int> bidiRunOrder(std::span<const std::string_view> runs,
                                            TextDirection base_direction = TextDirection::Auto);
 
+// Simplified character-level UBA reorder: returns UTF-8 byte offsets in visual
+// left-to-right order (strong/neutral levels + L2 reversal).
+[[nodiscard]] std::vector<int> bidiCharOrder(std::string_view utf8_text,
+                                             TextDirection base_direction = TextDirection::Auto);
+
 
 
 [[nodiscard]] std::string asciiLower(std::string_view text);

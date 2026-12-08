@@ -194,3 +194,19 @@ TEST_CASE("text.bidi_run_order") {
     CHECK_EQ(rtl[1], 1);
     CHECK_EQ(rtl[2], 0);
 }
+
+TEST_CASE("text.bidi_char_order") {
+    const auto ltr = aurora::bidiCharOrder("ABC", aurora::TextDirection::LeftToRight);
+    REQUIRE(ltr.size() == 3u);
+    CHECK_EQ(ltr[0], 0);
+    CHECK_EQ(ltr[1], 1);
+    CHECK_EQ(ltr[2], 2);
+
+    // Three two-byte Arabic letters; visual order reverses byte offsets.
+    const auto rtl = aurora::bidiCharOrder("\xD9\x85\xD8\xB1\xD8\xAD",
+                                            aurora::TextDirection::RightToLeft);
+    REQUIRE(rtl.size() == 3u);
+    CHECK_EQ(rtl[0], 4);
+    CHECK_EQ(rtl[1], 2);
+    CHECK_EQ(rtl[2], 0);
+}

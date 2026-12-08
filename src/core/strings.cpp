@@ -179,4 +179,130 @@ bool startsWith(std::string_view text, std::string_view prefix) {
     return text.size() >= prefix.size() && text.substr(0, prefix.size()) == prefix;
 }
 
+std::vector<int> bidiCharOrder(std::string_view utf8_text, TextDirection base_direction) {
+    struct BidiChar {
+        int offset = 0;
+        std::uint32_t codepoint = 0;
+        int level = 0;
+        bool neutral = true;
+    };
+    std::vector<BidiChar> characters;
+    std::size_t index = 0;
+    while (index < utf8_text.size()) {
+        const auto byte = static_cast<unsigned char>(utf8_text[index]);
+        std::uint32_t codepoint = byte;
+        std::size_t length = 1;
+        if ((byte & 0xE0U) == 0xC0U && index + 1 < utf8_text.size()) {
+            codepoint = ((byte & 0x1FU) << 6U) |
+                        (static_cast<unsigned char>(utf8_text[index + 1]) & 0x3FU);
+            length = 2;
+        } else if ((byte & 0xF0U) == 0xE0U && index + 2 < utf8_text.size()) {
+            codepoint = ((byte & 0x0FU) << 12U) |
+                        ((static_cast<unsigned char>(utf8_text[index + 1]) & 0x3FU) << 6U) |
+                        (static_cast<unsigned char>(utf8_text[index + 2]) & 0x3FU);
+            length = 3;
+        } else if ((byte & 0xF8U) == 0xF0U && index + 3 < utf8_text.size()) {
+            codepoint = ((byte & 0x07U) << 18U) |
+                        ((static_cast<unsigned char>(utf8_text[index + 1]) & 0x3FU) << 12U) |
+                        ((static_cast<unsigned char>(utf8_text[index + 2]) & 0x3FU) << 6U) |
+                        (static_cast<unsigned char>(utf8_text[index + 3]) & 0x3FU);
+            length = 4;
+        }
+        characters.push_back(BidiChar{static_cast<int>(index), codepoint, 0, true});
+        index += length;
+    }
+    if (characters.empty()) {
+        return {};
+    }
+    if (base_direction == TextDirection::Auto) {
+        base_direction = TextDirection::LeftToRight;
+        for (const BidiChar& character : characters) {
+            if ((character.codepoint >= 0x0590 && character.codepoint <= 0x08FF) ||
+                (character.codepoint >= 0xFB1D && character.codepoint <= 0xFDFF) ||
+                (character.codepoint >= 0xFE70 && character.codepoint <= 0xFEFF)) {
+                base_direction = TextDirection::RightToLeft;
+                break;
+            }
+            if ((character.codepoint >= 0x0041 && character.codepoint <= 0x005A) ||
+                (character.codepoint >= 0x0061 && character.codepoint <= 0x007A) ||
+                (character.codepoint >= 0x4E00 && character.codepoint <= 0x9FFF)) {
+                break;
+            }
+        }
+    }
+    const int base_level = base_direction == TextDirection::RightToLeft ? 1 : 0;
+    for (BidiChar& character : characters) {
+        character.level = base_level;
+        if ((character.codepoint >= 0x0590 && character.codepoint <= 0x08FF) ||
+            (character.codepoint >= 0xFB1D && character.codepoint <= 0xFDFF) ||
+            (character.codepoint >= 0xFE70 && character.codepoint <= 0xFEFF)) {
+            character.level = 1;
+            character.neutral = false;
+        } else if ((character.codepoint >= 0x0041 && character.codepoint <= 0x005A) ||
+                   (character.codepoint >= 0x0061 && character.codepoint <= 0x007A) ||
+                   (character.codepoint >= 0x4E00 && character.codepoint <= 0x9FFF)) {
+            character.level = base_level % 2 == 1 ? 2 : 0;
+            character.neutral = false;
+        } else if ((character.codepoint >= 0x30 && character.codepoint <= 0x39) ||
+                   (character.codepoint >= 0x0660 && character.codepoint <= 0x0669)) {
+            character.level = 2;
+            character.neutral = false;
+        }
+    }
+    for (std::size_t position = 0; position < characters.size(); ++position) {
+        if (!characters[position].neutral) {
+            continue;
+        }
+        int previous = -1;
+        for (int scan = static_cast<int>(position) - 1; scan >= 0; --scan) {
+            if (!characters[static_cast<std::size_t>(scan)].neutral) {
+                previous = scan;
+                break;
+            }
+        }
+        int next = -1;
+        for (std::size_t scan = position + 1; scan < characters.size(); ++scan) {
+            if (!characters[scan].neutral) {
+                next = static_cast<int>(scan);
+                break;
+            }
+        }
+        if (previous >= 0 && next >= 0 &&
+            characters[static_cast<std::size_t>(previous)].level ==
+                characters[static_cast<std::size_t>(next)].level) {
+            characters[position].level = characters[static_cast<std::size_t>(previous)].level;
+        }
+    }
+    std::vector<int> order(characters.size());
+    for (std::size_t position = 0; position < characters.size(); ++position) {
+        order[position] = static_cast<int>(position);
+    }
+    int max_level = 0;
+    for (const BidiChar& character : characters) {
+        max_level = std::max(max_level, character.level);
+    }
+    for (int level = max_level; level >= 1; --level) {
+        std::size_t position = 0;
+        while (position < characters.size()) {
+            if (characters[position].level < level) {
+                ++position;
+                continue;
+            }
+            std::size_t end = position + 1;
+            while (end < characters.size() && characters[end].level >= level) {
+                ++end;
+            }
+            std::reverse(order.begin() + static_cast<std::ptrdiff_t>(position),
+                         order.begin() + static_cast<std::ptrdiff_t>(end));
+            position = end;
+        }
+    }
+    std::vector<int> offsets;
+    offsets.reserve(order.size());
+    for (int position : order) {
+        offsets.push_back(characters[static_cast<std::size_t>(position)].offset);
+    }
+    return offsets;
+}
+
 }  // namespace aurora
