@@ -178,3 +178,23 @@ TEST_CASE("settings.plugin_manifest") {
     CHECK(!plugin->initialize(manifest->abi_version, manifest->entry).has_value());
     std::filesystem::remove(path, error);
 }
+
+TEST_CASE("settings.com_ptr") {
+    struct FakeCom {
+        int references = 1;
+        void Release() { --references; }
+    };
+    FakeCom object;
+    ui::ComPtr<FakeCom> pointer(&object);
+    CHECK(pointer.get() == &object);
+    CHECK(static_cast<bool>(pointer));
+    CHECK_EQ(object.references, 1);
+    pointer.reset();
+    CHECK(pointer.get() == nullptr);
+    CHECK_EQ(object.references, 0);
+    pointer = ui::ComPtr<FakeCom>(&object);
+    CHECK(static_cast<bool>(pointer));
+    FakeCom* detached = pointer.detach();
+    CHECK(detached == &object);
+    CHECK(pointer.get() == nullptr);
+}

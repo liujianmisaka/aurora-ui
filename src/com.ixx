@@ -1,0 +1,74 @@
+// Aurora UI module partition: COM ownership helpers.
+export module aurora:com;
+
+import std;
+
+export {
+namespace aurora {
+
+// Minimal COM smart pointer. T must provide AddRef()/Release().
+template <typename T>
+class ComPtr {
+public:
+    ComPtr() = default;
+    ComPtr(const ComPtr&) = delete;
+    ComPtr& operator=(const ComPtr&) = delete;
+
+    ComPtr(ComPtr&& other) noexcept : pointer_(other.detach()) {}
+    ComPtr& operator=(ComPtr&& other) noexcept {
+        if (this != &other) {
+            reset();
+            pointer_ = other.detach();
+        }
+        return *this;
+    }
+
+    explicit ComPtr(T* pointer) noexcept : pointer_(pointer) {}
+
+    ~ComPtr() { reset(); }
+
+    void reset() noexcept {
+        if (pointer_ != nullptr) {
+            pointer_->Release();
+            pointer_ = nullptr;
+        }
+    }
+
+    T* detach() noexcept {
+        T* pointer = pointer_;
+        pointer_ = nullptr;
+        return pointer;
+    }
+
+    [[nodiscard]] T* get() const noexcept { return pointer_; }
+    T** put() noexcept {
+        reset();
+        return &pointer_;
+    }
+
+    [[nodiscard]] T* operator->() const noexcept { return pointer_; }
+    [[nodiscard]] T& operator*() const noexcept { return *pointer_; }
+    [[nodiscard]] explicit operator bool() const noexcept { return pointer_ != nullptr; }
+    [[nodiscard]] bool operator==(std::nullptr_t) const noexcept { return pointer_ == nullptr; }
+
+private:
+    T* pointer_ = nullptr;
+};
+
+// RAII for OleInitialize/OleUninitialize.
+class OleScope {
+public:
+    OleScope();
+    ~OleScope();
+
+    OleScope(const OleScope&) = delete;
+    OleScope& operator=(const OleScope&) = delete;
+
+    [[nodiscard]] bool isValid() const noexcept { return initialized_; }
+
+private:
+    bool initialized_ = false;
+};
+
+}  // namespace aurora
+}

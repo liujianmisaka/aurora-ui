@@ -279,6 +279,81 @@ Result<UiResource> UiResource::load(const std::filesystem::path& path) {
     return parse(text);
 }
 
+Status UiResource::compileFile(const std::filesystem::path& input,
+                               const std::filesystem::path& output) {
+    std::ifstream source(input, std::ios::binary);
+    if (!source) {
+        return std::unexpected(Error::make(ErrorCode::Io, "cannot open UI resource input"));
+    }
+    std::string text((std::istreambuf_iterator<char>(source)),
+                     std::istreambuf_iterator<char>());
+    Result<UiResource> parsed = parse(text);
+    if (!parsed.has_value()) {
+        return std::unexpected(parsed.error());
+    }
+    std::ofstream compiled(output, std::ios::binary | std::ios::trunc);
+    if (!compiled) {
+        return std::unexpected(Error::make(ErrorCode::Io, "cannot open compiled output"));
+    }
+    constexpr char kMagic[8] = {'A', 'U', 'R', 'O', 'R', 'U', 'I', '1'};
+    const std::uint32_t size = static_cast<std::uint32_t>(text.size());
+    compiled.write(kMagic, sizeof(kMagic));
+    compiled.write(reinterpret_cast<const char*>(&size), sizeof(size));
+    compiled.write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!compiled) {
+        return std::unexpected(Error::make(ErrorCode::Io, "cannot write compiled resource"));
+    }
+    return {};
+}
+
+Result<UiResource> UiResource::loadCompiled(const std::filesystem::path& path) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) {
+        return std::unexpected(Error::make(ErrorCode::Io, "cannot open compiled UI resource"));
+    }
+    char magic[8]{};
+    std::uint32_t size = 0;
+    stream.read(magic, sizeof(magic));
+    stream.read(reinterpret_cast<char*>(&size), sizeof(size));
+    constexpr char kMagic[8] = {'A', 'U', 'R', 'O', 'R', 'U', 'I', '1'};
+    if (std::memcmp(magic, kMagic, sizeof(kMagic)) != 0 || size > 16U * 1024U * 1024U) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat,
+                                           "invalid compiled UI resource header"));
+    }
+    std::string text(size, '\0');
+    stream.read(text.data(), static_cast<std::streamsize>(size));
+    if (!stream) {
+        return std::unexpected(Error::make(ErrorCode::Io, "truncated compiled UI resource"));
+    }
+    return parse(text);
+}
+
+ResourceWatcher::ResourceWatcher(std::filesystem::path path) : path_(std::move(path)) {
+    poll();
+}
+
+void ResourceWatcher::poll() {
+    std::error_code error;
+    const std::filesystem::file_time_type write_time =
+        std::filesystem::last_write_time(path_, error);
+    if (error) {
+        return;
+    }
+    if (loaded_ && write_time == last_write_) {
+        return;
+    }
+    Result<UiResource> resource =
+        path_.extension() == ".auroraui" ? UiResource::loadCompiled(path_)
+                                         : UiResource::load(path_);
+    if (!resource.has_value()) {
+        return;
+    }
+    resource_ = std::move(*resource);
+    last_write_ = write_time;
+    loaded_ = true;
+    changed.emit();
+}
+
 Result<std::unique_ptr<Widget>> UiBuilder::build(const UiNode& node) {
     return buildNode(node);
 }

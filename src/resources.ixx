@@ -39,11 +39,38 @@ class UiResource {
 public:
     static Result<UiResource> parse(std::string_view text);
     static Result<UiResource> load(const std::filesystem::path& path);
+    static Result<UiResource> loadCompiled(const std::filesystem::path& path);
+
+    // Compiles the text file into a versioned binary resource.
+    static Status compileFile(const std::filesystem::path& input,
+                              const std::filesystem::path& output);
 
     [[nodiscard]] const UiNode& root() const noexcept { return root_; }
 
 private:
     UiNode root_;
+};
+
+// Poll-based hot reload watcher for a text or compiled UI resource.
+class ResourceWatcher {
+public:
+    explicit ResourceWatcher(std::filesystem::path path);
+    ~ResourceWatcher() = default;
+
+    void poll();
+
+    [[nodiscard]] bool hasResource() const noexcept { return loaded_; }
+    [[nodiscard]] const UiResource* resource() const noexcept {
+        return loaded_ ? &resource_ : nullptr;
+    }
+
+    Signal<void()> changed;
+
+private:
+    std::filesystem::path path_;
+    std::filesystem::file_time_type last_write_{};
+    UiResource resource_;
+    bool loaded_ = false;
 };
 
 // Instantiates a widget tree from a UiNode. Supported types: panel, label,

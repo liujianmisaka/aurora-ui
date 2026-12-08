@@ -1338,3 +1338,37 @@ TEST_CASE("controls.audio_player") {
     CHECK(!player.isOpen());
     (void)std::filesystem::remove(path);
 }
+
+TEST_CASE("controls.resource_compiler_and_watcher") {
+    const std::filesystem::path source = "aurora-p5-resource.ui";
+    const std::filesystem::path compiled = "aurora-p5-resource.auroraui";
+    {
+        std::ofstream stream(source, std::ios::binary | std::ios::trunc);
+        stream << "panel name=root width=200 height=100\n"
+                  "  label text=\"compiled\" x=10 y=10 width=100 height=20\n";
+    }
+    const ui::Status compiled_status = ui::UiResource::compileFile(source, compiled);
+    REQUIRE(compiled_status.has_value());
+    CHECK(std::filesystem::exists(compiled));
+    const ui::Result<ui::UiResource> loaded = ui::UiResource::loadCompiled(compiled);
+    REQUIRE(loaded.has_value());
+    CHECK_EQ(loaded->root().type, std::string("panel"));
+    CHECK_EQ(loaded->root().children.size(), 1u);
+
+    ui::ResourceWatcher watcher(source);
+    int changes = 0;
+    const ui::Connection connection = watcher.changed.connect([&]() { ++changes; });
+    CHECK(watcher.hasResource());
+    const int initial = changes;
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    {
+        std::ofstream stream(source, std::ios::binary | std::ios::trunc);
+        stream << "panel name=root width=240 height=120\n";
+    }
+    watcher.poll();
+    CHECK(changes > initial);
+    CHECK_EQ(watcher.resource()->root().attribute("width"), std::string("240"));
+    std::filesystem::remove(source);
+    std::filesystem::remove(compiled);
+    (void)connection;
+}

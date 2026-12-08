@@ -36,6 +36,7 @@ export import :data;
 export import :document;
 export import :resources;
 export import :media;
+export import :com;
 export import :dialog;
 
 
