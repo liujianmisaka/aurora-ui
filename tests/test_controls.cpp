@@ -933,3 +933,21 @@ TEST_CASE("controls.rich_text_editor_rtl_caret") {
 }
 
 
+
+TEST_CASE("controls.rich_text_editor_rtl_hit_test") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({20.0f, 20.0f, 300.0f, 40.0f});
+    const std::string arabic = "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7";
+    editor.setRuns({ui::TextRun{.text = arabic}});
+    CHECK_EQ(editor.text().size(), 10u);
+    editor.setTextDirection(ui::TextDirection::RightToLeft);
+    editor.setFocus();
+    window.dispatchMousePress(editor.mapToWindow({290.0f, 25.0f}));
+    window.dispatchMouseRelease(editor.mapToWindow({290.0f, 25.0f}));
+    CHECK_EQ(editor.selectionStart(), 0);
+    window.dispatchMousePress(editor.mapToWindow({30.0f, 25.0f}));
+    window.dispatchMouseRelease(editor.mapToWindow({30.0f, 25.0f}));
+    CHECK_EQ(editor.selectionStart(), static_cast<int>(arabic.size()));
+}
+

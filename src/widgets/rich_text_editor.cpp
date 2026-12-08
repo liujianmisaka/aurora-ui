@@ -576,42 +576,98 @@ RichTextEditor::Position RichTextEditor::hitPosition(Point local_position) const
         static_cast<int>(lines.size()) - 1);
     const int line_start = lines[static_cast<std::size_t>(caret_line)].first;
     const int line_end = lines[static_cast<std::size_t>(caret_line)].second;
-    const float target = local_position.x - 10.0f -
-                         (list_style_ == ListStyle::None ? 0.0f : 18.0f);
-    float x = 0.0f;
-    int best = line_start;
-    float best_distance = std::numeric_limits<float>::max();
-    for (const RichSegment& segment : buildSegments(runs_)) {
+    const TextDirection effective =
+        direction_ == TextDirection::Auto ? detectTextDirection(flat) : direction_;
+    const bool right_to_left = effective == TextDirection::RightToLeft;
+    const float list_indent = list_style_ == ListStyle::None ? 0.0f : 18.0f;
+    std::vector<std::string_view> run_texts;
+    run_texts.reserve(runs_.size());
+    for (const TextRun& run : runs_) {
+        run_texts.push_back(run.text);
+    }
+    const std::vector<int> visual_order = bidiRunOrder(run_texts, effective);
+    std::vector<int> rank(runs_.size(), 0);
+    for (std::size_t position = 0; position < visual_order.size(); ++position) {
+        rank[static_cast<std::size_t>(visual_order[position])] = static_cast<int>(position);
+    }
+    std::vector<const RichSegment*> line_segments;
+    const std::vector<RichSegment> hit_segments = buildSegments(runs_);
+    for (const RichSegment& segment : hit_segments) {
         const int segment_start = segment.absolute_start;
         const int segment_end = segment_start + static_cast<int>(segment.text.size());
-        if (segment_end <= line_start) {
+        if (segment_end <= line_start || segment_start >= line_end) {
             continue;
         }
-        if (segment_start >= line_end) {
-            break;
+        line_segments.push_back(&segment);
+    }
+    std::stable_sort(line_segments.begin(), line_segments.end(),
+                     [&](const RichSegment* left, const RichSegment* right) {
+                         const auto index_of = [&](const RichSegment* segment) {
+                             return static_cast<std::size_t>(segment->run - runs_.data());
+                         };
+                         return rank[index_of(left)] < rank[index_of(right)];
+                     });
+    float line_width = 0.0f;
+    for (const RichSegment* segment : line_segments) {
+        if (segment->run->image.has_value()) {
+            line_width += segment->run->image_size.isEmpty()
+                              ? segment->run->image->size().width
+                              : segment->run->image_size.width;
+        } else {
+            const Font run_font = segment->run->bold ? theme().fonts.bodyStrong : font();
+            line_width += measureText(segment->text, run_font).width;
         }
-        const int start = std::max(segment_start, line_start);
-        const int end = std::min(segment_end, line_end);
-        const Font run_font = segment.run->bold ? theme().fonts.bodyStrong : font();
-        const std::string_view visible = std::string_view(segment.text).substr(
-            static_cast<std::size_t>(start - segment_start),
-            static_cast<std::size_t>(end - start));
-        for (int offset = 0; offset <= static_cast<int>(visible.size());) {
-            const float width = measureText(visible.substr(0, static_cast<std::size_t>(offset)),
-                                            run_font)
-                                    .width;
-            const float distance = std::abs(x + width - target);
+    }
+    const float content_left = 10.0f + list_indent;
+    const float line_origin =
+        right_to_left ? std::max(content_left, rect().width - 10.0f - line_width)
+                      : content_left;
+    const float target = local_position.x - line_origin;
+    int best = line_start;
+    float best_distance = std::numeric_limits<float>::max();
+    float accumulated = 0.0f;
+    for (const RichSegment* segment : line_segments) {
+        const int segment_start = segment->absolute_start;
+        if (segment->run->image.has_value()) {
+            const float width = segment->run->image_size.isEmpty()
+                                    ? segment->run->image->size().width
+                                    : segment->run->image_size.width;
+            const float distance = std::abs(accumulated + width * 0.5f - target);
             if (distance < best_distance) {
                 best_distance = distance;
-                best = start + offset;
+                best = segment_start;
             }
-            if (offset == static_cast<int>(visible.size())) {
+            accumulated += width;
+            continue;
+        }
+        const Font run_font = segment->run->bold ? theme().fonts.bodyStrong : font();
+        TextDirection segment_direction = detectTextDirection(segment->text);
+        if (segment_direction == TextDirection::Auto) {
+            segment_direction = effective;
+        }
+        const bool segment_rtl = segment_direction == TextDirection::RightToLeft;
+        const float segment_width = measureText(segment->text, run_font).width;
+        for (int offset = 0; offset <= static_cast<int>(segment->text.size());) {
+            const float raw_prefix =
+                measureText(std::string_view(segment->text).substr(
+                                0, static_cast<std::size_t>(offset)),
+                            run_font)
+                    .width;
+            const float prefix = std::clamp(raw_prefix, 0.0f, segment_width);
+            const float boundary =
+                accumulated + (segment_rtl ? segment_width - prefix : prefix);
+            const float distance = std::abs(boundary - target);
+            if (distance <= best_distance) {
+                best_distance = distance;
+                best = segment_start + offset;
+            }
+            if (offset == static_cast<int>(segment->text.size())) {
                 break;
             }
             offset = static_cast<int>(nextUtf8Offset(
-                std::string(visible), static_cast<std::size_t>(offset)));
+                segment->text, static_cast<std::size_t>(offset)));
         }
-        x += measureText(visible, run_font).width;
+        accumulated += segment_width;
     }
     return positionAt(best);
 }
@@ -990,6 +1046,9 @@ void RichTextEditor::notifyChanged() {
 }
 
 }  // namespace aurora
+
+
+
 
 
 
