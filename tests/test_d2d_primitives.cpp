@@ -156,3 +156,29 @@ TEST_CASE("d2d.compositor_draw_image") {
     CHECK_EQ(image.pixelAt(32, 32), aurora::Color::fromRgb(0, 0, 255));
     CHECK_EQ(image.pixelAt(4, 4), aurora::Color::fromRgb(255, 255, 255));
 }
+
+TEST_CASE("d2d.rich_text_layout_bidi") {
+    aurora::WindowOptions options{
+        .title = "D2D rich text", .size = {420.0f, 120.0f},
+        .minimumSize = {200.0f, 80.0f}, .resizable = false, .centered = false,
+        .startMaximized = false, .darkTitleBar = false,
+        .frame = aurora::WindowFrame::Standard, .topMost = false, .toolWindow = true,
+    };
+    options.d2d_widgets = true;
+    aurora::Window window(options);
+    auto& label = window.content().emplaceChild<aurora::RichTextLabel>();
+    label.setGeometry({20.0f, 20.0f, 380.0f, 40.0f});
+    label.appendRun(aurora::TextRun{.text = "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7 "});
+    label.appendRun(aurora::TextRun{.text = "ABC"});
+    const aurora::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    int dark = 0;
+    for (int y = 20; y < 60; ++y) {
+        for (int x = 20; x < 400; ++x) {
+            if (image.pixelAt(x, y).r < 128) {
+                ++dark;
+            }
+        }
+    }
+    CHECK(dark > 0);
+}

@@ -163,6 +163,7 @@ public:
 
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
+    void paintD2D(D2DRenderer& renderer, Rect pixel_bounds) override;
 
 private:
     std::vector<TextRun> runs_;

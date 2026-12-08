@@ -227,6 +227,17 @@ public:
     void drawText(Rect rect, std::string_view text, Color color, float font_size = 14.0f,
                   TextAlignment alignment = {});
 
+    struct TextDrawRun {
+        std::string_view text;
+        Color color;
+        bool bold = false;
+        bool italic = false;
+    };
+
+    // Draws styled runs with a DirectWrite text layout (bidi/complex shaping).
+    void drawRichText(Rect rect, std::span<const TextDrawRun> runs,
+                      TextDirection direction = TextDirection::Auto, float font_size = 14.0f);
+
 private:
     std::unique_ptr<D2DRendererImpl> impl_;
 };

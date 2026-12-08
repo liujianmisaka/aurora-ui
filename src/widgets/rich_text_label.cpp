@@ -47,6 +47,25 @@ void RichTextLabel::setTextDirection(TextDirection direction) {
     update();
 }
 
+void RichTextLabel::paintD2D(D2DRenderer& renderer, Rect pixel_bounds) {
+    std::vector<D2DRenderer::TextDrawRun> runs;
+    runs.reserve(runs_.size());
+    for (const TextRun& run : runs_) {
+        if (run.image.has_value() || run.text.empty()) {
+            continue;
+        }
+        runs.push_back(D2DRenderer::TextDrawRun{
+            .text = run.text,
+            .color = run.color.value_or(theme().palette.text),
+            .bold = run.bold,
+            .italic = run.italic});
+    }
+    if (runs.empty()) {
+        return;
+    }
+    renderer.drawRichText(pixel_bounds, runs, direction_);
+}
+
 void RichTextLabel::paintEvent(PaintEvent& event) {
     Painter& painter = event.painter();
     const Rect area = rect();

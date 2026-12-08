@@ -317,4 +317,78 @@ void D2DRenderer::drawText(Rect rect, std::string_view text, Color color, float 
     format->Release();
 }
 
+void D2DRenderer::drawRichText(Rect rect, std::span<const TextDrawRun> runs,
+                               TextDirection direction, float font_size) {
+    if (impl_->target == nullptr || impl_->write_factory == nullptr || runs.empty() ||
+        rect.isEmpty()) {
+        return;
+    }
+    IDWriteTextFormat* format = nullptr;
+    if (FAILED(impl_->write_factory->CreateTextFormat(
+            L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+            DWRITE_FONT_STRETCH_NORMAL, font_size, L"zh-CN", &format))) {
+        return;
+    }
+    format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    if (direction == TextDirection::RightToLeft) {
+        format->SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+    }
+    std::wstring wide;
+    struct Range {
+        UINT32 start = 0;
+        UINT32 length = 0;
+        bool bold = false;
+        bool italic = false;
+        Color color;
+    };
+    std::vector<Range> ranges;
+    for (const TextDrawRun& run : runs) {
+        const std::wstring converted = utf8ToWide(run.text);
+        Range range;
+        range.start = static_cast<UINT32>(wide.size());
+        range.length = static_cast<UINT32>(converted.size());
+        range.bold = run.bold;
+        range.italic = run.italic;
+        range.color = run.color;
+        ranges.push_back(range);
+        wide += converted;
+    }
+    IDWriteTextLayout* layout = nullptr;
+    if (SUCCEEDED(impl_->write_factory->CreateTextLayout(
+            wide.c_str(), static_cast<UINT32>(wide.size()), format, rect.width, rect.height,
+            &layout)) &&
+        layout != nullptr) {
+        std::vector<ID2D1SolidColorBrush*> brushes;
+        brushes.reserve(ranges.size());
+        for (const Range& range : ranges) {
+            if (range.length == 0) {
+                continue;
+            }
+            const DWRITE_TEXT_RANGE text_range{range.start, range.length};
+            layout->SetFontWeight(range.bold ? DWRITE_FONT_WEIGHT_BOLD : DWRITE_FONT_WEIGHT_NORMAL,
+                                  text_range);
+            layout->SetFontStyle(range.italic ? DWRITE_FONT_STYLE_ITALIC : DWRITE_FONT_STYLE_NORMAL,
+                                 text_range);
+            ID2D1SolidColorBrush* brush = nullptr;
+            impl_->brush(range.color, &brush);
+            if (brush != nullptr) {
+                layout->SetDrawingEffect(brush, text_range);
+                brushes.push_back(brush);
+            }
+        }
+        ID2D1SolidColorBrush* fallback = nullptr;
+        impl_->brush(Color{255, 255, 255, 255}, &fallback);
+        if (fallback != nullptr) {
+            impl_->target->DrawTextLayout(D2D1::Point2F(rect.x, rect.y), layout, fallback);
+            fallback->Release();
+        }
+        for (ID2D1SolidColorBrush* brush : brushes) {
+            brush->Release();
+        }
+        layout->Release();
+    }
+    format->Release();
+}
+
 }  // namespace aurora
