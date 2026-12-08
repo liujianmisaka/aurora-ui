@@ -251,6 +251,9 @@ public:
     void fillRect(Rect rect, Color color);
     void drawRect(Rect rect, Color color, float width = 1.0f);
 
+    // Composites an Image onto the current target (premultiplied BGRA).
+    void drawImage(Rect bounds, const Image& image, float opacity = 1.0f);
+
     // Applies a Gaussian blur to the current target through a D2D effect graph.
     [[nodiscard]] bool applyGaussianBlur(float standard_deviation);
 

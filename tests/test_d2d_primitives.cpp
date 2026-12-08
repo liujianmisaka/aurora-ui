@@ -137,3 +137,22 @@ TEST_CASE("d2d.effect_graph_gaussian_blur") {
     CHECK(edge.r > 200);
     CHECK(edge.g < 250 || edge.b < 250);
 }
+
+TEST_CASE("d2d.compositor_draw_image") {
+    aurora::D2DRenderer source_renderer;
+    REQUIRE(source_renderer.beginOffscreen({16.0f, 16.0f}));
+    source_renderer.clear(aurora::Color::fromRgb(0, 0, 255));
+    source_renderer.end();
+    const aurora::Image source = source_renderer.toImage();
+    REQUIRE(!source.isNull());
+
+    aurora::D2DCompositor compositor;
+    REQUIRE(compositor.begin({64.0f, 64.0f}));
+    compositor.clear(aurora::Color::fromRgb(255, 255, 255));
+    compositor.drawImage({16.0f, 16.0f, 32.0f, 32.0f}, source, 1.0f);
+    compositor.end();
+    const aurora::Image image = compositor.toImage();
+    REQUIRE(!image.isNull());
+    CHECK_EQ(image.pixelAt(32, 32), aurora::Color::fromRgb(0, 0, 255));
+    CHECK_EQ(image.pixelAt(4, 4), aurora::Color::fromRgb(255, 255, 255));
+}

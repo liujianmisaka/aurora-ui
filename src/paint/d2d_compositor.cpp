@@ -235,6 +235,37 @@ void D2DCompositor::drawRect(Rect rect, Color color, float width) {
     }
 }
 
+void D2DCompositor::drawImage(Rect bounds, const Image& image, float opacity) {
+    if (impl_->context == nullptr || image.isNull() || bounds.isEmpty() || opacity <= 0.0f) {
+        return;
+    }
+    auto* source = static_cast<Gdiplus::Bitmap*>(const_cast<Image&>(image).nativeBitmapHandle());
+    if (source == nullptr) {
+        return;
+    }
+    Gdiplus::Rect lock_rect(0, 0, source->GetWidth(), source->GetHeight());
+    Gdiplus::BitmapData data{};
+    if (source->LockBits(&lock_rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &data) !=
+        Gdiplus::Ok) {
+        return;
+    }
+    const D2D1_BITMAP_PROPERTIES properties = D2D1::BitmapProperties(
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    ID2D1Bitmap* bitmap = nullptr;
+    const HRESULT result = impl_->context->CreateBitmap(
+        D2D1::SizeU(data.Width, data.Height), data.Scan0, data.Stride, &properties, &bitmap);
+    source->UnlockBits(&data);
+    if (FAILED(result) || bitmap == nullptr) {
+        return;
+    }
+    impl_->context->DrawBitmap(bitmap,
+                               D2D1::RectF(bounds.x, bounds.y, bounds.x + bounds.width,
+                                           bounds.y + bounds.height),
+                               std::clamp(opacity, 0.0f, 1.0f),
+                               D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
+    bitmap->Release();
+}
+
 bool D2DCompositor::applyGaussianBlur(float standard_deviation) {
     if (impl_->context == nullptr || impl_->target_bitmap == nullptr ||
         impl_->target_texture == nullptr) {
@@ -294,7 +325,7 @@ Image D2DCompositor::toImage() {
         return {};
     }
     Image image = Image::create(impl_->width, impl_->height);
-    auto* bitmap = static_cast<Gdiplus::Bitmap*>(image.nativeBitmapHandle());
+    auto* bitmap = static_cast<Gdiplus::Bitmap*>(const_cast<Image&>(image).nativeBitmapHandle());
     if (bitmap == nullptr) {
         impl_->d3d_context->Unmap(staging, 0);
         staging->Release();
@@ -323,3 +354,4 @@ Image D2DCompositor::toImage() {
 }
 
 }  // namespace aurora
+
