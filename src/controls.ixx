@@ -138,6 +138,9 @@ struct TextRun {
     std::optional<Color> color;
     bool bold = false;
     bool italic = false;
+    // Inline image payload; text is ignored when set.
+    std::optional<Image> image;
+    Size image_size{};
 };
 
 // Lightweight inline rich-text display: a sequence of styled runs on one line.
@@ -150,6 +153,8 @@ public:
     void setRuns(std::vector<TextRun> runs);
     [[nodiscard]] const std::vector<TextRun>& runs() const noexcept { return runs_; }
     void appendRun(TextRun run);
+
+    void appendImage(Image image, Size image_size = {});
 
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
@@ -1291,6 +1296,8 @@ private:
 
 
 }  // export
+
+
 
 
 

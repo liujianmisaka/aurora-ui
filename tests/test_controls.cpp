@@ -684,3 +684,23 @@ TEST_CASE("controls.rich_text_paragraphs") {
     CHECK_EQ(editor.text(), std::string("a\nXbb\nc"));
     CHECK(!window.renderToImage(1.0f).isNull());
 }
+
+TEST_CASE("controls.rich_text_inline_image") {
+    ui::D2DRenderer image_renderer;
+    REQUIRE(image_renderer.beginOffscreen({16.0f, 16.0f}));
+    image_renderer.clear(ui::Color::fromRgb(255, 0, 0));
+    image_renderer.end();
+    const ui::Image image = image_renderer.toImage();
+    REQUIRE(!image.isNull());
+
+    ui::Window window(makeOptions());
+    auto& label = window.content().emplaceChild<ui::RichTextLabel>();
+    label.setGeometry({10.0f, 10.0f, 100.0f, 24.0f});
+    label.appendRun(ui::TextRun{.text = "A"});
+    label.appendImage(image, {16.0f, 16.0f});
+    const ui::Image rendered = window.renderToImage(1.0f);
+    REQUIRE(!rendered.isNull());
+    const ui::Color pixel = rendered.pixelAt(30, 20);
+    CHECK_EQ(pixel, ui::Color::fromRgb(255, 0, 0));
+}
+

@@ -18,10 +18,22 @@ void RichTextLabel::appendRun(TextRun run) {
     update();
 }
 
+void RichTextLabel::appendImage(Image image, Size image_size) {
+    runs_.push_back(TextRun{.text = {}, .color = {}, .bold = false, .italic = false,
+                            .image = std::move(image), .image_size = image_size});
+    update();
+}
+
 Size RichTextLabel::sizeHint() const {
     float width = 0.0f;
     float height = textLineHeight(font());
     for (const TextRun& run : runs_) {
+        if (run.image.has_value()) {
+            const Size image_size = run.image_size.isEmpty() ? run.image->size() : run.image_size;
+            width += image_size.width;
+            height = std::max(height, image_size.height);
+            continue;
+        }
         const Font run_font = run.bold ? theme().fonts.bodyStrong : font();
         const Size measured = measureText(run.text, run_font);
         width += measured.width;
@@ -36,6 +48,14 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
     float x = area.x;
     const float line_height = std::max(1.0f, textLineHeight(font()));
     for (const TextRun& run : runs_) {
+        if (run.image.has_value()) {
+            const Size image_size = run.image_size.isEmpty() ? run.image->size() : run.image_size;
+            painter.drawImage({x, area.y + (line_height - image_size.height) * 0.5f,
+                               image_size.width, image_size.height},
+                              *run.image, true);
+            x += image_size.width;
+            continue;
+        }
         if (run.text.empty()) {
             continue;
         }
@@ -50,3 +70,5 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
 }
 
 }  // namespace aurora
+
+
