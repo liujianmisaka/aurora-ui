@@ -35,6 +35,10 @@ function Run-Capture([string]$label, [string]$exe, [string[]]$arguments = @()) {
 $results = [System.Collections.Generic.List[object]]::new()
 $results.Add((Run-Capture 'system_info' (Resolve-Tool 'system_info.exe')))
 $results.Add((Run-Capture 'uia_audit' (Resolve-Tool 'uia_audit.exe')))
+$normal_screenshot = Join-Path $build 'acceptance-light.png'
+$results.Add((Run-Capture 'uia_audit --screenshot (light)' (Resolve-Tool 'uia_audit.exe') @('--screenshot', $normal_screenshot)))
+$dark_screenshot = Join-Path $build 'acceptance-dark.png'
+$results.Add((Run-Capture 'uia_audit --theme dark' (Resolve-Tool 'uia_audit.exe') @('--theme', 'dark', '--screenshot', $dark_screenshot)))
 $contrast_screenshot = Join-Path $build 'acceptance-high-contrast.png'
 $results.Add((Run-Capture 'uia_audit --high-contrast' (Resolve-Tool 'uia_audit.exe') @('--high-contrast', '--screenshot', $contrast_screenshot)))
 $results.Add((Run-Capture 'render_benchmark' (Resolve-Tool 'render_benchmark.exe')))
@@ -47,6 +51,8 @@ $lines.Add('')
 $lines.Add("Generated: $([DateTime]::UtcNow.ToString('o'))")
 $lines.Add("BuildDir: $build")
 $lines.Add("High-contrast screenshot: $contrast_screenshot")
+$lines.Add("Light screenshot: $normal_screenshot")
+$lines.Add("Dark screenshot: $dark_screenshot")
 $lines.Add("Automated checks failed: $($failed.Count)")
 $lines.Add('')
 $lines.Add('## Automated results')
