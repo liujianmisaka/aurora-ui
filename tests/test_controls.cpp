@@ -760,3 +760,29 @@ TEST_CASE("controls.window_backdrop_smoke") {
     window.hide();
     options.backdrop = ui::WindowBackdrop::Acrylic;
 }
+
+TEST_CASE("controls.rich_text_rtl_direction") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({20.0f, 20.0f, 320.0f, 60.0f});
+    editor.setRuns({ui::TextRun{.text = "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7"}});
+    editor.setTextDirection(ui::TextDirection::RightToLeft);
+    CHECK(editor.textDirection() == ui::TextDirection::RightToLeft);
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    int min_x = 1000;
+    int max_x = 0;
+    int dark = 0;
+    for (int y = 25; y < 65; ++y) {
+        for (int x = 25; x < 335; ++x) {
+            if (image.pixelAt(x, y).r < 128) {
+                ++dark;
+                min_x = std::min(min_x, x);
+                max_x = std::max(max_x, x);
+            }
+        }
+    }
+    CHECK(dark > 0);
+    CHECK(min_x > 150);
+    CHECK(max_x > 200);
+}

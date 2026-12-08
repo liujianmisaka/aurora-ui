@@ -192,6 +192,9 @@ public:
     void setListStyle(ListStyle style);
     [[nodiscard]] ListStyle listStyle() const noexcept { return list_style_; }
 
+    void setTextDirection(TextDirection direction);
+    [[nodiscard]] TextDirection textDirection() const noexcept { return direction_; }
+
     // Selection is expressed in UTF-8 byte offsets over the flattened text.
     [[nodiscard]] bool hasSelection() const;
     [[nodiscard]] std::string selectedText() const;
@@ -252,6 +255,7 @@ private:
     std::wstring composition_;
     int composition_cursor_ = 0;
     ListStyle list_style_ = ListStyle::None;
+    TextDirection direction_ = TextDirection::Auto;
 };
 
 }  // namespace aurora
