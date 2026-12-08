@@ -745,3 +745,18 @@ TEST_CASE("controls.rich_text_list_style") {
     CHECK(editor.listStyle() == ui::ListStyle::Numbered);
     REQUIRE(!window.renderToImage(1.0f).isNull());
 }
+
+TEST_CASE("controls.window_backdrop_smoke") {
+    ui::WindowOptions options = makeOptions();
+    options.backdrop = ui::WindowBackdrop::Mica;
+    ui::Window window(options);
+    auto& label = window.content().emplaceChild<ui::Label>("Mica");
+    label.setGeometry({10.0f, 10.0f, 120.0f, 24.0f});
+    window.show();
+    if (auto* application = ui::Application::instance(); application != nullptr) {
+        (void)application->processEvents();
+    }
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    window.hide();
+    options.backdrop = ui::WindowBackdrop::Acrylic;
+}

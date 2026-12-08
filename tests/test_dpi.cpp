@@ -151,3 +151,20 @@ TEST_CASE("dpi.nested_panels_offsets_add_up") {
         checkScaledBlock(image, window, scale, ui::Rect{150.0f, 80.0f, 100.0f, 50.0f});
     }
 }
+
+TEST_CASE("dpi.render_scale_matrix") {
+    ui::Window window(makeOptions());
+    auto& block = window.content().emplaceChild<RedBlockWidget>();
+    block.setGeometry({40.0f, 30.0f, 100.0f, 50.0f});
+    for (float scale : {1.0f, 1.25f, 1.5f, 2.0f}) {
+        const ui::Image image = window.renderToImage(scale);
+        REQUIRE(!image.isNull());
+        CHECK_EQ(static_cast<int>(image.size().width), static_cast<int>(std::lround(320.0f * scale)));
+        CHECK_EQ(static_cast<int>(image.size().height), static_cast<int>(std::lround(240.0f * scale)));
+        const PixelSpan row = scanRow(image, static_cast<int>(std::lround(55.0f * scale)),
+                                      0, static_cast<int>(image.size().width));
+        CHECK(row.first >= 0);
+        CHECK(std::abs(row.first - static_cast<int>(std::lround(40.0f * scale))) <= 3);
+        CHECK(std::abs(row.last - static_cast<int>(std::lround(140.0f * scale))) <= 3);
+    }
+}

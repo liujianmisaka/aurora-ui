@@ -188,6 +188,8 @@ enum class WindowFrame : std::uint8_t {
 
 
 
+enum class WindowBackdrop : std::uint8_t { None, Mica, Acrylic };
+
 struct WindowOptions {
 
     std::string title = "Aurora UI";
@@ -232,6 +234,9 @@ struct WindowOptions {
     // Opt-in Direct2D HwndRenderTarget presentation (GPU composition of the
     // GDI+ backbuffer; mutually exclusive with dxgi_present).
     bool d2d_present = false;
+
+    // Windows 11 DWM system backdrop; ignored on older Windows builds.
+    WindowBackdrop backdrop = WindowBackdrop::None;
 
     // Initial whole-window opacity (1.0 = fully opaque).
     float opacity = 1.0f;
@@ -728,6 +733,7 @@ private:
 
 
 }  // export
+
 
 
 

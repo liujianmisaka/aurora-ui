@@ -28,6 +28,15 @@ namespace {
 
 constexpr DWORD kDarkModeAttribute = 20;
 constexpr DWORD kDarkModeAttributeLegacy = 19;
+constexpr DWORD kSystemBackdropAttribute = 38;
+
+void applySystemBackdrop(HWND hwnd, WindowBackdrop backdrop) {
+    if (hwnd == nullptr || backdrop == WindowBackdrop::None) {
+        return;
+    }
+    const int type = backdrop == WindowBackdrop::Mica ? 2 : 3;
+    (void)::DwmSetWindowAttribute(hwnd, kSystemBackdropAttribute, &type, sizeof(type));
+}
 
 [[nodiscard]] float scaleForDpi(int dpi) {
     return static_cast<float>(dpi) / 96.0f;
@@ -2028,6 +2037,7 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+
 
 
 
