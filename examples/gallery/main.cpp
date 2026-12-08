@@ -106,6 +106,7 @@ private:
     void buildOverviewPage(ui::TabView& tabs);
     void buildInputsPage(ui::TabView& tabs);
     void buildDataPage(ui::TabView& tabs);
+    void buildAdvancedPage(ui::TabView& tabs);
     void buildMenus();
     void showAboutDialog();
     void applyAccentToTheme(ui::Theme& theme) const;
@@ -428,6 +429,7 @@ void GalleryRoot::buildMain(ui::Panel& body) {
     buildOverviewPage(*tabs_);
     buildInputsPage(*tabs_);
     buildDataPage(*tabs_);
+    buildAdvancedPage(*tabs_);
     tabs_->currentChanged.connect([this](int index) {
         if (index >= 0) {
             setStatus(std::format("Tab: {}", tabs_->tabTitle(index)));
@@ -658,6 +660,51 @@ void GalleryRoot::buildDataPage(ui::TabView& tabs) {
     footer.setFont(footer.theme().fonts.smallText);
     footer.setColorRole(ui::ColorRole::TextDisabled);
     scroll.setContent(std::move(content));
+}
+
+void GalleryRoot::buildAdvancedPage(ui::TabView& tabs) {
+    auto page = std::make_unique<ui::Panel>();
+    page->setBackgroundRole(std::nullopt);
+    page->setPadding(ui::Insets::all(0.0f));
+    page->setLayout<ui::BoxLayout>(ui::Orientation::Horizontal, 16.0f);
+    ui::Panel* page_ptr = page.get();
+    tabs.addTab("Advanced controls", std::move(page));
+
+    auto& chart_card = addCard(*page_ptr);
+    chart_card.setLayoutStretch(1);
+    addEyebrow(chart_card, "CHART");
+    auto& chart_title = chart_card.emplaceChild<ui::Label>("Weekly activity");
+    chart_title.setFont(chart_title.theme().fonts.bodyStrong);
+    auto& chart = chart_card.emplaceChild<ui::Chart>();
+    chart.setLayoutStretch(1);
+    chart.setChartType(ui::ChartType::Bar);
+    chart.setValues({12.0, 28.0, 19.0, 35.0, 24.0, 41.0, 30.0});
+    chart.valuesChanged.connect([this] { setStatus("Chart values updated"); });
+
+    auto& props_card = addCard(*page_ptr);
+    props_card.setLayoutStretch(1);
+    addEyebrow(props_card, "PROPERTY GRID");
+    auto& props_title = props_card.emplaceChild<ui::Label>("Component properties");
+    props_title.setFont(props_title.theme().fonts.bodyStrong);
+    auto& grid = props_card.emplaceChild<ui::PropertyGrid>();
+    grid.setLayoutStretch(1);
+    grid.setProperties({{"Appearance", "Background", "#FFFFFF"},
+                        {"Appearance", "Foreground", "#1F2937"},
+                        {"Layout", "Width", "320 px"},
+                        {"Layout", "Height", "180 px"},
+                        {"Behavior", "Visible", "true"}});
+    grid.selectionChanged.connect([this](int index) {
+        setStatus(std::format("Property row {}", index));
+    });
+
+    auto& color_card = addCard(*page_ptr);
+    addEyebrow(color_card, "COLOR PICKER");
+    auto& color_title = color_card.emplaceChild<ui::Label>("Accent palette");
+    color_title.setFont(color_title.theme().fonts.bodyStrong);
+    auto& picker = color_card.emplaceChild<ui::ColorPicker>();
+    picker.colorChanged.connect([this](ui::Color color) {
+        setStatus(std::format("Accent RGB({}, {}, {})", color.r, color.g, color.b));
+    });
 }
 
 void GalleryRoot::buildStatusBar(ui::Panel& root) {

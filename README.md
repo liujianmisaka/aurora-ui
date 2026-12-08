@@ -11,7 +11,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **状态**：`v0.4.0`，P0/P1/P2/P3 代码级目标已完成；P4 代码级目标基本完成，完整 BiDi/GPU effect graph/实机 QA 转 P5；完整 BiDi、D2D GPU 合成器、拖拽设计器、真实 Narrator/NVDA 验收列为 P4/外部 QA。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；控件与示例按里程碑推进，详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
+> **状态**：`v0.5.0`，P0/P1/P2/P3 代码级目标已完成；P4 代码级目标基本完成，完整 BiDi/GPU effect graph/实机 QA 转 P5；完整 BiDi、D2D GPU 合成器、拖拽设计器、真实 Narrator/NVDA 验收列为 P4/外部 QA。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；控件与示例按里程碑推进，详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
 
 ## 目录
 
@@ -77,7 +77,7 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 模型/视图与树表 | ✅ 已实现 | 抽象 `TableModel` + `FilteredTableModel` + `TableView`（选择/键盘/滚轮/双击激活/双击内联编辑/表头排序/过滤代理）；自持有 `TreeNode` + `TreeView`（展开/折叠/键盘导航/双击重命名/拖拽节点重挂载） |
 | 复杂控件（D 组） | ✅ 已实现 | `TabView` / `MenuBar` / `ToolBar` / `Ribbon` / `DatePicker` / `Dialog` / `MessageDialog` / `FileDialog`（见 [docs/03](docs/03-控件与实现约定.md) 契约） |
 | 无障碍 | ✅ 已实现（UIA 客户端测试） | 顶层窗口 UIA provider + 控件级 fragment 树（Name/ControlType/Bounds/Enabled/Focus、父子/兄弟导航、SetFocus）；Button/CheckBox/RadioButton/TextBox 的 Invoke/Toggle/Value Pattern，ComboBox 的 ExpandCollapse Pattern，ListBox 的 Selection/SelectionItem Pattern，TextBox/TextArea 的 TextPattern，TableView/TreeView 的 Selection Pattern、TableView 的 Table/Grid Pattern，TreeItem 的 ExpandCollapse/SelectionItem，ScrollView 的 Scroll Pattern；`WM_GETOBJECT` 暴露完整 fragment 树；焦点/名称变更事件；高对比度主题 |
-| 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG)`、`Aurora::aurora`、`Aurora::aurora_abi`；CPack ZIP `aurora-ui-0.4.0-win64.zip`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) |
+| 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG)`、`Aurora::aurora`、`Aurora::aurora_abi`；CPack ZIP `aurora-ui-0.5.0-win64.zip`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) |
 | 模块化构建 | ✅ 已实现 | 聚合 `export module aurora;` + 13 个分层 module partitions（core/events/i18n/system/animation/paint/theme/layout/widget/controls/model_view/app/dialog）+ 独立稳定 ABI 模块 `aurora.abi`；`src/**/*.cpp` 全部是 module implementation units |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
 | Aurora Notes 看板示例 | ✅ 已实现 | `sticky_notes.exe`：三列看板、卡片拖放/滚动、选中编辑、增删/移动、`%APPDATA%/AuroraNotes/board.dat` 本地持久化；`--screenshot <path>` 离屏截图 |
@@ -87,11 +87,11 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 插件边界 | ✅ 已实现（基础） | `Plugin` LoadLibrary/GetProcAddress 封装、move-only 生命周期、`aurora_plugin_init` ABI 校验 |
 | 打印预览 | ✅ 已实现（多页） | `PrintPreviewDialog` + `ImageView`、上一页/下一页、`printRequested` |
 | 无障碍工具 | ✅ 已实现（基础） | `uia_audit.exe`：UIA Pattern 审计；`--interactive` 供 Narrator/NVDA 遍历 |
-| 测试套件 | ✅ 已建立 | 自研框架 + **235 用例 / 1932 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **243 用例 / 1979 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 235 用例 / 1932 checks 全绿，gallery 截图人工审查通过。版本：`v0.4.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，`ctest` 243 用例 / 1979 checks 全绿，gallery 截图人工审查通过。版本：`v0.5.0`。
 
 ## 环境要求
 
@@ -480,7 +480,7 @@ aurora-ui/
 ├─ tests/
 │  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
-│  └─ *.cpp                            # 235 用例 / 1932 checks
+│  └─ *.cpp                            # 243 用例 / 1979 checks
 ├─ examples/hello, gallery, sticky_notes, module_demo
 ├─ benchmarks/                         # aurora_benchmarks
 ├─ docs/（01 架构 / 02 快速上手 / 03 控件 / 04 审查 / 05 性能与模块化 / 06 MSVC 工具链与模块）
@@ -592,14 +592,18 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/07-ABI与发布.md](docs/07-ABI与发布.md) | 模块 BCI/静态库/DLL 策略、`aurora.abi` 稳定 C ABI、安装与 consumer |
 | [docs/08-Aurora-Notes.md](docs/08-Aurora-Notes.md) | Aurora Notes 便签看板示例：功能、运行、持久化与实现结构 |
 | [docs/09-Qt-MFC-差距.md](docs/09-Qt-MFC-差距.md) | 与 Qt/MFC 的完整差距分析、优劣势、P0/P1/P2 路线图 |
-| [docs/10-P0-验收.md](docs/10-P0-验收.md) | v0.4.0 P0 交付项、测试结果与剩余 P0 项 |
-<｜begin▁of▁sentence｜>| [docs/12-C++-ABI策略.md](docs/12-C++-ABI策略.md) | C ABI 稳定边界与 C++ module 源码兼容策略 |
+| [docs/10-P0-验收.md](docs/10-P0-验收.md) | v0.5.0 P0 交付项、测试结果与剩余 P0 项 |
+| [docs/12-C++-ABI策略.md](docs/12-C%2B%2B-ABI策略.md) | C ABI 稳定边界与 C++ module 源码兼容策略 |
 | [docs/13-屏幕阅读器验收.md](docs/13-屏幕阅读器验收.md) | UIA 自动化审计 + Narrator/NVDA 人工验收清单 |
 | [docs/14-P1-进度.md](docs/14-P1-进度.md) | 动画、样式、Model/View、资源/设计器、GPU 的 P1 进度 |
 | [docs/15-P2-进度.md](docs/15-P2-进度.md) | i18n、Settings、打印/插件/COM、D2D 的 P2 进度 |
 | [docs/16-P3-进度.md](docs/16-P3-进度.md) | P3 生产硬化进度（D2D 直接绘制等） |
 | [docs/17-P4-P6-路线图.md](docs/17-P4-P6-路线图.md) | P4 生产硬化 / P5 框架服务 / P6 工具链生态的缺失项计划 |
-| [docs/18-P4-进度.md](docs/18-P4-进度.md) | P4 生产硬化实际进度 |\n| [docs/19-P4-发布矩阵.md](docs/19-P4-发布矩阵.md) | P4 发布检查矩阵与安装脚本用法 |\n| [docs/20-P4-外部验收指南.md](docs/20-P4-外部验收指南.md) | Narrator/NVDA、DPI、GPU、Windows 版本人工验收步骤 |\n| [docs/21-P4-验收报告.md](docs/21-P4-验收报告.md) | P4 本机自动化结果、功能矩阵与外部清单 |
+| [docs/18-P4-进度.md](docs/18-P4-进度.md) | P4 生产硬化实际进度 |
+| [docs/19-P4-发布矩阵.md](docs/19-P4-发布矩阵.md) | P4 发布检查矩阵与安装脚本用法 |
+| [docs/20-P4-外部验收指南.md](docs/20-P4-外部验收指南.md) | Narrator/NVDA、DPI、GPU、Windows 版本人工验收步骤 |
+| [docs/21-P4-验收报告.md](docs/21-P4-验收报告.md) | P4 本机自动化结果、功能矩阵与外部清单 |
+| [docs/22-P5-进度.md](docs/22-P5-进度.md) | P5 高级控件、HTTP 网络服务进度 |
 
 ## 脚本
 
@@ -630,6 +634,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 

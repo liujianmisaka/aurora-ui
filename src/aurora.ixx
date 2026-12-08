@@ -31,6 +31,7 @@ export import :widget;
 export import :controls;
 export import :model_view;
 export import :app;
+export import :network;
 export import :dialog;
 
 

@@ -978,3 +978,144 @@ TEST_CASE("controls.rich_text_editor_rtl_selection_paint") {
     }
     CHECK(changed > 0);
 }
+
+TEST_CASE("controls.color_picker") {
+    ui::Window window(makeOptions());
+    auto& picker = window.content().emplaceChild<ui::ColorPicker>();
+    picker.setGeometry({20.0f, 20.0f, 220.0f, 100.0f});
+    picker.setColor({0, 0, 0});
+    CHECK_EQ(static_cast<int>(picker.color().r), 0);
+    CHECK_EQ(static_cast<int>(picker.color().g), 0);
+    int emitted = 0;
+    ui::Color last{};
+    const ui::Connection connection =
+        picker.colorChanged.connect([&](ui::Color color) {
+            ++emitted;
+            last = color;
+        });
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    picker.setFocus();
+    window.dispatchKeyPress(ui::Key::Right);
+    CHECK_EQ(emitted, 1);
+    CHECK_EQ(static_cast<int>(last.r), 64);
+    CHECK_EQ(static_cast<int>(picker.color().r), 64);
+    (void)connection;
+}
+
+
+
+TEST_CASE("controls.chart") {
+    ui::Window window(makeOptions());
+    auto& chart = window.content().emplaceChild<ui::Chart>();
+    chart.setGeometry({20.0f, 20.0f, 300.0f, 160.0f});
+    chart.setChartType(ui::ChartType::Bar);
+    int changed = 0;
+    const ui::Connection connection = chart.valuesChanged.connect([&]() { ++changed; });
+    chart.setValues({1.0, 4.0, 2.0, 6.0});
+    CHECK_EQ(changed, 1);
+    CHECK_EQ(chart.values().size(), 4u);
+    CHECK(chart.maximum() == 6.0);
+    const ui::Image bars = window.renderToImage(1.0f);
+    REQUIRE(!bars.isNull());
+    int dark = 0;
+    for (int y = 20; y < 180; ++y) {
+        for (int x = 20; x < 320; ++x) {
+            if (bars.pixelAt(x, y).r < 128) {
+                ++dark;
+            }
+        }
+    }
+    CHECK(dark > 0);
+    chart.setChartType(ui::ChartType::Line);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    (void)connection;
+}
+
+TEST_CASE("controls.wizard") {
+    ui::Window window(makeOptions());
+    auto& wizard = window.content().emplaceChild<ui::Wizard>();
+    wizard.setGeometry({20.0f, 20.0f, 440.0f, 280.0f});
+    int page_changes = 0;
+    int finished = 0;
+    const ui::Connection pages_connection = wizard.pageChanged.connect([&](int) {
+        ++page_changes;
+    });
+    const ui::Connection finish_connection = wizard.finished.connect([&]() { ++finished; });
+    wizard.setPages({{"Welcome", "First page"}, {"Options", "Second page"}});
+    CHECK_EQ(wizard.currentIndex(), 0);
+    CHECK(!wizard.isLastPage());
+    CHECK(wizard.next());
+    CHECK_EQ(wizard.currentIndex(), 1);
+    CHECK(wizard.isLastPage());
+    wizard.finish();
+    CHECK_EQ(finished, 1);
+    CHECK(wizard.back());
+    CHECK_EQ(wizard.currentIndex(), 0);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    CHECK(page_changes >= 3);
+    (void)pages_connection;
+    (void)finish_connection;
+}
+
+TEST_CASE("controls.property_grid") {
+    ui::Window window(makeOptions());
+    auto& grid = window.content().emplaceChild<ui::PropertyGrid>();
+    grid.setGeometry({20.0f, 20.0f, 360.0f, 220.0f});
+    int selected = -1;
+    const ui::Connection connection =
+        grid.selectionChanged.connect([&](int index) { selected = index; });
+    grid.setProperties({{"Appearance", "Name", "Aurora"},
+                        {"Appearance", "Theme", "Light"},
+                        {"Behavior", "Visible", "true"}});
+    CHECK_EQ(grid.properties().size(), 3u);
+    CHECK_EQ(grid.selectedIndex(), 0);
+    CHECK_EQ(selected, 0);
+    grid.setFocus();
+    window.dispatchKeyPress(ui::Key::Down);
+    CHECK_EQ(grid.selectedIndex(), 1);
+    window.dispatchKeyPress(ui::Key::End);
+    CHECK_EQ(grid.selectedIndex(), 2);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    (void)connection;
+}
+
+TEST_CASE("controls.date_range_picker") {
+    ui::Window window(makeOptions());
+    auto& picker = window.content().emplaceChild<ui::DateRangePicker>();
+    picker.setGeometry({20.0f, 20.0f, 400.0f, 44.0f});
+    picker.setRange({2026, 3, 1}, {2026, 3, 31});
+    const auto range = picker.range();
+    CHECK_EQ(range.first.year, 2026);
+    CHECK_EQ(range.first.month, 3);
+    CHECK_EQ(range.first.day, 1);
+    CHECK_EQ(range.second.day, 31);
+    picker.setStartDate({2026, 2, 1});
+    picker.setEndDate({2026, 2, 28});
+    const auto updated = picker.range();
+    CHECK_EQ(updated.first.month, 2);
+    CHECK_EQ(updated.second.day, 28);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+}
+
+TEST_CASE("controls.notification") {
+    ui::Window window(makeOptions());
+    auto& notification = window.content().emplaceChild<ui::Notification>();
+    notification.setGeometry({20.0f, 20.0f, 340.0f, 80.0f});
+    notification.setTitle("Saved");
+    notification.setMessage("Your changes were saved.");
+    notification.setSeverity(ui::NotificationSeverity::Success);
+    CHECK_EQ(notification.title(), std::string("Saved"));
+    CHECK_EQ(notification.message(), std::string("Your changes were saved."));
+    CHECK(notification.severity() == ui::NotificationSeverity::Success);
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    int dark = 0;
+    for (int y = 20; y < 100; ++y) {
+        for (int x = 20; x < 360; ++x) {
+            if (image.pixelAt(x, y).r < 128) {
+                ++dark;
+            }
+        }
+    }
+    CHECK(dark > 0);
+}

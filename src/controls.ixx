@@ -895,6 +895,193 @@ private:
     CalendarPopup* calendar_ = nullptr;
 };
 
+// Two DatePicker fields arranged side by side (start / end).
+class DateRangePicker final : public Widget {
+public:
+    DateRangePicker();
+    ~DateRangePicker() override;
+
+    void setRange(Date start, Date end);
+    [[nodiscard]] std::pair<Date, Date> range() const noexcept { return {start_, end_}; }
+    void setStartDate(Date date);
+    void setEndDate(Date date);
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+    Signal<void(Date, Date)> rangeChanged;
+
+protected:
+    void resizeEvent(ResizeEvent& event) override;
+
+private:
+    void applyDateChange();
+
+    Date start_{2026, 1, 1};
+    Date end_{2026, 1, 31};
+    DatePicker* start_picker_ = nullptr;
+    DatePicker* end_picker_ = nullptr;
+};
+
+// Grid color picker with keyboard navigation and a colorChanged signal.
+class ColorPicker final : public Widget {
+public:
+    ColorPicker();
+    ~ColorPicker() override;
+
+    void setPalette(std::vector<Color> colors);
+    [[nodiscard]] const std::vector<Color>& palette() const noexcept { return palette_; }
+
+    void setColor(Color color);
+    [[nodiscard]] Color color() const noexcept;
+
+    void setColumns(int columns);
+    [[nodiscard]] int columns() const noexcept { return columns_; }
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+    Signal<void(Color)> colorChanged;
+
+protected:
+    void mousePressEvent(MouseEvent& event) override;
+    void keyPressEvent(KeyEvent& event) override;
+
+private:
+    [[nodiscard]] Rect cellRect(int index) const;
+    void selectIndex(int index);
+
+    std::vector<Color> palette_;
+    int columns_ = 8;
+    int selected_ = 0;
+    Color current_;
+};
+
+enum class ChartType : std::uint8_t { Line, Bar };
+
+// Lightweight chart for dashboards: single data series, line or bar.
+class Chart final : public Widget {
+public:
+    Chart();
+    ~Chart() override;
+
+    void setValues(std::vector<double> values);
+    [[nodiscard]] const std::vector<double>& values() const noexcept { return values_; }
+    [[nodiscard]] double maximum() const noexcept;
+
+    void setChartType(ChartType type);
+    [[nodiscard]] ChartType chartType() const noexcept { return type_; }
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+    Signal<void()> valuesChanged;
+
+private:
+    std::vector<double> values_;
+    ChartType type_ = ChartType::Bar;
+};
+
+struct WizardPage {
+    std::string title;
+    std::string description;
+};
+
+// Minimal wizard container: page indicator, Back/Next/Finish buttons.
+class Wizard final : public Widget {
+public:
+    Wizard();
+    ~Wizard() override;
+
+    void setPages(std::vector<WizardPage> pages);
+    [[nodiscard]] const std::vector<WizardPage>& pages() const noexcept { return pages_; }
+    [[nodiscard]] int currentIndex() const noexcept { return current_; }
+    void setCurrentIndex(int index);
+
+    [[nodiscard]] bool isLastPage() const noexcept;
+    bool next();
+    bool back();
+    void finish();
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+    Signal<void(int)> pageChanged;
+    Signal<void()> finished;
+
+protected:
+    void mousePressEvent(MouseEvent& event) override;
+    void keyPressEvent(KeyEvent& event) override;
+
+private:
+    [[nodiscard]] Rect backButtonRect() const;
+    [[nodiscard]] Rect nextButtonRect() const;
+    void notifyPage();
+
+    std::vector<WizardPage> pages_;
+    int current_ = 0;
+};
+
+struct PropertyEntry {
+    std::string category;
+    std::string name;
+    std::string value;
+};
+
+// Read-only property grid: category headers plus name/value rows.
+class PropertyGrid final : public Widget {
+public:
+    PropertyGrid();
+    ~PropertyGrid() override;
+
+    void setProperties(std::vector<PropertyEntry> properties);
+    [[nodiscard]] const std::vector<PropertyEntry>& properties() const noexcept {
+        return properties_;
+    }
+    [[nodiscard]] int selectedIndex() const noexcept { return selected_; }
+    void setSelectedIndex(int index);
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+    Signal<void(int)> selectionChanged;
+
+protected:
+    void mousePressEvent(MouseEvent& event) override;
+    void keyPressEvent(KeyEvent& event) override;
+
+private:
+    [[nodiscard]] std::vector<int> rowOrder() const;
+    [[nodiscard]] float rowHeight() const;
+
+    std::vector<PropertyEntry> properties_;
+    int selected_ = -1;
+};
+
+enum class NotificationSeverity : std::uint8_t { Info, Success, Warning, Error };
+
+// In-app notification banner (title + message + severity accent).
+class Notification final : public Widget {
+public:
+    Notification();
+    ~Notification() override;
+
+    void setTitle(std::string title);
+    [[nodiscard]] const std::string& title() const noexcept { return title_; }
+    void setMessage(std::string message);
+    [[nodiscard]] const std::string& message() const noexcept { return message_; }
+    void setSeverity(NotificationSeverity severity);
+    [[nodiscard]] NotificationSeverity severity() const noexcept { return severity_; }
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+private:
+    std::string title_;
+    std::string message_;
+    NotificationSeverity severity_ = NotificationSeverity::Info;
+};
+
 }  // namespace aurora
 
 // ===== widgets/list_box.hpp =====
