@@ -1440,3 +1440,52 @@ TEST_CASE("controls.webview2_widget") {
     (void)application->processEvents();
     REQUIRE(!window.renderToImage(1.0f).isNull());
 }
+
+TEST_CASE("controls.video_player") {
+    const std::filesystem::path path = "aurora-p5-video.wav";
+    {
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        REQUIRE(stream.good());
+        const std::uint32_t data_size = 2000;
+        const auto write_u32 = [&stream](std::uint32_t value) {
+            const char bytes[4] = {static_cast<char>(value & 0xFF),
+                                   static_cast<char>((value >> 8) & 0xFF),
+                                   static_cast<char>((value >> 16) & 0xFF),
+                                   static_cast<char>((value >> 24) & 0xFF)};
+            stream.write(bytes, 4);
+        };
+        const auto write_u16 = [&stream](std::uint16_t value) {
+            const char bytes[2] = {static_cast<char>(value & 0xFF),
+                                   static_cast<char>((value >> 8) & 0xFF)};
+            stream.write(bytes, 2);
+        };
+        stream.write("RIFF", 4);
+        write_u32(36 + data_size);
+        stream.write("WAVEfmt ", 8);
+        write_u32(16);
+        write_u16(1);
+        write_u16(1);
+        write_u32(8000);
+        write_u32(8000);
+        write_u16(1);
+        write_u16(8);
+        stream.write("data", 4);
+        write_u32(data_size);
+        for (std::uint32_t index = 0; index < data_size; ++index) {
+            stream.put(static_cast<char>(128));
+        }
+    }
+    ui::Window window(makeOptions());
+    window.show();
+    auto& player = window.content().emplaceChild<ui::VideoPlayer>();
+    player.setGeometry({20.0f, 20.0f, 320.0f, 200.0f});
+    if (player.open(path)) {
+        CHECK(player.isOpen());
+        player.play();
+        player.pause();
+        player.stop();
+        player.close();
+    }
+    CHECK(!player.isOpen());
+    std::filesystem::remove(path);
+}

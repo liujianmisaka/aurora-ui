@@ -140,6 +140,7 @@ target_link_libraries(aurora PUBLIC
     ws2_32
     winspool
     winmm
+    vfw32
     msimg32)
 
 # Optional WebView2 SDK. The SDK is not vendored; point AURORA_WEBVIEW2_ROOT at

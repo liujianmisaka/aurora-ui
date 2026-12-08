@@ -3,6 +3,7 @@ export module aurora:media;
 
 import std;
 import :core;
+import :widget;
 
 export {
 namespace aurora {
@@ -34,6 +35,33 @@ private:
     bool open_ = false;
     std::wstring alias_;
     std::string last_error_;
+};
+
+// Native MCIWnd-backed video/audio player embedded as a child window of the
+// top-level Aurora window. The MCIWnd child covers the widget rectangle.
+class VideoPlayer final : public Widget {
+public:
+    VideoPlayer();
+    ~VideoPlayer() override;
+
+    bool open(const std::filesystem::path& file);
+    void close();
+    [[nodiscard]] bool isOpen() const noexcept { return window_ != nullptr; }
+
+    void play();
+    void pause();
+    void stop();
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+protected:
+    void resizeEvent(ResizeEvent& event) override;
+
+private:
+    void updateBounds();
+
+    void* window_ = nullptr;
 };
 
 }  // namespace aurora

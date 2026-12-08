@@ -69,7 +69,6 @@ void AudioPlayer::close() {
 bool AudioPlayer::play() {
     return open_ && command(L"play " + alias_);
 }
-
 bool AudioPlayer::pause() {
     return open_ && command(L"pause " + alias_);
 }
