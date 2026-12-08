@@ -30,7 +30,8 @@
 - [ ] 同一工具集 Debug/Release 构建通过；
 - [ ] `aurora_module_layers` gate 通过；
 - [ ] static/shared consumer 通过；
-- [ ] `ctest` 16/16；
+- [ ] `ctest` 17/17；
 - [ ] MSIX 包可在干净 Windows 10/11 安装；
 - [ ] 跨工具集升级需重新编译消费端。
+
 

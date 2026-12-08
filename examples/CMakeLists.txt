@@ -3,6 +3,7 @@ aurora_add_gui_example(gallery gallery/main.cpp)
 aurora_add_gui_example(sticky_notes sticky_notes/main.cpp)
 aurora_add_console_example(module_demo module_demo/main.cpp)
 aurora_add_console_example(designer_preview designer_preview/main.cpp)
+aurora_add_console_example(designer_editor designer_editor/main.cpp)
 
 aurora_add_console_example(uia_audit uia_audit/main.cpp)
 if(TARGET uia_audit)

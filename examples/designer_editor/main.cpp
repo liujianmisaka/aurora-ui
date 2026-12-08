@@ -1,0 +1,320 @@
+// Aurora UI visual designer: canvas selection/drag, property panel, add/save.
+// The editing model is aurora::UiDesigner; the preview is a lightweight canvas
+// so control widgets do not intercept designer mouse input.
+#include <cstdio>
+
+import std;
+import aurora;
+
+namespace {
+
+class DesignerCanvas final : public aurora::Widget {
+public:
+    explicit DesignerCanvas(aurora::UiDesigner& designer) : Widget("DesignerCanvas"), designer_(designer) {
+        setFocusPolicy(aurora::FocusPolicy::Click);
+    }
+
+    [[nodiscard]] const std::vector<int>& selection() const noexcept { return selected_; }
+    void clearSelection() {
+        selected_.clear();
+        update();
+        selectionChanged.emit();
+    }
+
+    aurora::Signal<void()> selectionChanged;
+    aurora::Signal<void()> documentChanged;
+
+    [[nodiscard]] aurora::Size sizeHint() const override { return {700.0f, 520.0f}; }
+
+    void paintEvent(aurora::PaintEvent& event) override {
+        aurora::Painter& painter = event.painter();
+        painter.fillRect(rect(), theme().palette.surfaceAlt);
+        painter.drawRect(rect(), theme().palette.border);
+        drawNode(painter, designer_.resource().root(), {0.0f, 0.0f}, {});
+    }
+
+protected:
+    void mousePressEvent(aurora::MouseEvent& event) override {
+        if (event.button() != aurora::MouseButton::Left) {
+            return;
+        }
+        const aurora::Point position = event.position();
+        std::vector<int> path;
+        if (hitTest(designer_.resource().root(), position, {}, path)) {
+            selected_ = std::move(path);
+            dragging_ = true;
+            drag_start_ = position;
+            update();
+            selectionChanged.emit();
+        } else {
+            clearSelection();
+        }
+        event.accept();
+    }
+
+    void mouseMoveEvent(aurora::MouseEvent& event) override {
+        if (!dragging_ || selected_.empty()) {
+            return;
+        }
+        const aurora::Point position = event.position();
+        const float dx = position.x - drag_start_.x;
+        const float dy = position.y - drag_start_.y;
+        if (dx == 0.0f && dy == 0.0f) {
+            return;
+        }
+        if (designer_.moveNode(std::span<const int>(selected_), dx, dy).has_value()) {
+            drag_start_ = position;
+            update();
+            documentChanged.emit();
+        }
+        event.accept();
+    }
+
+    void mouseReleaseEvent(aurora::MouseEvent& event) override {
+        if (dragging_) {
+            dragging_ = false;
+            event.accept();
+        }
+    }
+
+    void keyPressEvent(aurora::KeyEvent& event) override {
+        if (event.key() == aurora::Key::Delete && !selected_.empty()) {
+            if (designer_.removeNode(std::span<const int>(selected_)).has_value()) {
+                selected_.clear();
+                update();
+                selectionChanged.emit();
+                documentChanged.emit();
+            }
+            event.accept();
+        }
+    }
+
+private:
+    void drawNode(aurora::Painter& painter, const aurora::UiNode& node, aurora::Point offset,
+                  const std::vector<int>& path) {
+        const float x = offset.x + std::stof(node.attribute("x", "0"));
+        const float y = offset.y + std::stof(node.attribute("y", "0"));
+        const float width = std::stof(node.attribute("width", "120"));
+        const float height = std::stof(node.attribute("height", "28"));
+        const aurora::Rect area{rect().x + x, rect().y + y, width, height};
+        const bool selected = path == selected_;
+        painter.fillRoundedRect(area, 4.0f, theme().palette.surface);
+        painter.drawRoundedRect(area, 4.0f,
+                                selected ? theme().palette.accent : theme().palette.border);
+        const std::string text = node.attribute("text", node.type);
+        painter.drawText(area.deflated(aurora::Insets::all(6.0f)), text, theme().fonts.body,
+                         theme().palette.text,
+                         aurora::TextAlignment{aurora::TextHAlign::Left,
+                                               aurora::TextVAlign::Middle},
+                         false, true);
+        for (std::size_t index = 0; index < node.children.size(); ++index) {
+            std::vector<int> child_path = path;
+            child_path.push_back(static_cast<int>(index));
+            drawNode(painter, node.children[index], {x, y}, child_path);
+        }
+    }
+
+    bool hitTest(const aurora::UiNode& node, aurora::Point position, const std::vector<int>& path,
+                 std::vector<int>& result) {
+        const float x = std::stof(node.attribute("x", "0"));
+        const float y = std::stof(node.attribute("y", "0"));
+        const float width = std::stof(node.attribute("width", "120"));
+        const float height = std::stof(node.attribute("height", "28"));
+        const aurora::Rect area{x, y, width, height};
+        if (!area.contains({position.x - rect().x, position.y - rect().y})) {
+            return false;
+        }
+        for (std::size_t index = node.children.size(); index > 0; --index) {
+            std::vector<int> child_path = path;
+            child_path.push_back(static_cast<int>(index - 1));
+            if (hitTest(node.children[index - 1], position, child_path, result)) {
+                return true;
+            }
+        }
+        result = path;
+        return !path.empty();
+    }
+
+    aurora::UiDesigner& designer_;
+    std::vector<int> selected_;
+    bool dragging_ = false;
+    aurora::Point drag_start_{};
+};
+
+aurora::UiResource loadOrCreate(const std::filesystem::path& path) {
+    if (std::filesystem::exists(path)) {
+        const auto loaded = aurora::UiResource::load(path);
+        if (loaded.has_value()) {
+            return *loaded;
+        }
+    }
+    const auto fallback = aurora::UiResource::parse(
+        "panel name=root title=\"Designer\" width=640 height=420\n"
+        "  label text=\"Label\" x=24 y=24 width=120 height=24\n"
+        "  button text=\"Button\" x=24 y=64 width=120 height=32\n");
+    return fallback.has_value() ? *fallback : aurora::UiResource{};
+}
+
+int runSelfTest() {
+    const auto parsed = aurora::UiResource::parse(
+        "panel name=root width=400 height=200\n  label text=\"A\" x=10 y=10 width=80 height=24\n");
+    if (!parsed.has_value()) {
+        return 1;
+    }
+    aurora::UiDesigner designer(*parsed);
+    const int path[] = {0};
+    if (!designer.moveNode(path, 5.0f, 7.0f).has_value() ||
+        designer.nodeAt(path)->attribute("x") != "15") {
+        return 1;
+    }
+    if (!designer.setAttribute(path, "text", "B").has_value() ||
+        designer.nodeAt(path)->attribute("text") != "B") {
+        return 1;
+    }
+    return 0;
+}
+
+int run(int argc, char** argv) {
+    std::filesystem::path form_path = "designer-form.aurora.ui";
+    for (int index = 1; index < argc; ++index) {
+        const std::string_view argument = argv[index];
+        if (argument == "--form" && index + 1 < argc) {
+            form_path = argv[++index];
+        } else if (argument == "--self-test") {
+            return runSelfTest();
+        }
+    }
+
+    aurora::UiResource resource = loadOrCreate(form_path);
+    aurora::UiDesigner designer(std::move(resource));
+
+    aurora::Application application("Aurora UI Designer");
+    aurora::WindowOptions options{
+        .title = "Aurora UI Designer",
+        .size = {1040.0f, 680.0f},
+        .minimumSize = {760.0f, 520.0f},
+        .resizable = true,
+        .centered = true,
+    };
+    aurora::Window window(options);
+    aurora::Widget& root = window.content();
+
+    auto& canvas = root.emplaceChild<DesignerCanvas>(designer);
+    canvas.setGeometry({20.0f, 60.0f, 740.0f, 580.0f});
+
+    auto& add_label = root.emplaceChild<aurora::Button>("Add Label");
+    add_label.setGeometry({20.0f, 16.0f, 110.0f, 32.0f});
+    auto& add_button = root.emplaceChild<aurora::Button>("Add Button");
+    add_button.setGeometry({140.0f, 16.0f, 110.0f, 32.0f});
+    auto& save = root.emplaceChild<aurora::Button>("Save");
+    save.setGeometry({260.0f, 16.0f, 90.0f, 32.0f});
+
+    auto& properties = root.emplaceChild<aurora::PropertyGrid>();
+    properties.setGeometry({780.0f, 60.0f, 240.0f, 260.0f});
+
+    auto& text_label = root.emplaceChild<aurora::Label>("Text");
+    text_label.setGeometry({780.0f, 340.0f, 60.0f, 28.0f});
+    auto& text_edit = root.emplaceChild<aurora::TextBox>();
+    text_edit.setGeometry({840.0f, 340.0f, 180.0f, 28.0f});
+
+    auto& x_label = root.emplaceChild<aurora::Label>("X");
+    x_label.setGeometry({780.0f, 380.0f, 60.0f, 28.0f});
+    auto& x_edit = root.emplaceChild<aurora::TextBox>();
+    x_edit.setGeometry({840.0f, 380.0f, 80.0f, 28.0f});
+
+    auto& y_label = root.emplaceChild<aurora::Label>("Y");
+    y_label.setGeometry({780.0f, 420.0f, 60.0f, 28.0f});
+    auto& y_edit = root.emplaceChild<aurora::TextBox>();
+    y_edit.setGeometry({840.0f, 420.0f, 80.0f, 28.0f});
+
+    auto& status = root.emplaceChild<aurora::Label>("Ready");
+    status.setGeometry({780.0f, 470.0f, 240.0f, 28.0f});
+
+    bool syncing = false;
+    const auto refreshProperties = [&] {
+        if (canvas.selection().empty()) {
+            properties.setProperties({});
+            return;
+        }
+        const aurora::UiNode* node = designer.nodeAt(std::span<const int>(canvas.selection()));
+        if (node == nullptr) {
+            return;
+        }
+        properties.setProperties({
+            {"Node", "type", node->type},
+            {"Node", "text", node->attribute("text")},
+            {"Geometry", "x", node->attribute("x", "0")},
+            {"Geometry", "y", node->attribute("y", "0")},
+            {"Geometry", "width", node->attribute("width", "120")},
+            {"Geometry", "height", node->attribute("height", "28")},
+        });
+        syncing = true;
+        text_edit.setText(node->attribute("text"));
+        x_edit.setText(node->attribute("x", "0"));
+        y_edit.setText(node->attribute("y", "0"));
+        syncing = false;
+    };
+
+    canvas.selectionChanged.connect(refreshProperties);
+    canvas.documentChanged.connect(refreshProperties);
+
+    const auto add_node = [&](std::string type, std::string text) {
+        aurora::UiNode node;
+        node.type = type;
+        node.attributes["text"] = text;
+        node.attributes["x"] = "40";
+        node.attributes["y"] = "40";
+        node.attributes["width"] = "140";
+        node.attributes["height"] = "32";
+        if (!designer.addChild({}, std::move(node)).has_value()) {
+            return;
+        }
+        canvas.clearSelection();
+        status.setText("Added " + type);
+    };
+    add_label.clicked.connect([&] { add_node("label", "Label"); });
+    add_button.clicked.connect([&] { add_node("button", "Button"); });
+
+    text_edit.textChanged.connect([&] {
+        if (syncing || canvas.selection().empty()) {
+            return;
+        }
+        (void)designer.setAttribute(std::span<const int>(canvas.selection()), "text",
+                                    text_edit.text());
+        canvas.update();
+    });
+    x_edit.textChanged.connect([&] {
+        if (syncing || canvas.selection().empty()) {
+            return;
+        }
+        (void)designer.setAttribute(std::span<const int>(canvas.selection()), "x", x_edit.text());
+        canvas.update();
+    });
+    y_edit.textChanged.connect([&] {
+        if (syncing || canvas.selection().empty()) {
+            return;
+        }
+        (void)designer.setAttribute(std::span<const int>(canvas.selection()), "y", y_edit.text());
+        canvas.update();
+    });
+
+    save.clicked.connect([&] {
+        const aurora::Status result = designer.save(form_path);
+        status.setText(result ? "Saved " + form_path.string()
+                              : "Save failed: " + result.error().message);
+    });
+
+    window.show();
+    return application.run();
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    try {
+        return run(argc, argv);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "designer_editor: %s\n", error.what());
+        return 2;
+    }
+}

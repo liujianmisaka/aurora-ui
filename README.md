@@ -11,7 +11,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **状态**：`v0.5.0`，P0–P5 代码级目标已完成；P6 工具链与生态进行中（资源编译器、设计器编辑模型、VS Code 语法/snippets、应用模板、MSIX、包管理辅助、安全审计）。外部实机 Narrator/NVDA、真实 DPI/Windows 11/多 GPU 矩阵仍建议发布前补测。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
+> **状态**：`v0.5.0`，P0–P6 代码级目标已完成：设计器/资源编译器/VS Code 模板与调试配置/安装器与 MSIX/ABI 与包管理/文档/安全审计。外部实机 Narrator/NVDA、真实 DPI/Windows 11/多 GPU 矩阵仍建议发布前补测。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
 
 ## 目录
 
@@ -91,7 +91,7 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，单元测试 261 用例 / 2110 checks、CTest 16/16 全绿，gallery 截图人工审查通过。版本：`v0.5.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，单元测试 261 用例 / 2110 checks、CTest 17/17 全绿，gallery 截图人工审查通过。版本：`v0.5.0`。
 
 ## 环境要求
 
@@ -603,7 +603,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/19-P4-发布矩阵.md](docs/19-P4-发布矩阵.md) | P4 发布检查矩阵与安装脚本用法 |
 | [docs/20-P4-外部验收指南.md](docs/20-P4-外部验收指南.md) | Narrator/NVDA、DPI、GPU、Windows 版本人工验收步骤 |
 | [docs/21-P4-验收报告.md](docs/21-P4-验收报告.md) | P4 本机自动化结果、功能矩阵与外部清单 |
-| [docs/22-P5-进度.md](docs/22-P5-进度.md) | P5 高级控件、HTTP/SQLite、媒体/WebView、OLE、资源、插件进度 |\n| [docs/23-P5-验收报告.md](docs/23-P5-验收报告.md) | P5 自动化结果与功能矩阵 |\n| [docs/24-P6-快速上手.md](docs/24-P6-快速上手.md) | P6 模板、资源编译器、MSIX、安全审计 |\n| [docs/25-P6-ABI与包管理.md](docs/25-P6-ABI与包管理.md) | P6 ABI/依赖/包管理策略 |\n| [docs/26-P6-进度.md](docs/26-P6-进度.md) | P6 工具链与生态进度 |
+| [docs/22-P5-进度.md](docs/22-P5-进度.md) | P5 高级控件、HTTP/SQLite、媒体/WebView、OLE、资源、插件进度 |\n| [docs/23-P5-验收报告.md](docs/23-P5-验收报告.md) | P5 自动化结果与功能矩阵 |\n| [docs/24-P6-快速上手.md](docs/24-P6-快速上手.md) | P6 模板、资源编译器、MSIX、安全审计 |\n| [docs/25-P6-ABI与包管理.md](docs/25-P6-ABI与包管理.md) | P6 ABI/依赖/包管理策略 |\n| [docs/26-P6-进度.md](docs/26-P6-进度.md) | P6 工具链与生态进度 |\n| [docs/27-P6-验收报告.md](docs/27-P6-验收报告.md) | P6 自动化结果与功能矩阵 |
 
 ## 脚本
 
@@ -634,6 +634,8 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
+
 
 
 

@@ -28,6 +28,10 @@ if(TARGET designer_preview)
             --screenshot "${CMAKE_BINARY_DIR}/designer-preview.png")
     set_tests_properties(aurora_designer_preview PROPERTIES LABELS "tool")
 endif()
+if(TARGET designer_editor)
+    add_test(NAME aurora_designer_editor_tool COMMAND $<TARGET_FILE:designer_editor> --self-test)
+    set_tests_properties(aurora_designer_editor_tool PROPERTIES LABELS "tool")
+endif()
 
 # OLE clipboard smoke test runs in its own process to isolate OLE global state
 # from D2D/UI tests.
