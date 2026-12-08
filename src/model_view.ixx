@@ -210,6 +210,13 @@ public:
     // Header click sorting (calls TableModel::sort and emits sortChanged).
     void setSortingEnabled(bool enabled);
 
+    // Header drag-and-drop column reordering. Disabled by default; when
+    // enabled, dragging a header cell calls moveColumn() on release.
+    void setColumnReorderEnabled(bool enabled);
+    [[nodiscard]] bool isColumnReorderEnabled() const noexcept {
+        return column_reorder_enabled_;
+    }
+
     // Per-column widths. Unset columns share the remaining width equally.
     void setColumnWidth(int column, float width);
 
@@ -261,6 +268,10 @@ public:
 protected:
 
     void mousePressEvent(MouseEvent& event) override;
+
+    void mouseMoveEvent(MouseEvent& event) override;
+
+    void mouseReleaseEvent(MouseEvent& event) override;
 
     void mouseDoubleClickEvent(MouseEvent& event) override;
 
@@ -337,6 +348,14 @@ private:
     int edit_column_ = -1;
 
     bool sorting_enabled_ = false;
+
+    bool column_reorder_enabled_ = false;
+
+    int drag_visual_column_ = -1;
+
+    float drag_start_x_ = 0.0f;
+
+    bool dragging_column_ = false;
 
     int sort_column_ = -1;
 

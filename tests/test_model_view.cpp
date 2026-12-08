@@ -627,3 +627,34 @@ TEST_CASE("table_view.frozen_columns_horizontal") {
     CHECK_EQ(table.horizontalOffset(), 150.0f);
     REQUIRE(!window.renderToImage(1.0f).isNull());
 }
+
+TEST_CASE("table_view.drag_column_reorder") {
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({20.0f, 20.0f, 420.0f, 200.0f});
+    class DragModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 3; }
+        [[nodiscard]] int columnCount() const override { return 3; }
+        [[nodiscard]] std::string cellText(int row, int column) const override {
+            return std::to_string(row) + ":" + std::to_string(column);
+        }
+        [[nodiscard]] std::string headerText(int column) const override {
+            return "H" + std::to_string(column);
+        }
+    };
+    table.setModel(std::make_shared<DragModel>());
+    table.setColumnWidth(0, 100.0f);
+    table.setColumnWidth(1, 100.0f);
+    table.setColumnWidth(2, 100.0f);
+    table.setColumnReorderEnabled(true);
+    REQUIRE(table.columnOrder() == std::vector<int>({0, 1, 2}));
+    const ui::Point start = table.mapToWindow({10.0f, 10.0f});
+    const ui::Point end = table.mapToWindow({250.0f, 10.0f});
+    window.dispatchMousePress(start);
+    window.dispatchMouseMove(end);
+    window.dispatchMouseRelease(end);
+    const std::vector<int> order = table.columnOrder();
+    CHECK(order != std::vector<int>({0, 1, 2}));
+    CHECK_EQ(order.size(), 3u);
+}

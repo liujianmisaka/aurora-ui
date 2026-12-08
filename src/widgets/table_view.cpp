@@ -49,6 +49,14 @@ void TableView::setSortingEnabled(bool enabled) {
     }
 }
 
+void TableView::setColumnReorderEnabled(bool enabled) {
+    column_reorder_enabled_ = enabled;
+    if (!enabled) {
+        drag_visual_column_ = -1;
+        dragging_column_ = false;
+    }
+}
+
 void TableView::setEditable(bool editable) {
     editable_ = editable;
     if (!editable_) {
@@ -543,6 +551,17 @@ void TableView::paintEvent(PaintEvent& event) {
 }
 
 void TableView::mousePressEvent(MouseEvent& event) {
+    if (column_reorder_enabled_ && model_ != nullptr &&
+        event.position().y < kHeaderHeight) {
+        const int visual = visualColumnAtX(event.position().x);
+        if (visual >= 0) {
+            drag_visual_column_ = visual;
+            drag_start_x_ = event.position().x;
+            dragging_column_ = false;
+            event.accept();
+            return;
+        }
+    }
     if (sorting_enabled_ && model_ != nullptr && event.position().y < kHeaderHeight) {
         const int visual = visualColumnAtX(event.position().x);
         if (visual < 0) {
@@ -569,6 +588,33 @@ void TableView::mousePressEvent(MouseEvent& event) {
         event.accept();
     }
     Widget::mousePressEvent(event);
+}
+
+void TableView::mouseMoveEvent(MouseEvent& event) {
+    if (drag_visual_column_ >= 0) {
+        if (std::abs(event.position().x - drag_start_x_) > 6.0f) {
+            dragging_column_ = true;
+        }
+        event.accept();
+        return;
+    }
+    Widget::mouseMoveEvent(event);
+}
+
+void TableView::mouseReleaseEvent(MouseEvent& event) {
+    if (drag_visual_column_ >= 0) {
+        if (dragging_column_) {
+            const int target = visualColumnAtX(event.position().x);
+            if (target >= 0 && target != drag_visual_column_) {
+                moveColumn(drag_visual_column_, target);
+            }
+        }
+        drag_visual_column_ = -1;
+        dragging_column_ = false;
+        event.accept();
+        return;
+    }
+    Widget::mouseReleaseEvent(event);
 }
 
 void TableView::mouseDoubleClickEvent(MouseEvent& event) {
