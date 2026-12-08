@@ -61,9 +61,61 @@ bool hasPattern(IUIAutomation* automation, IUIAutomationElement* root, const wch
     return SUCCEEDED(pattern_result) && provider != nullptr;
 }
 
-bool hasSelectedText(IUIAutomation* automation, IUIAutomationElement* root,
-                     const wchar_t* name) {
+IUIAutomationElement* findElementByName(IUIAutomation* automation,
+                                         IUIAutomationElement* root,
+                                         const wchar_t* name) {
     IUIAutomationCondition* condition = nullptr;
+    VARIANT value;
+    ::VariantInit(&value);
+    value.vt = VT_BSTR;
+    value.bstrVal = ::SysAllocString(name);
+    const HRESULT condition_result =
+        automation->CreatePropertyCondition(UIA_NamePropertyId, value, &condition);
+    ::VariantClear(&value);
+    if (FAILED(condition_result) || condition == nullptr) {
+        return nullptr;
+    }
+    IUIAutomationElement* element = nullptr;
+    const HRESULT find_result =
+        root->FindFirst(TreeScope_Descendants, condition, &element);
+    condition->Release();
+    return FAILED(find_result) ? nullptr : element;
+}
+
+bool focusWalk(IUIAutomation* automation, IUIAutomationElement* root) {
+    const wchar_t* names[] = {L"Audit button",  L"Audit textbox", L"Audit textarea",
+                              L"Audit list",    L"Audit table",   L"Audit tree",
+                              L"Audit scroll",  L"Audit combo",   L"Audit rich text"};
+    for (const wchar_t* name : names) {
+        IUIAutomationElement* element = findElementByName(automation, root, name);
+        if (element == nullptr) {
+            return false;
+        }
+        const HRESULT focus_result = element->SetFocus();
+        element->Release();
+        if (FAILED(focus_result)) {
+            return false;
+        }
+        IUIAutomationElement* focused = nullptr;
+        if (FAILED(automation->GetFocusedElement(&focused)) || focused == nullptr) {
+            return false;
+        }
+        BSTR focused_name = nullptr;
+        (void)focused->get_CurrentName(&focused_name);
+        const bool matches = focused_name != nullptr && std::wcscmp(focused_name, name) == 0;
+        if (focused_name != nullptr) {
+            ::SysFreeString(focused_name);
+        }
+        focused->Release();
+        if (!matches) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool hasSelectedText(IUIAutomation* automation, IUIAutomationElement* root,
+                     const wchar_t* name) {    IUIAutomationCondition* condition = nullptr;
     VARIANT value;
     ::VariantInit(&value);
     value.vt = VT_BSTR;
@@ -170,6 +222,7 @@ int runAudit(aurora::Window& window) {
                       __uuidof(IUIAutomationTextPattern)));
     report(result, "rich text selection",
            hasSelectedText(automation, root, L"Audit rich text"));
+    report(result, "focus traversal", focusWalk(automation, root));
     root->Release();
     automation->Release();
     std::printf("\n%d checks, %d failures\n", result.checks, result.failures);
