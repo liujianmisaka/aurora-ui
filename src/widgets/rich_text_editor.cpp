@@ -682,9 +682,23 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
             }
             line_segments.push_back(&segment);
         }
-        if (right_to_left) {
-            std::reverse(line_segments.begin(), line_segments.end());
+        std::vector<std::string_view> run_texts;
+        run_texts.reserve(runs_.size());
+        for (const TextRun& run : runs_) {
+            run_texts.push_back(run.text);
         }
+        const std::vector<int> visual_order = bidiRunOrder(run_texts, effective);
+        std::vector<int> rank(runs_.size(), 0);
+        for (std::size_t position = 0; position < visual_order.size(); ++position) {
+            rank[static_cast<std::size_t>(visual_order[position])] = static_cast<int>(position);
+        }
+        std::stable_sort(line_segments.begin(), line_segments.end(),
+                         [&](const RichSegment* left, const RichSegment* right) {
+                             const auto index_of = [&](const RichSegment* segment) {
+                                 return static_cast<std::size_t>(segment->run - runs_.data());
+                             };
+                             return rank[index_of(left)] < rank[index_of(right)];
+                         });
         for (const RichSegment* segment_pointer : line_segments) {
             const RichSegment& segment = *segment_pointer;
             const int segment_start = segment.absolute_start;

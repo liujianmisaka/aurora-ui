@@ -877,3 +877,24 @@ TEST_CASE("controls.rich_text_label_multi_run_bidi") {
     }
     CHECK(dark > 0);
 }
+
+TEST_CASE("controls.rich_text_editor_rtl_three_runs") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({20.0f, 20.0f, 400.0f, 60.0f});
+    editor.setRuns({ui::TextRun{.text = "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7"},
+                    ui::TextRun{.text = " ABC "},
+                    ui::TextRun{.text = "\xD7\x90\xD7\x91\xD7\x92"}});
+    editor.setTextDirection(ui::TextDirection::RightToLeft);
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    int dark = 0;
+    for (int y = 20; y < 80; ++y) {
+        for (int x = 20; x < 420; ++x) {
+            if (image.pixelAt(x, y).r < 128) {
+                ++dark;
+            }
+        }
+    }
+    CHECK(dark > 0);
+}
