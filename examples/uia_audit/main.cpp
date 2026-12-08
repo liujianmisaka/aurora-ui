@@ -131,11 +131,14 @@ int runAudit(aurora::Window& window) {
 int main(int argc, char** argv) {
     bool interactive = false;
     bool high_contrast = false;
+    std::filesystem::path screenshot;
     for (int index = 1; index < argc; ++index) {
         if (std::string_view(argv[index]) == "--interactive") {
             interactive = true;
         } else if (std::string_view(argv[index]) == "--high-contrast") {
             high_contrast = true;
+        } else if (std::string_view(argv[index]) == "--screenshot" && index + 1 < argc) {
+            screenshot = std::filesystem::path(argv[++index]);
         }
     }
 
@@ -194,6 +197,14 @@ int main(int argc, char** argv) {
 
         window.show();
         (void)application.processEvents();
+        if (!screenshot.empty()) {
+            const aurora::Image image = window.renderToImage(1.0f);
+            if (const aurora::Status saved = image.savePng(screenshot); !saved) {
+                std::fprintf(stderr, "screenshot failed: %s\n", saved.error().message.c_str());
+                return 1;
+            }
+            std::printf("screenshot=%s\n", screenshot.string().c_str());
+        }
         if (interactive) {
             std::printf("Window shown. Start Narrator (Win+Ctrl+Enter) or NVDA, then press Enter here to finish.\n");
             (void)std::getchar();
@@ -205,6 +216,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 }
+
 
 
 

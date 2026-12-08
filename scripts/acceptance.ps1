@@ -35,7 +35,8 @@ function Run-Capture([string]$label, [string]$exe, [string[]]$arguments = @()) {
 $results = [System.Collections.Generic.List[object]]::new()
 $results.Add((Run-Capture 'system_info' (Resolve-Tool 'system_info.exe')))
 $results.Add((Run-Capture 'uia_audit' (Resolve-Tool 'uia_audit.exe')))
-$results.Add((Run-Capture 'uia_audit --high-contrast' (Resolve-Tool 'uia_audit.exe') @('--high-contrast')))
+$contrast_screenshot = Join-Path $build 'acceptance-high-contrast.png'
+$results.Add((Run-Capture 'uia_audit --high-contrast' (Resolve-Tool 'uia_audit.exe') @('--high-contrast', '--screenshot', $contrast_screenshot)))
 $results.Add((Run-Capture 'render_benchmark' (Resolve-Tool 'render_benchmark.exe')))
 $results.Add((Run-Capture 'aurora_tests' (Resolve-Tool 'aurora_tests.exe')))
 
@@ -45,6 +46,7 @@ $lines.Add('# Aurora UI P4 acceptance report')
 $lines.Add('')
 $lines.Add("Generated: $([DateTime]::UtcNow.ToString('o'))")
 $lines.Add("BuildDir: $build")
+$lines.Add("High-contrast screenshot: $contrast_screenshot")
 $lines.Add("Automated checks failed: $($failed.Count)")
 $lines.Add('')
 $lines.Add('## Automated results')
