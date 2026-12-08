@@ -11,3 +11,7 @@ if(TARGET uia_audit)
 endif()
 
 aurora_add_console_example(render_benchmark render_benchmark/main.cpp)
+aurora_add_console_example(system_info system_info/main.cpp)
+if(TARGET system_info)
+    target_link_libraries(system_info PRIVATE shcore)
+endif()
