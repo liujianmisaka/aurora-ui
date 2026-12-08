@@ -70,5 +70,14 @@ private:
     bool initialized_ = false;
 };
 
+// OLE clipboard text object (CF_UNICODETEXT via IDataObject). Requires an
+// OleScope (or equivalent OLE initialization) on the calling thread.
+class OleClipboard {
+public:
+    static bool setText(std::string_view text);
+    static std::optional<std::string> text();
+    static void clear();
+};
+
 }  // namespace aurora
 }

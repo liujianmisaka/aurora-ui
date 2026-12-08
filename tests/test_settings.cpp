@@ -198,3 +198,44 @@ TEST_CASE("settings.com_ptr") {
     CHECK(detached == &object);
     CHECK(pointer.get() == nullptr);
 }
+
+
+TEST_CASE("settings.plugin_manager_hot_reload") {
+    ui::PluginManager manager;
+    const std::filesystem::path path(L"kernel32.dll");
+    const ui::Result<ui::Plugin*> loaded = manager.load(path);
+    REQUIRE(loaded.has_value());
+    CHECK_EQ(manager.count(), 1u);
+    const ui::Result<ui::Plugin*> reloaded = manager.reload(path);
+    REQUIRE(reloaded.has_value());
+    CHECK_EQ(manager.count(), 1u);
+    CHECK(manager.unload(path));
+    CHECK_EQ(manager.count(), 0u);
+}
+
+
+
+
+
+TEST_CASE("settings.plugin_host_resolve") {
+    const std::filesystem::path directory = "aurora-p5-plugin-manifests";
+    std::error_code error;
+    std::filesystem::remove_all(directory, error);
+    std::filesystem::create_directories(directory, error);
+    REQUIRE(!error);
+    {
+        std::ofstream stream(directory / "core.plugin.json", std::ios::binary | std::ios::trunc);
+        stream << "name=core\nversion=1.0.0\nabi=1\n";
+    }
+    {
+        std::ofstream stream(directory / "ui.plugin.json", std::ios::binary | std::ios::trunc);
+        stream << "name=ui\nversion=1.0.0\nabi=1\ndependencies=core>=1.0.0\n";
+    }
+    const ui::PluginHost host(directory);
+    const auto order = host.resolveAll();
+    REQUIRE(order.has_value());
+    CHECK_EQ(order->size(), 2u);
+    CHECK_EQ(order->at(0), std::string("core"));
+    CHECK_EQ(order->at(1), std::string("ui"));
+    std::filesystem::remove_all(directory, error);
+}

@@ -376,6 +376,27 @@ private:
     std::vector<Plugin> plugins_;
 };
 
+// Directory-based plugin host: scans `*.plugin.json` manifests, resolves
+// dependencies/versions and loads the matching DLLs in dependency order.
+class PluginHost {
+public:
+    explicit PluginHost(std::filesystem::path directory);
+
+    Result<std::vector<std::string>> loadAll();
+    Result<std::vector<std::string>> reloadAll();
+
+    // Resolves manifest dependency order without loading DLLs.
+    Result<std::vector<std::string>> resolveAll() const;
+
+    [[nodiscard]] const std::filesystem::path& directory() const noexcept { return directory_; }
+    [[nodiscard]] std::size_t count() const noexcept { return manager_.count(); }
+    [[nodiscard]] Plugin* at(std::size_t index) noexcept { return manager_.at(index); }
+
+private:
+    std::filesystem::path directory_;
+    PluginManager manager_;
+};
+
 // Page geometry for print pagination/preview (pixels at 96 DPI).
 struct PrintPageSettings {
     Size page_size{794.0f, 1123.0f};  // A4 portrait at 96 DPI
