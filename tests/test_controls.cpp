@@ -1417,3 +1417,26 @@ TEST_CASE("controls.color_picker_button") {
     button.closePopup();
     CHECK(!button.isPopupOpen());
 }
+
+TEST_CASE("controls.webview2_widget") {
+    ui::Window window(makeOptions());
+    auto& webview = window.content().emplaceChild<ui::WebView>();
+    webview.setGeometry({20.0f, 20.0f, 320.0f, 200.0f});
+    if (!webview.isAvailable()) {
+        CHECK(!webview.isReady());
+        return;
+    }
+    window.show();
+    auto* application = ui::Application::instance();
+    REQUIRE(application != nullptr);
+    webview.setHtml("<html><body><h1>WebView2</h1></body></html>");
+    for (int attempt = 0; attempt < 150 && !webview.isReady(); ++attempt) {
+        (void)application->processEvents();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    CHECK(webview.isReady());
+    CHECK(webview.isAvailable());
+    webview.navigate("about:blank");
+    (void)application->processEvents();
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+}

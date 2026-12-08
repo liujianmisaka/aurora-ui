@@ -142,6 +142,39 @@ target_link_libraries(aurora PUBLIC
     winmm
     msimg32)
 
+# Optional WebView2 SDK. The SDK is not vendored; point AURORA_WEBVIEW2_ROOT at
+# a WebView2 NuGet/vcpkg native SDK directory (containing include/WebView2.h and
+# x64/WebView2Loader.dll.lib). Auto-detects the NuGet cache when available.
+set(AURORA_WEBVIEW2_ROOT "" CACHE PATH "WebView2 SDK native root (include/WebView2.h, x64)")
+if(NOT AURORA_WEBVIEW2_ROOT)
+    file(GLOB _aurora_webview2_nuget
+        "$ENV{USERPROFILE}/.nuget/packages/microsoft.web.webview2/*/build/native")
+    if(_aurora_webview2_nuget)
+        list(SORT _aurora_webview2_nuget)
+        list(GET _aurora_webview2_nuget -1 AURORA_WEBVIEW2_ROOT)
+    endif()
+endif()
+if(AURORA_WEBVIEW2_ROOT)
+    find_path(AURORA_WEBVIEW2_INCLUDE_DIR WebView2.h
+        PATHS "${AURORA_WEBVIEW2_ROOT}/include" NO_DEFAULT_PATH)
+    find_library(AURORA_WEBVIEW2_LOADER_LIB WebView2Loader.dll
+        PATHS "${AURORA_WEBVIEW2_ROOT}/x64" NO_DEFAULT_PATH)
+    find_file(AURORA_WEBVIEW2_LOADER_DLL WebView2Loader.dll
+        PATHS "${AURORA_WEBVIEW2_ROOT}/x64" NO_DEFAULT_PATH)
+    if(AURORA_WEBVIEW2_INCLUDE_DIR AND AURORA_WEBVIEW2_LOADER_LIB AND AURORA_WEBVIEW2_LOADER_DLL)
+        target_include_directories(aurora PRIVATE "${AURORA_WEBVIEW2_INCLUDE_DIR}")
+        target_link_libraries(aurora PUBLIC "${AURORA_WEBVIEW2_LOADER_LIB}")
+        target_compile_definitions(aurora PRIVATE AURORA_HAS_WEBVIEW2=1)
+        add_custom_command(TARGET aurora POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${AURORA_WEBVIEW2_LOADER_DLL}" "${CMAKE_BINARY_DIR}/bin/WebView2Loader.dll")
+        install(FILES "${AURORA_WEBVIEW2_LOADER_DLL}" DESTINATION bin)
+        message(STATUS "WebView2 SDK enabled: ${AURORA_WEBVIEW2_ROOT}")
+    else()
+        message(STATUS "WebView2 SDK root set but incomplete: ${AURORA_WEBVIEW2_ROOT}")
+    endif()
+endif()
+
 set_target_properties(aurora PROPERTIES OUTPUT_NAME aurora)
 if(AURORA_TOOLING_ONLY)
     set_target_properties(aurora PROPERTIES CXX_SCAN_FOR_MODULES OFF)
