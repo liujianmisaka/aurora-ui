@@ -1404,3 +1404,16 @@ TEST_CASE("controls.document_host") {
     REQUIRE(!window.renderToImage(1.0f).isNull());
     (void)connection;
 }
+
+TEST_CASE("controls.color_picker_button") {
+    ui::Window window(makeOptions());
+    auto& button = window.content().emplaceChild<ui::ColorPickerButton>();
+    button.setGeometry({20.0f, 20.0f, 180.0f, 36.0f});
+    button.setColor({10, 20, 30});
+    CHECK_EQ(static_cast<int>(button.color().r), 10);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    button.openPopup();
+    CHECK(button.isPopupOpen());
+    button.closePopup();
+    CHECK(!button.isPopupOpen());
+}

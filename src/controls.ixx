@@ -957,6 +957,33 @@ private:
     Color current_;
 };
 
+// Drop-down color button: opens a ColorPicker in a borderless popup.
+class ColorPickerButton final : public Widget {
+public:
+    ColorPickerButton();
+    ~ColorPickerButton() override;
+
+    void setColor(Color color);
+    [[nodiscard]] Color color() const noexcept { return color_; }
+
+    [[nodiscard]] bool isPopupOpen() const noexcept;
+    void openPopup();
+    void closePopup();
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+    Signal<void(Color)> colorChanged;
+
+protected:
+    void mousePressEvent(MouseEvent& event) override;
+
+private:
+    Color color_{255, 255, 255};
+    std::unique_ptr<Window> popup_;
+    ColorPicker* picker_ = nullptr;
+};
+
 enum class ChartType : std::uint8_t { Line, Bar };
 
 // Lightweight chart for dashboards: single data series, line or bar.
