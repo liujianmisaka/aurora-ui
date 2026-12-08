@@ -730,6 +730,10 @@ TEST_CASE("uia.screen_reader_audit") {
     combo.setName("Audit combo");
     combo.addItem("choice");
     combo.setGeometry({170.0f, 205.0f, 120.0f, 28.0f});
+    auto& rich = window.content().emplaceChild<ui::RichTextEditor>();
+    rich.setName("Audit rich");
+    rich.setRuns({ui::TextRun{.text = "rich"}});
+    rich.setGeometry({300.0f, 205.0f, 50.0f, 28.0f});
 
     IUIAutomation* automation = nullptr;
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
@@ -764,8 +768,10 @@ TEST_CASE("uia.screen_reader_audit") {
         CHECK(has_pattern(L"Audit tree", UIA_SelectionPatternId, __uuidof(IUIAutomationSelectionPattern)));
         CHECK(has_pattern(L"Audit scroll", UIA_ScrollPatternId, __uuidof(IUIAutomationScrollPattern)));
         CHECK(has_pattern(L"Audit combo", UIA_ExpandCollapsePatternId, __uuidof(IUIAutomationExpandCollapsePattern)));
+        CHECK(has_pattern(L"Audit rich", UIA_TextPatternId, __uuidof(IUIAutomationTextPattern)));
         root->Release();
     }
     automation->Release();
 }
+
 
