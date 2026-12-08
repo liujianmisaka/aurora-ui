@@ -236,3 +236,40 @@ TEST_CASE("text.auto_rtl_label") {
 }
 
 
+
+TEST_CASE("text.complex_scripts_render") {
+    aurora::WindowOptions options{
+        .title = "Complex scripts", .size = {480.0f, 220.0f},
+        .minimumSize = {320.0f, 200.0f}, .resizable = false, .centered = false,
+        .startMaximized = false, .darkTitleBar = false,
+        .frame = aurora::WindowFrame::Standard, .topMost = false, .toolWindow = true,
+    };
+    aurora::Window window(options);
+    struct Sample {
+        const char* text;
+        float y;
+    };
+    const Sample samples[] = {
+        {"\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7", 10.0f},
+        {"\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", 55.0f},
+        {"\xE0\xA4\xA8\xE0\xA4\xAE\xE0\xA4\xB8\xE0\xA5\x8D\xE0\xA4\xA4\xE0\xA5\x87", 100.0f},
+        {"\xE0\xB8\xAA\xE0\xB8\xA7\xE0\xB8\xB1\xE0\xB8\xAA\xE0\xB8\x94\xE0\xB8\xB5", 145.0f},
+    };
+    for (const Sample& sample : samples) {
+        auto& label = window.content().emplaceChild<aurora::Label>(sample.text);
+        label.setGeometry({20.0f, sample.y, 400.0f, 30.0f});
+    }
+    const aurora::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    for (const Sample& sample : samples) {
+        int dark = 0;
+        for (int y = static_cast<int>(sample.y); y < static_cast<int>(sample.y) + 30; ++y) {
+            for (int x = 20; x < 420; ++x) {
+                if (image.pixelAt(x, y).r < 128) {
+                    ++dark;
+                }
+            }
+        }
+        CHECK(dark > 0);
+    }
+}
