@@ -1,7 +1,7 @@
-window "Aurora UI Designer Preview" 640 420
-label "Name" 24 24 100 24
-textbox "Ada Lovelace" 130 24 240 28
-label "Role" 24 68 100 24
-textbox "Engineer" 130 68 240 28
-button "Apply" 130 116 100 32
-button "Cancel" 240 116 100 32
+panel name=root title="Aurora UI Designer Preview" width=640 height=420
+  label text="Name" x=24 y=24 width=100 height=24
+  textbox text="Ada Lovelace" x=130 y=24 width=240 height=28
+  label text="Role" x=24 y=68 width=100 height=24
+  textbox text="Engineer" x=130 y=68 width=240 height=28
+  button text="Apply" x=130 y=116 width=100 height=32
+  button text="Cancel" x=240 y=116 width=100 height=32

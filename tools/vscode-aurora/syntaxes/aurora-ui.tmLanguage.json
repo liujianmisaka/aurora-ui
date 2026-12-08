@@ -1,0 +1,9 @@
+{
+  "scopeName": "source.aurora-ui",
+  "patterns": [
+    { "match": "^\\s*#.*$", "name": "comment.line.number-sign.aurora-ui" },
+    { "match": "\\b(panel|label|button|checkbox|textbox|textarea|slider|progress|chart|colorpicker|richtextlabel)\\b", "name": "keyword.control.aurora-ui" },
+    { "match": "\\b(name|text|placeholder|title|x|y|width|height|min|max|value|values|dependencies)\\s*=", "name": "variable.other.property.aurora-ui" },
+    { "match": "\"([^\"\\\\]|\\\\.)*\"", "name": "string.quoted.double.aurora-ui" }
+  ]
+}

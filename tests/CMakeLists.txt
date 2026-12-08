@@ -16,6 +16,19 @@ foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
 endforeach()
 add_test(NAME aurora_tests COMMAND aurora_tests)
 
+# P6 tooling smoke tests (targets are created by examples/).
+if(TARGET resource_compiler)
+    add_test(NAME aurora_resource_compiler_tool COMMAND $<TARGET_FILE:resource_compiler> --self-test)
+    set_tests_properties(aurora_resource_compiler_tool PROPERTIES LABELS "tool")
+endif()
+if(TARGET designer_preview)
+    add_test(NAME aurora_designer_preview
+        COMMAND $<TARGET_FILE:designer_preview>
+            --form "${CMAKE_SOURCE_DIR}/examples/designer_preview/form.aurora.ui"
+            --screenshot "${CMAKE_BINARY_DIR}/designer-preview.png")
+    set_tests_properties(aurora_designer_preview PROPERTIES LABELS "tool")
+endif()
+
 # OLE clipboard smoke test runs in its own process to isolate OLE global state
 # from D2D/UI tests.
 add_executable(aurora_ole_clipboard_test "${CMAKE_CURRENT_SOURCE_DIR}/ole_clipboard_test.cpp")

@@ -1489,3 +1489,34 @@ TEST_CASE("controls.video_player") {
     CHECK(!player.isOpen());
     std::filesystem::remove(path);
 }
+
+TEST_CASE("controls.ui_designer_model") {
+    const std::string source =
+        "panel name=root width=400 height=200\n"
+        "  label text=\"Hello\" x=10 y=10 width=120 height=24\n";
+    auto resource = ui::UiResource::parse(source);
+    REQUIRE(resource.has_value());
+    ui::UiDesigner designer(std::move(*resource));
+    const int child_path[] = {0};
+    REQUIRE(designer.moveNode(child_path, 10.0f, 20.0f).has_value());
+    CHECK_EQ(designer.nodeAt(child_path)->attribute("x"), std::string("20"));
+    CHECK_EQ(designer.nodeAt(child_path)->attribute("y"), std::string("30"));
+    REQUIRE(designer.setAttribute(child_path, "text", "Edited").has_value());
+    CHECK_EQ(designer.nodeAt(child_path)->attribute("text"), std::string("Edited"));
+    ui::UiNode added;
+    added.type = "button";
+    added.attributes["text"] = "OK";
+    REQUIRE(designer.addChild({}, std::move(added)).has_value());
+    CHECK_EQ(designer.resource().root().children.size(), 2u);
+    const int remove_path[] = {1};
+    REQUIRE(designer.removeNode(remove_path).has_value());
+    CHECK_EQ(designer.resource().root().children.size(), 1u);
+
+    const std::filesystem::path path = "aurora-p5-designer.ui";
+    REQUIRE(designer.save(path).has_value());
+    const auto reloaded = ui::UiResource::load(path);
+    REQUIRE(reloaded.has_value());
+    CHECK_EQ(reloaded->root().children.size(), 1u);
+    CHECK_EQ(reloaded->root().children[0].attribute("text"), std::string("Edited"));
+    std::filesystem::remove(path);
+}

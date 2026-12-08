@@ -1,0 +1,32 @@
+{
+  "name": "aurora-ui-tools",
+  "displayName": "Aurora UI Tools",
+  "description": "Aurora UI .aurora.ui language support, snippets and task templates",
+  "version": "0.1.0",
+  "publisher": "aurora-ui",
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Programming Languages", "Snippets"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "aurora-ui",
+        "aliases": ["Aurora UI", "aurora-ui"],
+        "extensions": [".aurora.ui", ".auroraui"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "aurora-ui",
+        "scopeName": "source.aurora-ui",
+        "path": "./syntaxes/aurora-ui.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "aurora-ui",
+        "path": "./snippets/aurora-ui.json"
+      }
+    ]
+  }
+}

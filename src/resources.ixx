@@ -45,10 +45,35 @@ public:
     static Status compileFile(const std::filesystem::path& input,
                               const std::filesystem::path& output);
 
+    // Serializes a node tree back to `.aurora.ui` text.
+    static std::string serialize(const UiNode& node);
+
     [[nodiscard]] const UiNode& root() const noexcept { return root_; }
 
 private:
+    friend class UiDesigner;
     UiNode root_;
+};
+
+// Editing model used by the designer: attribute/geometry updates, node
+// insertion/removal and serialization back to `.aurora.ui`.
+class UiDesigner {
+public:
+    explicit UiDesigner(UiResource resource);
+
+    [[nodiscard]] const UiResource& resource() const noexcept { return resource_; }
+    [[nodiscard]] UiNode* nodeAt(std::span<const int> path);
+    [[nodiscard]] const UiNode* nodeAt(std::span<const int> path) const;
+
+    Status setAttribute(std::span<const int> path, std::string key, std::string value);
+    Status removeAttribute(std::span<const int> path, std::string_view key);
+    Status moveNode(std::span<const int> path, float dx, float dy);
+    Status addChild(std::span<const int> parent_path, UiNode child);
+    Status removeNode(std::span<const int> path);
+    Status save(const std::filesystem::path& path) const;
+
+private:
+    UiResource resource_;
 };
 
 // Poll-based hot reload watcher for a text or compiled UI resource.
