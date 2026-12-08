@@ -7,6 +7,18 @@ import aurora;
 
 namespace {
 
+class LargeTableModel final : public aurora::TableModel {
+public:
+    [[nodiscard]] int rowCount() const override { return 100000; }
+    [[nodiscard]] int columnCount() const override { return 4; }
+    [[nodiscard]] std::string cellText(int row, int column) const override {
+        return std::to_string(row) + ":" + std::to_string(column);
+    }
+    [[nodiscard]] std::string headerText(int column) const override {
+        return "Column " + std::to_string(column);
+    }
+};
+
 int run() {
     aurora::Application application("Aurora UI Render Benchmark");
     aurora::Window window(aurora::WindowOptions{
@@ -46,6 +58,34 @@ int run() {
                     static_cast<int>(image.size().width), static_cast<int>(image.size().height),
                     milliseconds);
     }
+
+    aurora::Window table_window(aurora::WindowOptions{
+        .title = "Aurora UI 100k Table Benchmark",
+        .size = {800.0f, 600.0f},
+        .minimumSize = {320.0f, 240.0f},
+        .resizable = false,
+        .centered = false,
+        .toolWindow = true,
+    });
+    auto& table = table_window.content().emplaceChild<aurora::TableView>();
+    table.setGeometry({0.0f, 0.0f, 800.0f, 600.0f});
+    table.setModel(std::make_shared<LargeTableModel>());
+    table.setCurrentRow(99990);
+    double large_table_ms = 0.0;
+    for (int iteration = 0; iteration < 3; ++iteration) {
+        const auto start = std::chrono::steady_clock::now();
+        const aurora::Image image = table_window.renderToImage(1.0f);
+        const auto end = std::chrono::steady_clock::now();
+        const double milliseconds =
+            std::chrono::duration<double, std::milli>(end - start).count();
+        large_table_ms = iteration == 0 ? milliseconds
+                                        : std::min(large_table_ms, milliseconds);
+        if (image.isNull()) {
+            std::fprintf(stderr, "large table render failed\n");
+            return 1;
+        }
+    }
+    std::printf("large_table_rows=100000 render_ms=%.2f\n", large_table_ms);
     return 0;
 }
 
