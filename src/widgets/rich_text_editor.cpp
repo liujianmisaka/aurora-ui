@@ -279,6 +279,14 @@ std::string RichTextEditor::selectedText() const {
                             static_cast<std::size_t>(end - start));
 }
 
+int RichTextEditor::selectionStart() const {
+    return std::min(absoluteOffset(anchor_), absoluteOffset(caret_));
+}
+
+int RichTextEditor::selectionEnd() const {
+    return std::max(absoluteOffset(anchor_), absoluteOffset(caret_));
+}
+
 void RichTextEditor::setSelectionRange(int start, int end) {
     anchor_ = positionAt(start);
     caret_ = positionAt(end);

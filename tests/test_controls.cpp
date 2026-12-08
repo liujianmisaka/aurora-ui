@@ -578,6 +578,8 @@ TEST_CASE("controls.rich_text_selection_formatting") {
     editor.setSelectionRange(0, 5);
     CHECK(editor.hasSelection());
     CHECK_EQ(editor.selectedText(), std::string("Hello"));
+    CHECK_EQ(editor.selectionStart(), 0);
+    CHECK_EQ(editor.selectionEnd(), 5);
     editor.setSelectionBold(true);
     CHECK(editor.runs().size() >= 2u);
     CHECK(editor.runs().front().bold);

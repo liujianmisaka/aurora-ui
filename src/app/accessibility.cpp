@@ -2062,6 +2062,16 @@ std::wstring textOfWidget(Widget* widget) {
     if (auto* area = dynamic_cast<TextArea*>(widget); area != nullptr) {
         return utf8ToWide(area->text());
     }
+    if (auto* rich = dynamic_cast<RichTextEditor*>(widget); rich != nullptr) {
+        return utf8ToWide(rich->text());
+    }
+    if (auto* label = dynamic_cast<RichTextLabel*>(widget); label != nullptr) {
+        std::string text;
+        for (const TextRun& run : label->runs()) {
+            text += run.text;
+        }
+        return utf8ToWide(text);
+    }
     return {};
 }
 
@@ -2328,6 +2338,16 @@ public:
         if (auto* box = dynamic_cast<TextBox*>(widget_); box != nullptr) {
             start = box->selectionStartIndex();
             end = box->selectionEndIndex();
+        } else if (auto* rich = dynamic_cast<RichTextEditor*>(widget_); rich != nullptr) {
+            const std::string text = rich->text();
+            start = static_cast<int>(
+                utf8ToWide(std::string_view(text).substr(
+                               0, static_cast<std::size_t>(rich->selectionStart())))
+                    .size());
+            end = static_cast<int>(
+                utf8ToWide(std::string_view(text).substr(
+                               0, static_cast<std::size_t>(rich->selectionEnd())))
+                    .size());
         }
         *selection = ::SafeArrayCreateVector(VT_UNKNOWN, 0, 1);
         if (*selection == nullptr) {
@@ -2453,7 +2473,8 @@ public:
         } else if (pattern_id == UIA_ValuePatternId && class_name == "TextBox") {
             *provider = static_cast<IUnknown*>(new ValuePatternProvider(widget_));
         } else if (pattern_id == UIA_TextPatternId &&
-                   (class_name == "TextBox" || class_name == "TextArea")) {
+                   (class_name == "TextBox" || class_name == "TextArea" ||
+                    class_name == "RichTextEditor" || class_name == "RichTextLabel")) {
             *provider = static_cast<IUnknown*>(new TextProvider(window_, root_, widget_));
         } else if (pattern_id == UIA_ExpandCollapsePatternId && class_name == "ComboBox") {
             *provider = static_cast<IUnknown*>(new ExpandCollapsePatternProvider(widget_));

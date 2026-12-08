@@ -202,6 +202,8 @@ public:
     // Selection is expressed in UTF-8 byte offsets over the flattened text.
     [[nodiscard]] bool hasSelection() const;
     [[nodiscard]] std::string selectedText() const;
+    [[nodiscard]] int selectionStart() const;
+    [[nodiscard]] int selectionEnd() const;
     void setSelectionRange(int start, int end);
     void selectAll();
     void clearSelection();

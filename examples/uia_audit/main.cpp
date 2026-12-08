@@ -117,6 +117,9 @@ int runAudit(aurora::Window& window) {
     report(result, "combo ExpandCollapse",
            hasPattern(automation, root, L"Audit combo", UIA_ExpandCollapsePatternId,
                       __uuidof(IUIAutomationExpandCollapsePattern)));
+    report(result, "rich text Text",
+           hasPattern(automation, root, L"Audit rich text", UIA_TextPatternId,
+                      __uuidof(IUIAutomationTextPattern)));
     root->Release();
     automation->Release();
     std::printf("\n%d checks, %d failures\n", result.checks, result.failures);
@@ -184,6 +187,10 @@ int main(int argc, char** argv) {
         combo.setName("Audit combo");
         combo.addItem("choice");
         combo.setGeometry({540.0f, 190.0f, 180.0f, 30.0f});
+        auto& rich = root.emplaceChild<aurora::RichTextEditor>();
+        rich.setName("Audit rich text");
+        rich.setRuns({aurora::TextRun{.text = "rich text"}});
+        rich.setGeometry({540.0f, 250.0f, 180.0f, 60.0f});
 
         window.show();
         (void)application.processEvents();
@@ -198,5 +205,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 }
+
+
 
 
