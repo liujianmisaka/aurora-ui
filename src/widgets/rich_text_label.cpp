@@ -101,6 +101,35 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
                          false);
         return;
     }
+    bool has_image = false;
+    for (const TextRun& run : runs_) {
+        if (run.image.has_value()) {
+            has_image = true;
+            break;
+        }
+    }
+    if (!has_image && area.width > 0.0f && area.height > 0.0f) {
+        D2DRenderer renderer;
+        if (renderer.beginOffscreen(Size{area.width, area.height})) {
+            renderer.clear(Color{0, 0, 0, 0});
+            std::vector<D2DRenderer::TextDrawRun> d2d_runs;
+            d2d_runs.reserve(runs_.size());
+            for (const TextRun& run : runs_) {
+                d2d_runs.push_back(D2DRenderer::TextDrawRun{
+                    .text = run.text,
+                    .color = run.color.value_or(theme().palette.text),
+                    .bold = run.bold,
+                    .italic = run.italic});
+            }
+            renderer.drawRichText({0.0f, 0.0f, area.width, area.height}, d2d_runs, effective);
+            Image rendered = renderer.toImage();
+            renderer.end();
+            if (!rendered.isNull()) {
+                painter.drawImage(area, rendered, true);
+                return;
+            }
+        }
+    }
     const bool right_to_left = effective == TextDirection::RightToLeft;
     float x = right_to_left ? area.right() - total_width : area.x;
     std::vector<std::string_view> run_texts;
