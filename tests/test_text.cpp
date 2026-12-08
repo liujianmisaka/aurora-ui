@@ -273,3 +273,31 @@ TEST_CASE("text.complex_scripts_render") {
         CHECK(dark > 0);
     }
 }
+
+TEST_CASE("text.bidi_uba_char_order") {
+    const auto ascii = aurora::bidiCharOrderUba("abc", aurora::TextDirection::LeftToRight);
+    REQUIRE(ascii.size() == 3u);
+    CHECK_EQ(ascii[0], 0);
+    CHECK_EQ(ascii[1], 1);
+    CHECK_EQ(ascii[2], 2);
+
+    const auto arabic = aurora::bidiCharOrderUba("\xD9\x85\xD8\xB1\xD8\xAD",
+                                                  aurora::TextDirection::RightToLeft);
+    REQUIRE(arabic.size() == 3u);
+    CHECK_EQ(arabic[0], 4);
+    CHECK_EQ(arabic[1], 2);
+    CHECK_EQ(arabic[2], 0);
+
+    // "abc " + three Hebrew letters (each 2 bytes): visual = abc space then
+    // Hebrew in reverse byte order.
+    const auto mixed = aurora::bidiCharOrderUba(
+        "abc \xD7\x90\xD7\x91\xD7\x92", aurora::TextDirection::LeftToRight);
+    REQUIRE(mixed.size() == 7u);
+    CHECK_EQ(mixed[0], 0);
+    CHECK_EQ(mixed[1], 1);
+    CHECK_EQ(mixed[2], 2);
+    CHECK_EQ(mixed[3], 3);
+    CHECK_EQ(mixed[4], 8);
+    CHECK_EQ(mixed[5], 6);
+    CHECK_EQ(mixed[6], 4);
+}
