@@ -33,8 +33,7 @@ struct AuditResult {
 };
 
 bool hasPattern(IUIAutomation* automation, IUIAutomationElement* root, const wchar_t* name,
-                PATTERNID pattern, REFIID iid) {
-    IUIAutomationCondition* condition = nullptr;
+                PATTERNID pattern, REFIID iid) {    IUIAutomationCondition* condition = nullptr;
     VARIANT value;
     ::VariantInit(&value);
     value.vt = VT_BSTR;
@@ -60,6 +59,55 @@ bool hasPattern(IUIAutomation* automation, IUIAutomationElement* root, const wch
     }
     element->Release();
     return SUCCEEDED(pattern_result) && provider != nullptr;
+}
+
+bool hasSelectedText(IUIAutomation* automation, IUIAutomationElement* root,
+                     const wchar_t* name) {
+    IUIAutomationCondition* condition = nullptr;
+    VARIANT value;
+    ::VariantInit(&value);
+    value.vt = VT_BSTR;
+    value.bstrVal = ::SysAllocString(name);
+    const HRESULT condition_result =
+        automation->CreatePropertyCondition(UIA_NamePropertyId, value, &condition);
+    ::VariantClear(&value);
+    if (FAILED(condition_result) || condition == nullptr) {
+        return false;
+    }
+    IUIAutomationElement* element = nullptr;
+    const HRESULT find_result =
+        root->FindFirst(TreeScope_Descendants, condition, &element);
+    condition->Release();
+    if (FAILED(find_result) || element == nullptr) {
+        return false;
+    }
+    IUIAutomationTextPattern* pattern = nullptr;
+    const HRESULT pattern_result = element->GetCurrentPatternAs(
+        UIA_TextPatternId, __uuidof(IUIAutomationTextPattern),
+        reinterpret_cast<void**>(&pattern));
+    bool selected = false;
+    if (SUCCEEDED(pattern_result) && pattern != nullptr) {
+        IUIAutomationTextRangeArray* ranges = nullptr;
+        if (SUCCEEDED(pattern->GetSelection(&ranges)) && ranges != nullptr) {
+            int length = 0;
+            (void)ranges->get_Length(&length);
+            if (length > 0) {
+                IUIAutomationTextRange* range = nullptr;
+                if (SUCCEEDED(ranges->GetElement(0, &range)) && range != nullptr) {
+                    BSTR text = nullptr;
+                    if (SUCCEEDED(range->GetText(-1, &text)) && text != nullptr) {
+                        selected = text[0] != L'\0';
+                        ::SysFreeString(text);
+                    }
+                    range->Release();
+                }
+            }
+            ranges->Release();
+        }
+        pattern->Release();
+    }
+    element->Release();
+    return selected;
 }
 
 void report(AuditResult& result, const char* label, bool ok) {
@@ -120,6 +168,8 @@ int runAudit(aurora::Window& window) {
     report(result, "rich text Text",
            hasPattern(automation, root, L"Audit rich text", UIA_TextPatternId,
                       __uuidof(IUIAutomationTextPattern)));
+    report(result, "rich text selection",
+           hasSelectedText(automation, root, L"Audit rich text"));
     root->Release();
     automation->Release();
     std::printf("\n%d checks, %d failures\n", result.checks, result.failures);
@@ -200,6 +250,7 @@ int main(int argc, char** argv) {
         auto& rich = root.emplaceChild<aurora::RichTextEditor>();
         rich.setName("Audit rich text");
         rich.setRuns({aurora::TextRun{.text = "rich text"}});
+        rich.selectAll();
         rich.setGeometry({540.0f, 250.0f, 180.0f, 60.0f});
 
         window.show();
