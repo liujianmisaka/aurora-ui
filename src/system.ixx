@@ -65,6 +65,27 @@ private:
 
 };
 
+// Shell notification-area icon. The callback message is not exposed yet; use
+// showNotification() for balloon text and hide()/show() for lifecycle.
+class TrayIcon {
+public:
+    TrayIcon();
+    ~TrayIcon();
+
+    TrayIcon(const TrayIcon&) = delete;
+    TrayIcon& operator=(const TrayIcon&) = delete;
+
+    bool show(std::string tooltip);
+    void hide();
+    [[nodiscard]] bool isVisible() const noexcept { return visible_; }
+
+    bool showNotification(std::string title, std::string message);
+
+private:
+    void* window_ = nullptr;
+    bool visible_ = false;
+};
+
 
 
 }  // namespace aurora

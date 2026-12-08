@@ -1119,3 +1119,56 @@ TEST_CASE("controls.notification") {
     }
     CHECK(dark > 0);
 }
+
+TEST_CASE("controls.dock_container") {
+    ui::Window window(makeOptions());
+    auto& docks = window.content().emplaceChild<ui::DockContainer>();
+    docks.setGeometry({20.0f, 20.0f, 600.0f, 400.0f});
+    auto& left = docks.emplaceDock<ui::Panel>(ui::DockSide::Left, 120.0f);
+    auto& top = docks.emplaceDock<ui::Panel>(ui::DockSide::Top, 60.0f);
+    auto& fill = docks.emplaceDock<ui::Panel>(ui::DockSide::Fill);
+    CHECK_EQ(docks.dockCount(), 3u);
+    CHECK_EQ(left.geometry().width, 120.0f);
+    CHECK_EQ(top.geometry().height, 60.0f);
+    CHECK_EQ(fill.geometry().width, 479.0f);
+    CHECK_EQ(fill.geometry().height, 339.0f);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+}
+
+TEST_CASE("controls.tray_icon") {
+    ui::TrayIcon tray;
+    const bool shown = tray.show("Aurora P5");
+    if (shown) {
+        CHECK(tray.isVisible());
+        (void)tray.showNotification("Aurora", "Tray icon test");
+    }
+    tray.hide();
+    CHECK(!tray.isVisible());
+    tray.hide();
+    CHECK(!tray.isVisible());
+}
+
+TEST_CASE("controls.sqlite_database") {
+    ui::SqliteDatabase database;
+    REQUIRE(database.open(":memory:"));
+    CHECK(database.isOpen());
+    const auto schema = database.execute(
+        "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT, qty INTEGER)");
+    REQUIRE(schema.has_value());
+    const auto insert = database.execute("INSERT INTO items (name, qty) VALUES ('widget', 3)");
+    REQUIRE(insert.has_value());
+    CHECK_EQ(insert->changes, 1);
+    CHECK_EQ(insert->last_insert_rowid, 1);
+    const auto rows = database.query("SELECT id, name, qty FROM items");
+    REQUIRE(rows.has_value());
+    REQUIRE(rows->size() == 1u);
+    REQUIRE(rows->front().size() == 3u);
+    CHECK_EQ(rows->front()[0], std::string("1"));
+    CHECK_EQ(rows->front()[1], std::string("widget"));
+    CHECK_EQ(rows->front()[2], std::string("3"));
+    const auto invalid = database.execute("THIS IS NOT SQL");
+    CHECK(!invalid.has_value());
+    database.close();
+    CHECK(!database.isOpen());
+}
+

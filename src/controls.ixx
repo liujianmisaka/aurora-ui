@@ -1082,6 +1082,45 @@ private:
     NotificationSeverity severity_ = NotificationSeverity::Info;
 };
 
+enum class DockSide : std::uint8_t { Left, Top, Right, Bottom, Fill };
+
+// Fixed-extent docking container: children are arranged into edge docks or a
+// remaining fill area. Extents are DIPs; no splitter yet.
+class DockContainer final : public Widget {
+public:
+    DockContainer();
+    ~DockContainer() override;
+
+    Widget& dock(std::unique_ptr<Widget> widget, DockSide side, float extent = 160.0f);
+    void clearDocks();
+    [[nodiscard]] std::size_t dockCount() const noexcept { return entries_.size(); }
+
+    template <typename T, typename... Args>
+    T& emplaceDock(DockSide side, float extent = 160.0f, Args&&... args) {
+        auto owned = std::make_unique<T>(std::forward<Args>(args)...);
+        T& reference = *owned;
+        dock(std::move(owned), side, extent);
+        return reference;
+    }
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+protected:
+    void resizeEvent(ResizeEvent& event) override;
+
+private:
+    struct Entry {
+        Widget* widget = nullptr;
+        DockSide side = DockSide::Fill;
+        float extent = 160.0f;
+    };
+
+    void arrangeDocks();
+
+    std::vector<Entry> entries_;
+};
+
 }  // namespace aurora
 
 // ===== widgets/list_box.hpp =====
