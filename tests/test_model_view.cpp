@@ -594,3 +594,36 @@ TEST_CASE("theme.contrast_matrix") {
     check(ui::Theme::dark());
     check(ui::Theme::highContrast());
 }
+
+TEST_CASE("table_view.frozen_columns_horizontal") {
+    class FourColumnModel final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 2; }
+        [[nodiscard]] int columnCount() const override { return 4; }
+        [[nodiscard]] std::string cellText(int row, int column) const override {
+            return std::to_string(row) + ":" + std::to_string(column);
+        }
+        [[nodiscard]] std::string headerText(int column) const override {
+            return "C" + std::to_string(column);
+        }
+    };
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({0.0f, 0.0f, 250.0f, 160.0f});
+    table.setModel(std::make_shared<FourColumnModel>());
+    for (int column = 0; column < 4; ++column) {
+        table.setColumnWidth(column, 100.0f);
+    }
+    table.setFrozenColumnCount(1);
+    CHECK_EQ(table.frozenColumnCount(), 1);
+    CHECK_EQ(table.cellBounds(0, 0).x, 0.0f);
+    CHECK_EQ(table.cellBounds(0, 1).x, 100.0f);
+    table.setHorizontalOffset(50.0f);
+    CHECK_EQ(table.horizontalOffset(), 50.0f);
+    CHECK_EQ(table.cellBounds(0, 0).x, 0.0f);
+    CHECK_EQ(table.cellBounds(0, 1).x, 50.0f);
+    CHECK_EQ(table.cellBounds(0, 2).x, 150.0f);
+    table.setHorizontalOffset(999.0f);
+    CHECK_EQ(table.horizontalOffset(), 150.0f);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+}

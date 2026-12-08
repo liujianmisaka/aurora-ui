@@ -224,6 +224,14 @@ public:
 
     [[nodiscard]] std::vector<int> columnOrder() const;
 
+    // Freeze the first N visual columns and scroll the remaining columns
+    // horizontally (no scrollbar; wheel + Shift adjusts the offset).
+    void setFrozenColumnCount(int count);
+    [[nodiscard]] int frozenColumnCount() const noexcept { return frozen_columns_; }
+
+    void setHorizontalOffset(float offset);
+    [[nodiscard]] float horizontalOffset() const noexcept { return horizontal_offset_; }
+
     [[nodiscard]] bool isSortingEnabled() const noexcept { return sorting_enabled_; }
 
     [[nodiscard]] int sortColumn() const noexcept { return sort_column_; }
@@ -280,6 +288,14 @@ private:
 
     [[nodiscard]] float columnOffsetForVisual(int visual_column) const;
 
+    [[nodiscard]] float columnXForVisual(int visual_column) const;
+
+    [[nodiscard]] float frozenWidth() const;
+
+    [[nodiscard]] int visualColumnAtX(float x) const;
+
+    [[nodiscard]] float maxHorizontalOffset() const;
+
     [[nodiscard]] int modelColumnForVisual(int visual_column) const;
 
     [[nodiscard]] int visualColumnForModel(int model_column) const;
@@ -301,6 +317,10 @@ private:
     std::vector<float> column_widths_;
 
     mutable std::vector<int> column_order_;
+
+    int frozen_columns_ = 0;
+
+    float horizontal_offset_ = 0.0f;
 
     ScopedConnection model_changed_connection_;
 

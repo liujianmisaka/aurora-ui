@@ -65,7 +65,7 @@ Rect TableView::cellRect(int row, int column) const {
     const float width = columnWidthFor(column);
     const float y = area.y + kHeaderHeight +
                     static_cast<float>(row - first_visible_row_) * row_height_;
-    return {area.x + columnOffsetForVisual(visualColumnForModel(column)), y, width, row_height_};
+    return {columnXForVisual(visualColumnForModel(column)), y, width, row_height_};
 }
 
 float TableView::columnWidthFor(int column) const {
@@ -87,6 +87,79 @@ float TableView::columnOffsetForVisual(int visual_column) const {
         offset += columnWidthFor(modelColumnForVisual(index));
     }
     return offset;
+}
+
+float TableView::frozenWidth() const {
+    const int columns = model_ != nullptr ? model_->columnCount() : 0;
+    const int frozen = std::clamp(frozen_columns_, 0, columns);
+    float width = 0.0f;
+    for (int index = 0; index < frozen; ++index) {
+        width += columnWidthFor(modelColumnForVisual(index));
+    }
+    return width;
+}
+
+float TableView::maxHorizontalOffset() const {
+    const int columns = model_ != nullptr ? model_->columnCount() : 0;
+    float total = 0.0f;
+    for (int index = 0; index < columns; ++index) {
+        total += columnWidthFor(modelColumnForVisual(index));
+    }
+    return std::max(0.0f, total - rect().width);
+}
+
+float TableView::columnXForVisual(int visual_column) const {
+    const int columns = model_ != nullptr ? model_->columnCount() : 0;
+    const int frozen = std::clamp(frozen_columns_, 0, columns);
+    const float area_x = rect().x;
+    if (visual_column < frozen) {
+        return area_x + columnOffsetForVisual(visual_column);
+    }
+    return area_x + frozenWidth() +
+           (columnOffsetForVisual(visual_column) - frozenWidth()) - horizontal_offset_;
+}
+
+int TableView::visualColumnAtX(float x) const {
+    const int columns = model_ != nullptr ? model_->columnCount() : 0;
+    if (columns == 0) {
+        return -1;
+    }
+    const int frozen = std::clamp(frozen_columns_, 0, columns);
+    const float area_x = rect().x;
+    if (x < area_x) {
+        return -1;
+    }
+    if (x < area_x + frozenWidth()) {
+        for (int visual = 0; visual < frozen; ++visual) {
+            const float column_x = columnXForVisual(visual);
+            if (x < column_x + columnWidthFor(modelColumnForVisual(visual))) {
+                return visual;
+            }
+        }
+        return frozen - 1;
+    }
+    const float scrolled_x = x - area_x - frozenWidth() + horizontal_offset_;
+    float offset = 0.0f;
+    for (int visual = frozen; visual < columns; ++visual) {
+        const float width = columnWidthFor(modelColumnForVisual(visual));
+        if (scrolled_x < offset + width) {
+            return visual;
+        }
+        offset += width;
+    }
+    return columns - 1;
+}
+
+void TableView::setFrozenColumnCount(int count) {
+    const int columns = model_ != nullptr ? model_->columnCount() : 0;
+    frozen_columns_ = std::clamp(count, 0, columns);
+    horizontal_offset_ = std::clamp(horizontal_offset_, 0.0f, maxHorizontalOffset());
+    update();
+}
+
+void TableView::setHorizontalOffset(float offset) {
+    horizontal_offset_ = std::clamp(offset, 0.0f, maxHorizontalOffset());
+    update();
 }
 
 void TableView::ensureColumnOrder() const {
@@ -406,8 +479,15 @@ void TableView::paintEvent(PaintEvent& event) {
     if (model_ != nullptr && columns > 0) {
         for (int visual = 0; visual < columns; ++visual) {
             const int column = modelColumnForVisual(visual);
-            const Rect cell{area.x + columnOffsetForVisual(visual), area.y,
-                            columnWidthFor(column), kHeaderHeight};
+            const float column_x = columnXForVisual(visual);
+            const float column_width = columnWidthFor(column);
+            if (column_x + column_width <= area.x || column_x >= area.right()) {
+                continue;
+            }
+            const float visible_x = std::max(column_x, area.x);
+            const Rect cell{visible_x, area.y,
+                            std::min(column_x + column_width, area.right()) - visible_x,
+                            kHeaderHeight};
             std::string title = model_->headerText(column);
             if (sorting_enabled_ && sort_column_ == column) {
                 title += sort_ascending_ ? "  ↑" : "  ↓";
@@ -436,8 +516,15 @@ void TableView::paintEvent(PaintEvent& event) {
             }
             for (int visual = 0; visual < columns; ++visual) {
                 const int column = modelColumnForVisual(visual);
-                const Rect cell{area.x + columnOffsetForVisual(visual), row_rect.y,
-                                columnWidthFor(column), row_height_};
+                const float column_x = columnXForVisual(visual);
+                const float column_width = columnWidthFor(column);
+                if (column_x + column_width <= area.x || column_x >= area.right()) {
+                    continue;
+                }
+                const float visible_x = std::max(column_x, area.x);
+                const Rect cell{visible_x, row_rect.y,
+                                std::min(column_x + column_width, area.right()) - visible_x,
+                                row_height_};
                 const std::string cell_text = model_->cellText(row, column);
                 const Rect cell_content = cell.deflated(Insets::all(kCellPadding));
                 if (cell_painter_) {
@@ -457,15 +544,10 @@ void TableView::paintEvent(PaintEvent& event) {
 
 void TableView::mousePressEvent(MouseEvent& event) {
     if (sorting_enabled_ && model_ != nullptr && event.position().y < kHeaderHeight) {
-        const Rect area = rect();
-        const int columns = std::max(1, model_->columnCount());
-        const float x = event.position().x - area.x;
-        int visual = columns - 1;
-        for (int index = 0; index < columns; ++index) {
-            if (x < columnOffsetForVisual(index) + columnWidthFor(modelColumnForVisual(index))) {
-                visual = index;
-                break;
-            }
+        const int visual = visualColumnAtX(event.position().x);
+        if (visual < 0) {
+            Widget::mousePressEvent(event);
+            return;
         }
         const int column = modelColumnForVisual(visual);
         if (column == sort_column_) {
@@ -492,21 +574,14 @@ void TableView::mousePressEvent(MouseEvent& event) {
 void TableView::mouseDoubleClickEvent(MouseEvent& event) {
     const int row = rowAt(event.position());
     if (row >= 0) {
-        const Rect area = rect();
-        const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 1;
-        const float x = event.position().x - area.x;
-        int visual = columns - 1;
-        for (int index = 0; index < columns; ++index) {
-            if (x < columnOffsetForVisual(index) + columnWidthFor(modelColumnForVisual(index))) {
-                visual = index;
-                break;
+        const int visual = visualColumnAtX(event.position().x);
+        if (visual >= 0) {
+            const int column = modelColumnForVisual(visual);
+            setCurrentRow(row);
+            rowActivated.emit(row);
+            if (editable_ && model_ != nullptr) {
+                beginEdit(row, column);
             }
-        }
-        const int column = modelColumnForVisual(visual);
-        setCurrentRow(row);
-        rowActivated.emit(row);
-        if (editable_ && model_ != nullptr) {
-            beginEdit(row, column);
         }
         event.accept();
     }
@@ -515,6 +590,11 @@ void TableView::mouseDoubleClickEvent(MouseEvent& event) {
 
 void TableView::wheelEvent(WheelEvent& event) {
     if (model_ == nullptr) {
+        return;
+    }
+    if (hasModifier(event.modifiers(), Modifier::Shift)) {
+        setHorizontalOffset(horizontal_offset_ + event.deltaY() * 32.0f);
+        event.accept();
         return;
     }
     const int visible_rows = std::max(1, static_cast<int>((rect().height - kHeaderHeight) / row_height_));
@@ -560,5 +640,6 @@ void TableView::keyPressEvent(KeyEvent& event) {
 }
 
 }  // namespace aurora
+
 
 
