@@ -837,3 +837,24 @@ TEST_CASE("controls.rich_text_editor_rtl_mixed_runs") {
     CHECK(dark > 0);
     CHECK(max_x > 200);
 }
+
+TEST_CASE("controls.rich_text_label_uniform_bidi") {
+    ui::Window window(makeOptions());
+    auto& label = window.content().emplaceChild<ui::RichTextLabel>();
+    label.setGeometry({20.0f, 20.0f, 400.0f, 30.0f});
+    label.appendRun(ui::TextRun{.text = "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7 ABC"});
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    int max_x = 0;
+    int dark = 0;
+    for (int y = 20; y < 50; ++y) {
+        for (int x = 20; x < 420; ++x) {
+            if (image.pixelAt(x, y).r < 128) {
+                max_x = std::max(max_x, x);
+                ++dark;
+            }
+        }
+    }
+    CHECK(dark > 0);
+    CHECK(max_x > 200);
+}

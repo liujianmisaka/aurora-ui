@@ -78,6 +78,29 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
     }
     const TextDirection effective =
         direction_ == TextDirection::Auto ? detectTextDirection(flattened) : direction_;
+    bool uniform_style = !runs_.empty();
+    for (std::size_t index = 0; index < runs_.size(); ++index) {
+        const TextRun& run = runs_[index];
+        if (run.image.has_value()) {
+            uniform_style = false;
+            break;
+        }
+        if (index > 0) {
+            const TextRun& first = runs_.front();
+            if (run.bold != first.bold || run.italic != first.italic ||
+                run.color != first.color) {
+                uniform_style = false;
+                break;
+            }
+        }
+    }
+    if (uniform_style) {
+        const Color color = runs_.front().color.value_or(theme().palette.text);
+        painter.drawText(area, flattened, font(), color,
+                         TextAlignment{TextHAlign::Left, TextVAlign::Middle, effective}, false,
+                         false);
+        return;
+    }
     const bool right_to_left = effective == TextDirection::RightToLeft;
     float x = right_to_left ? area.right() - total_width : area.x;
     std::vector<std::string_view> run_texts;
