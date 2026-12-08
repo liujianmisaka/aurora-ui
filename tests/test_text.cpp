@@ -170,3 +170,11 @@ TEST_CASE("text.auto_rtl_rich_label") {
     }
     CHECK(max_x > 250);
 }
+
+TEST_CASE("text.detect_hebrew_direction") {
+    // Hebrew "shalom" (U+05E9 U+05DC U+05D5 U+05DD).
+    CHECK(aurora::detectTextDirection("\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D") ==
+          aurora::TextDirection::RightToLeft);
+    CHECK(aurora::detectTextDirection("abc \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D") ==
+          aurora::TextDirection::LeftToRight);
+}
