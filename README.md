@@ -11,7 +11,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **状态**：`v0.4.0`，P0/P1/P2/P3 代码级目标已完成；P4 进行中；完整 BiDi、D2D GPU 合成器、拖拽设计器、真实 Narrator/NVDA 验收列为 P4/外部 QA。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；控件与示例按里程碑推进，详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
+> **状态**：`v0.4.0`，P0/P1/P2/P3 代码级目标已完成；P4 代码级目标基本完成，完整 BiDi/GPU effect graph/实机 QA 转 P5；完整 BiDi、D2D GPU 合成器、拖拽设计器、真实 Narrator/NVDA 验收列为 P4/外部 QA。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；控件与示例按里程碑推进，详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
 
 ## 目录
 
@@ -630,6 +630,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 
