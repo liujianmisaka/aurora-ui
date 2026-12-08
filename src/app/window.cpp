@@ -38,6 +38,16 @@ void applySystemBackdrop(HWND hwnd, WindowBackdrop backdrop) {
     (void)::DwmSetWindowAttribute(hwnd, kSystemBackdropAttribute, &type, sizeof(type));
 }
 
+void applyBlurBehind(HWND hwnd, bool enabled) {
+    if (hwnd == nullptr || !enabled) {
+        return;
+    }
+    DWM_BLURBEHIND blur{};
+    blur.dwFlags = DWM_BB_ENABLE;
+    blur.fEnable = TRUE;
+    (void)::DwmEnableBlurBehindWindow(hwnd, &blur);
+}
+
 [[nodiscard]] float scaleForDpi(int dpi) {
     return static_cast<float>(dpi) / 96.0f;
 }
@@ -483,6 +493,8 @@ Window::Window(WindowOptions options) : impl_(std::make_unique<Impl>()) {
     updateClientMetrics();
     resizeWindowToClient(impl_->options.size);
     updateDarkTitleBar();
+    applySystemBackdrop(impl_->hwnd, impl_->options.backdrop);
+    applyBlurBehind(impl_->hwnd, impl_->options.blur_behind);
     if (impl_->options.centered) {
         centerOnScreen();
     }
@@ -732,6 +744,8 @@ const std::string& Window::titleKey() const noexcept {
 
 void Window::applyTheme() {
     updateDarkTitleBar();
+    applySystemBackdrop(impl_->hwnd, impl_->options.backdrop);
+    applyBlurBehind(impl_->hwnd, impl_->options.blur_behind);
     if (impl_->content) {
         // Theme changes may alter font sizes / control metrics, so every
         // descendant sizeHint cache has to be invalidated, not just the root's.
@@ -2037,6 +2051,7 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
 }
 
 }  // namespace aurora
+
 
 
 

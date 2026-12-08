@@ -786,3 +786,4 @@ TEST_CASE("controls.rich_text_rtl_direction") {
     CHECK(min_x > 150);
     CHECK(max_x > 200);
 }
+

@@ -238,6 +238,9 @@ struct WindowOptions {
     // Windows 11 DWM system backdrop; ignored on older Windows builds.
     WindowBackdrop backdrop = WindowBackdrop::None;
 
+    // Legacy DWM blur-behind (Windows 7/8 era); harmless no-op on newer builds.
+    bool blur_behind = false;
+
     // Initial whole-window opacity (1.0 = fully opaque).
     float opacity = 1.0f;
 
@@ -733,6 +736,7 @@ private:
 
 
 }  // export
+
 
 
 
