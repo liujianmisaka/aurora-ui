@@ -938,6 +938,10 @@ namespace aurora {
 
 [[nodiscard]] std::string wideToUtf8(std::wstring_view text);
 
+// Scans the first strong character and returns RTL for Hebrew/Arabic blocks,
+// LTR for Latin/CJK, and Auto when the string has no strong direction.
+[[nodiscard]] TextDirection detectTextDirection(std::string_view utf8_text);
+
 
 
 [[nodiscard]] std::string asciiLower(std::string_view text);

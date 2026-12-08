@@ -53,9 +53,17 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
     const float line_height = std::max(1.0f, textLineHeight(font()));
     const float total_width =
         std::max(0.0f, sizeHint().width - 2.0f);
-    const bool right_to_left = direction_ == TextDirection::RightToLeft;
-    float x = right_to_left ? area.right() - total_width : area.x;
+    std::string flattened;
     for (const TextRun& run : runs_) {
+        flattened += run.text;
+    }
+    const TextDirection effective =
+        direction_ == TextDirection::Auto ? detectTextDirection(flattened) : direction_;
+    const bool right_to_left = effective == TextDirection::RightToLeft;
+    float x = right_to_left ? area.right() - total_width : area.x;
+    for (std::size_t index = 0; index < runs_.size(); ++index) {
+        const TextRun& run =
+            right_to_left ? runs_[runs_.size() - 1 - index] : runs_[index];
         if (run.image.has_value()) {
             const Size image_size = run.image_size.isEmpty() ? run.image->size() : run.image_size;
             painter.drawImage({x, area.y + (line_height - image_size.height) * 0.5f,
@@ -72,12 +80,13 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
         const Size measured = painter.measureText(run.text, run_font);
         painter.drawText({x, area.y, measured.width + 2.0f, line_height}, run.text, run_font,
                          color,
-                         TextAlignment{TextHAlign::Left, TextVAlign::Middle, direction_}, false,
+                         TextAlignment{TextHAlign::Left, TextVAlign::Middle, effective}, false,
                          false);
         x += measured.width;
     }
 }
 
 }  // namespace aurora
+
 
 

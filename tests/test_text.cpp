@@ -138,3 +138,35 @@ TEST_CASE("text.basic_rtl_direction") {
 }
 
 
+
+TEST_CASE("text.detect_direction") {
+    CHECK(aurora::detectTextDirection("hello") == aurora::TextDirection::LeftToRight);
+    CHECK(aurora::detectTextDirection("\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7") ==
+          aurora::TextDirection::RightToLeft);
+    CHECK(aurora::detectTextDirection("") == aurora::TextDirection::Auto);
+    CHECK(aurora::detectTextDirection("123 !?") == aurora::TextDirection::Auto);
+}
+
+TEST_CASE("text.auto_rtl_rich_label") {
+    aurora::WindowOptions options{
+        .title = "Auto RTL", .size = {400.0f, 100.0f}, .minimumSize = {160.0f, 80.0f},
+        .resizable = false, .centered = false, .startMaximized = false,
+        .darkTitleBar = false, .frame = aurora::WindowFrame::Standard, .topMost = false,
+        .toolWindow = true,
+    };
+    aurora::Window window(options);
+    auto& label = window.content().emplaceChild<aurora::RichTextLabel>();
+    label.setGeometry({20.0f, 20.0f, 360.0f, 30.0f});
+    label.appendRun(aurora::TextRun{.text = "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7"});
+    const aurora::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    int max_x = 0;
+    for (int y = 20; y < 50; ++y) {
+        for (int x = 20; x < 380; ++x) {
+            if (image.pixelAt(x, y).r < 128) {
+                max_x = std::max(max_x, x);
+            }
+        }
+    }
+    CHECK(max_x > 250);
+}

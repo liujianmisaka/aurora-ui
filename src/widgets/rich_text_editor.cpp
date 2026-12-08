@@ -623,7 +623,9 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
     const float line_height = std::max(1.0f, textLineHeight(font()));
     const float left = area.x + 10.0f;
     const float top = area.y + 8.0f;
-    const bool right_to_left = direction_ == TextDirection::RightToLeft;
+    const TextDirection effective =
+        direction_ == TextDirection::Auto ? detectTextDirection(text()) : direction_;
+    const bool right_to_left = effective == TextDirection::RightToLeft;
     int selection_start = absoluteOffset(anchor_);
     int selection_end = absoluteOffset(caret_);
     if (selection_start > selection_end) {
@@ -714,7 +716,7 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
             }
             painter.drawText({x, y, measured.width + 2.0f, line_height}, visible, run_font,
                              segment.run->color.value_or(current_theme.palette.text),
-                             TextAlignment{TextHAlign::Left, TextVAlign::Middle, direction_},
+                             TextAlignment{TextHAlign::Left, TextVAlign::Middle, effective},
                              false, false);
             x += measured.width;
         }
@@ -903,6 +905,7 @@ void RichTextEditor::notifyChanged() {
 }
 
 }  // namespace aurora
+
 
 
 
