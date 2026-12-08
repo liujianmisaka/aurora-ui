@@ -178,3 +178,19 @@ TEST_CASE("text.detect_hebrew_direction") {
     CHECK(aurora::detectTextDirection("abc \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D") ==
           aurora::TextDirection::LeftToRight);
 }
+
+TEST_CASE("text.bidi_run_order") {
+    const std::string_view ltr_runs[] = {"ABC", "\xD7\x90\xD7\x91\xD7\x92"};
+    const auto ltr = aurora::bidiRunOrder(ltr_runs, aurora::TextDirection::LeftToRight);
+    REQUIRE(ltr.size() == 2u);
+    CHECK_EQ(ltr[0], 0);
+    CHECK_EQ(ltr[1], 1);
+
+    const std::string_view rtl_runs[] = {"\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7", "ABC",
+                                         "\xD7\x90\xD7\x91\xD7\x92"};
+    const auto rtl = aurora::bidiRunOrder(rtl_runs, aurora::TextDirection::RightToLeft);
+    REQUIRE(rtl.size() == 3u);
+    CHECK_EQ(rtl[0], 2);
+    CHECK_EQ(rtl[1], 1);
+    CHECK_EQ(rtl[2], 0);
+}

@@ -84,6 +84,88 @@ TextDirection detectTextDirection(std::string_view utf8_text) {
     return TextDirection::Auto;
 }
 
+std::vector<int> bidiRunOrder(std::span<const std::string_view> runs,
+                              TextDirection base_direction) {
+    const int count = static_cast<int>(runs.size());
+    std::vector<int> order(static_cast<std::size_t>(std::max(0, count)));
+    for (int index = 0; index < count; ++index) {
+        order[static_cast<std::size_t>(index)] = index;
+    }
+    if (count <= 1) {
+        return order;
+    }
+    std::vector<TextDirection> directions(static_cast<std::size_t>(count));
+    for (int index = 0; index < count; ++index) {
+        directions[static_cast<std::size_t>(index)] =
+            detectTextDirection(runs[static_cast<std::size_t>(index)]);
+    }
+    if (base_direction == TextDirection::Auto) {
+        base_direction = TextDirection::LeftToRight;
+        for (TextDirection direction : directions) {
+            if (direction != TextDirection::Auto) {
+                base_direction = direction;
+                break;
+            }
+        }
+    }
+    const int base_level = base_direction == TextDirection::RightToLeft ? 1 : 0;
+    std::vector<int> levels(static_cast<std::size_t>(count), base_level);
+    for (int index = 0; index < count; ++index) {
+        if (directions[static_cast<std::size_t>(index)] == TextDirection::LeftToRight) {
+            levels[static_cast<std::size_t>(index)] = base_level % 2 == 1 ? 2 : 0;
+        } else if (directions[static_cast<std::size_t>(index)] ==
+                   TextDirection::RightToLeft) {
+            levels[static_cast<std::size_t>(index)] = 1;
+        }
+    }
+    // N1/N2 approximation: neutrals take a shared neighboring level, otherwise
+    // fall back to the paragraph embedding level.
+    for (int index = 0; index < count; ++index) {
+        if (directions[static_cast<std::size_t>(index)] != TextDirection::Auto) {
+            continue;
+        }
+        int previous = -1;
+        for (int scan = index - 1; scan >= 0; --scan) {
+            if (directions[static_cast<std::size_t>(scan)] != TextDirection::Auto) {
+                previous = scan;
+                break;
+            }
+        }
+        int next = -1;
+        for (int scan = index + 1; scan < count; ++scan) {
+            if (directions[static_cast<std::size_t>(scan)] != TextDirection::Auto) {
+                next = scan;
+                break;
+            }
+        }
+        if (previous >= 0 && next >= 0 &&
+            levels[static_cast<std::size_t>(previous)] == levels[static_cast<std::size_t>(next)]) {
+            levels[static_cast<std::size_t>(index)] =
+                levels[static_cast<std::size_t>(previous)];
+        }
+    }
+    int max_level = 0;
+    for (int level : levels) {
+        max_level = std::max(max_level, level);
+    }
+    for (int level = max_level; level >= 1; --level) {
+        int index = 0;
+        while (index < count) {
+            if (levels[static_cast<std::size_t>(index)] < level) {
+                ++index;
+                continue;
+            }
+            int end = index + 1;
+            while (end < count && levels[static_cast<std::size_t>(end)] >= level) {
+                ++end;
+            }
+            std::reverse(order.begin() + index, order.begin() + end);
+            index = end;
+        }
+    }
+    return order;
+}
+
 std::string asciiLower(std::string_view text) {    std::string result(text);
     for (char& ch : result) {
         if (ch >= 'A' && ch <= 'Z') {

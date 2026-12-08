@@ -61,9 +61,13 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
         direction_ == TextDirection::Auto ? detectTextDirection(flattened) : direction_;
     const bool right_to_left = effective == TextDirection::RightToLeft;
     float x = right_to_left ? area.right() - total_width : area.x;
-    for (std::size_t index = 0; index < runs_.size(); ++index) {
-        const TextRun& run =
-            right_to_left ? runs_[runs_.size() - 1 - index] : runs_[index];
+    std::vector<std::string_view> run_texts;
+    run_texts.reserve(runs_.size());
+    for (const TextRun& run : runs_) {
+        run_texts.push_back(run.text);
+    }
+    for (int logical_index : bidiRunOrder(run_texts, effective)) {
+        const TextRun& run = runs_[static_cast<std::size_t>(logical_index)];
         if (run.image.has_value()) {
             const Size image_size = run.image_size.isEmpty() ? run.image->size() : run.image_size;
             painter.drawImage({x, area.y + (line_height - image_size.height) * 0.5f,

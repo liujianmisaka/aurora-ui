@@ -942,6 +942,11 @@ namespace aurora {
 // LTR for Latin/CJK, and Auto when the string has no strong direction.
 [[nodiscard]] TextDirection detectTextDirection(std::string_view utf8_text);
 
+// Simplified UBA run-level reordering: returns logical run indices in visual
+// left-to-right order. Runs are classified by their first strong character.
+[[nodiscard]] std::vector<int> bidiRunOrder(std::span<const std::string_view> runs,
+                                           TextDirection base_direction = TextDirection::Auto);
+
 
 
 [[nodiscard]] std::string asciiLower(std::string_view text);
