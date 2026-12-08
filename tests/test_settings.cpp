@@ -239,3 +239,22 @@ TEST_CASE("settings.plugin_host_resolve") {
     CHECK_EQ(order->at(1), std::string("ui"));
     std::filesystem::remove_all(directory, error);
 }
+
+TEST_CASE("settings.drop_target") {
+    ui::OleScope scope;
+    (void)scope;
+    ui::WindowOptions options{
+        .title = "Drop target", .size = {320.0f, 200.0f},
+        .minimumSize = {160.0f, 120.0f}, .resizable = false, .centered = false,
+        .startMaximized = false, .darkTitleBar = false,
+        .frame = ui::WindowFrame::Standard, .topMost = false, .toolWindow = true,
+    };
+    ui::Window window(options);
+    ui::DropTarget target;
+    const bool attached = target.attach(window.nativeHandle());
+    if (attached) {
+        CHECK(target.isAttached());
+        target.detach();
+    }
+    CHECK(!target.isAttached());
+}

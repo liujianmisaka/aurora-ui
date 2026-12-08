@@ -156,4 +156,123 @@ void DocumentView::paintEvent(PaintEvent& event) {
                                     theme().palette.border);
 }
 
+DocumentHost::DocumentHost() : Widget("DocumentHost") {
+    setFocusPolicy(FocusPolicy::Click);
+}
+
+DocumentHost::~DocumentHost() = default;
+
+DocumentView& DocumentHost::addDocument(std::shared_ptr<Document> document) {
+    auto& view = emplaceChild<DocumentView>(std::move(document));
+    documents_.push_back(&view);
+    if (current_ < 0) {
+        current_ = 0;
+    }
+    arrangeDocuments();
+    updateVisibility();
+    return view;
+}
+
+void DocumentHost::removeDocument(int index) {
+    if (index < 0 || index >= static_cast<int>(documents_.size())) {
+        return;
+    }
+    documents_.erase(documents_.begin() + index);
+    current_ = std::clamp(current_, 0, std::max(0, static_cast<int>(documents_.size()) - 1));
+    if (documents_.empty()) {
+        current_ = -1;
+    }
+    updateVisibility();
+}
+
+void DocumentHost::clearDocuments() {
+    documents_.clear();
+    current_ = -1;
+    update();
+}
+
+DocumentView* DocumentHost::documentAt(int index) const {
+    return index >= 0 && index < static_cast<int>(documents_.size()) ? documents_[index]
+                                                                     : nullptr;
+}
+
+void DocumentHost::setCurrentIndex(int index) {
+    if (documents_.empty()) {
+        current_ = -1;
+        return;
+    }
+    current_ = std::clamp(index, 0, static_cast<int>(documents_.size()) - 1);
+    updateVisibility();
+    currentChanged.emit(current_);
+}
+
+Size DocumentHost::sizeHint() const {
+    return {640.0f, 460.0f};
+}
+
+Rect DocumentHost::tabRect(int index) const {
+    const Rect area = rect();
+    constexpr float kTabHeight = 30.0f;
+    constexpr float kTabWidth = 140.0f;
+    return {area.x + static_cast<float>(index) * kTabWidth, area.y, kTabWidth, kTabHeight};
+}
+
+void DocumentHost::updateVisibility() {
+    for (int index = 0; index < static_cast<int>(documents_.size()); ++index) {
+        if (documents_[static_cast<std::size_t>(index)] != nullptr) {
+            documents_[static_cast<std::size_t>(index)]->setVisible(index == current_);
+        }
+    }
+    update();
+}
+
+void DocumentHost::paintEvent(PaintEvent& event) {
+    Painter& painter = event.painter();
+    const Theme& current_theme = theme();
+    const Rect area = rect();
+    painter.fillRect(area, current_theme.palette.surface);
+    for (int index = 0; index < static_cast<int>(documents_.size()); ++index) {
+        const Rect tab = tabRect(index);
+        const bool active = index == current_;
+        painter.fillRect(tab, active ? current_theme.palette.surfaceAlt
+                                      : current_theme.palette.surface);
+        painter.drawText(tab.deflated(Insets::all(6.0f)), "Document " + std::to_string(index + 1),
+                         current_theme.fonts.body, current_theme.palette.text,
+                         TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
+        painter.drawLine({tab.right() - 1.0f, tab.y}, {tab.right() - 1.0f, tab.bottom()},
+                         current_theme.palette.border);
+    }
+    painter.drawLine({area.x, area.y + 30.0f}, {area.right(), area.y + 30.0f},
+                     current_theme.palette.border);
+}
+
+void DocumentHost::mousePressEvent(MouseEvent& event) {
+    if (event.button() == MouseButton::Left) {
+        for (int index = 0; index < static_cast<int>(documents_.size()); ++index) {
+            if (tabRect(index).contains(event.position())) {
+                setCurrentIndex(index);
+                event.accept();
+                return;
+            }
+        }
+    }
+    Widget::mousePressEvent(event);
+}
+
+void DocumentHost::resizeEvent(ResizeEvent& event) {
+    arrangeDocuments();
+    Widget::resizeEvent(event);
+}
+
+void DocumentHost::arrangeDocuments() {
+    const Rect area = rect();
+    constexpr float kTabHeight = 30.0f;
+    for (DocumentView* view : documents_) {
+        if (view != nullptr) {
+            view->setGeometry({area.x, area.y + kTabHeight, area.width,
+                               std::max(0.0f, area.height - kTabHeight)});
+        }
+    }
+}
+
 }  // namespace aurora

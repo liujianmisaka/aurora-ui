@@ -1377,3 +1377,30 @@ TEST_CASE("controls.resource_compiler_and_watcher") {
     (void)connection;
 }
 
+
+TEST_CASE("controls.document_host") {
+    ui::Window window(makeOptions());
+    auto& host = window.content().emplaceChild<ui::DocumentHost>();
+    host.setGeometry({20.0f, 20.0f, 640.0f, 420.0f});
+    auto first = std::make_shared<ui::Document>("First");
+    first->setContent("one");
+    auto second = std::make_shared<ui::Document>("Second");
+    second->setContent("two");
+    auto& first_view = host.addDocument(first);
+    auto& second_view = host.addDocument(second);
+    CHECK_EQ(host.count(), 2);
+    CHECK_EQ(host.currentIndex(), 0);
+    CHECK(first_view.isVisible());
+    CHECK(!second_view.isVisible());
+    int changed = -1;
+    const ui::Connection connection = host.currentChanged.connect([&](int index) {
+        changed = index;
+    });
+    window.dispatchMousePress(host.mapToWindow({150.0f, 15.0f}));
+    window.dispatchMouseRelease(host.mapToWindow({150.0f, 15.0f}));
+    CHECK_EQ(host.currentIndex(), 1);
+    CHECK_EQ(changed, 1);
+    CHECK(second_view.isVisible());
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    (void)connection;
+}

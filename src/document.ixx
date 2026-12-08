@@ -66,5 +66,39 @@ private:
     bool syncing_ = false;
 };
 
+// Multi-document host: tab strip + one DocumentView per tab.
+class DocumentHost final : public Widget {
+public:
+    DocumentHost();
+    ~DocumentHost() override;
+
+    DocumentView& addDocument(std::shared_ptr<Document> document);
+    void removeDocument(int index);
+    void clearDocuments();
+    [[nodiscard]] int count() const noexcept {
+        return static_cast<int>(documents_.size());
+    }
+    [[nodiscard]] int currentIndex() const noexcept { return current_; }
+    void setCurrentIndex(int index);
+    [[nodiscard]] DocumentView* documentAt(int index) const;
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+    Signal<void(int)> currentChanged;
+
+protected:
+    void mousePressEvent(MouseEvent& event) override;
+    void resizeEvent(ResizeEvent& event) override;
+
+private:
+    void updateVisibility();
+    void arrangeDocuments();
+    [[nodiscard]] Rect tabRect(int index) const;
+
+    std::vector<DocumentView*> documents_;
+    int current_ = -1;
+};
+
 }  // namespace aurora
 }

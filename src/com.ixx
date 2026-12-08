@@ -2,6 +2,7 @@
 export module aurora:com;
 
 import std;
+import :core;
 
 export {
 namespace aurora {
@@ -77,6 +78,26 @@ public:
     static bool setText(std::string_view text);
     static std::optional<std::string> text();
     static void clear();
+};
+
+// OLE drop target for a native window handle. Emits dragged file paths.
+class DropTarget {
+public:
+    DropTarget();
+    ~DropTarget();
+
+    DropTarget(const DropTarget&) = delete;
+    DropTarget& operator=(const DropTarget&) = delete;
+
+    bool attach(void* window_handle);
+    void detach();
+    [[nodiscard]] bool isAttached() const noexcept { return target_ != nullptr; }
+
+    Signal<void(std::vector<std::string>)> filesDropped;
+
+private:
+    void* target_ = nullptr;
+    void* window_ = nullptr;
 };
 
 }  // namespace aurora
