@@ -1,0 +1,159 @@
+// Aurora UI: Document model and DocumentView.
+module;
+
+#include <windows.h>
+
+module aurora;
+
+import std;
+import :internal;
+
+namespace aurora {
+
+namespace {
+
+constexpr float kPadding = 8.0f;
+constexpr float kTitleHeight = 26.0f;
+
+}  // namespace
+
+Document::Document(std::string title) : title_(std::move(title)) {}
+
+void Document::setTitle(std::string title) {
+    title_ = std::move(title);
+    changed.emit();
+}
+
+void Document::setFilePath(std::filesystem::path path) {
+    file_path_ = std::move(path);
+    changed.emit();
+}
+
+void Document::setContent(std::string content) {
+    if (content == content_) {
+        return;
+    }
+    content_ = std::move(content);
+    modified_ = true;
+    changed.emit();
+}
+
+void Document::setModified(bool modified) {
+    if (modified_ == modified) {
+        return;
+    }
+    modified_ = modified;
+    changed.emit();
+}
+
+Status Document::save() {
+    if (file_path_.empty()) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "document has no path"));
+    }
+    return saveAs(file_path_);
+}
+
+Status Document::saveAs(std::filesystem::path path) {
+    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+    if (!stream) {
+        return std::unexpected(Error::make(ErrorCode::Io, "cannot open document for writing"));
+    }
+    stream.write(content_.data(), static_cast<std::streamsize>(content_.size()));
+    if (!stream) {
+        return std::unexpected(Error::make(ErrorCode::Io, "cannot write document"));
+    }
+    file_path_ = std::move(path);
+    modified_ = false;
+    changed.emit();
+    return {};
+}
+
+Status Document::loadFrom(std::filesystem::path path) {
+    std::ifstream stream(path, std::ios::binary);
+    if (!stream) {
+        return std::unexpected(Error::make(ErrorCode::Io, "cannot open document for reading"));
+    }
+    std::string content((std::istreambuf_iterator<char>(stream)),
+                        std::istreambuf_iterator<char>());
+    if (!stream.good() && !stream.eof()) {
+        return std::unexpected(Error::make(ErrorCode::Io, "cannot read document"));
+    }
+    content_ = std::move(content);
+    file_path_ = std::move(path);
+    modified_ = false;
+    changed.emit();
+    return {};
+}
+
+DocumentView::DocumentView(std::shared_ptr<Document> document) : Widget("DocumentView") {
+    title_ = &emplaceChild<Label>("Untitled");
+    title_->setFont(theme().fonts.bodyStrong);
+    editor_ = &emplaceChild<TextArea>();
+    editor_->textChanged.connect([this] {
+        if (syncing_ || document_ == nullptr) {
+            return;
+        }
+        syncing_ = true;
+        document_->setContent(editor_->text());
+        syncing_ = false;
+    });
+    if (document != nullptr) {
+        setDocument(std::move(document));
+    }
+}
+
+DocumentView::~DocumentView() = default;
+
+void DocumentView::setDocument(std::shared_ptr<Document> document) {
+    document_ = std::move(document);
+    syncFromDocument();
+}
+
+void DocumentView::syncFromDocument() {
+    if (document_ == nullptr) {
+        if (title_ != nullptr) {
+            title_->setText("Untitled");
+        }
+        if (editor_ != nullptr) {
+            syncing_ = true;
+            editor_->setText({});
+            syncing_ = false;
+        }
+        return;
+    }
+    if (title_ != nullptr) {
+        title_->setText(document_->title() + (document_->isModified() ? " *" : ""));
+    }
+    if (editor_ != nullptr) {
+        syncing_ = true;
+        editor_->setText(document_->content());
+        syncing_ = false;
+    }
+}
+
+Size DocumentView::sizeHint() const {
+    return {560.0f, 420.0f};
+}
+
+void DocumentView::resizeEvent(ResizeEvent& event) {
+    const Rect area = rect();
+    if (title_ != nullptr) {
+        title_->setGeometry({area.x + kPadding, area.y + kPadding, area.width - kPadding * 2.0f,
+                             kTitleHeight});
+    }
+    if (editor_ != nullptr) {
+        editor_->setGeometry({area.x + kPadding, area.y + kPadding * 2.0f + kTitleHeight,
+                              area.width - kPadding * 2.0f,
+                              area.height - kPadding * 3.0f - kTitleHeight});
+    }
+    Widget::resizeEvent(event);
+}
+
+void DocumentView::paintEvent(PaintEvent& event) {
+    event.painter().fillRoundedRect(rect(), theme().metrics.controlRadius,
+                                    theme().palette.surface);
+    event.painter().drawRoundedRect(rect(), theme().metrics.controlRadius,
+                                    theme().palette.border);
+}
+
+}  // namespace aurora

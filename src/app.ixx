@@ -348,6 +348,14 @@ struct PrintPageSettings {
     Insets margins{48.0f, 48.0f, 48.0f, 48.0f};
 };
 
+struct PrinterInfo {
+    std::string name;
+    bool is_default = false;
+};
+
+// Installed Windows printers (Win32 spooler enumeration).
+std::vector<PrinterInfo> enumeratePrinters();
+
 // Top-level native window. A Window owns a Widget tree (see content()) but is
 
 // itself not a Widget: native lifetime and widget lifetime stay decoupled.

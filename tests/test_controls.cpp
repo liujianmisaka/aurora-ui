@@ -1172,3 +1172,47 @@ TEST_CASE("controls.sqlite_database") {
     CHECK(!database.isOpen());
 }
 
+
+TEST_CASE("controls.document_model_view") {
+    const std::filesystem::path path = "aurora-p5-document.txt";
+    std::filesystem::remove(path);
+    ui::Document document("Notes");
+    document.setContent("hello document");
+    CHECK(document.isModified());
+    CHECK_EQ(document.content(), std::string("hello document"));
+    const ui::Status saved = document.saveAs(path);
+    REQUIRE(saved.has_value());
+    CHECK(!document.isModified());
+    CHECK(std::filesystem::exists(path));
+
+    ui::Document loaded("Loaded");
+    REQUIRE(loaded.loadFrom(path).has_value());
+    CHECK_EQ(loaded.content(), std::string("hello document"));
+    CHECK_EQ(loaded.filePath().filename().string(), std::string("aurora-p5-document.txt"));
+
+    ui::Window window(makeOptions());
+    auto view_document = std::make_shared<ui::Document>("View");
+    view_document->setContent("");
+    auto& view = window.content().emplaceChild<ui::DocumentView>(view_document);
+    view.setGeometry({20.0f, 20.0f, 400.0f, 240.0f});
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    view.editor().setText("edited text");
+    CHECK_EQ(view.document()->content(), std::string("edited text"));
+    std::filesystem::remove(path);
+}
+
+
+
+
+
+TEST_CASE("controls.printer_enumeration") {
+    const std::vector<ui::PrinterInfo> printers = ui::enumeratePrinters();
+    int defaults = 0;
+    for (const ui::PrinterInfo& printer : printers) {
+        CHECK(!printer.name.empty());
+        if (printer.is_default) {
+            ++defaults;
+        }
+    }
+    CHECK(defaults <= 1);
+}

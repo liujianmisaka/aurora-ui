@@ -5,6 +5,7 @@ module;
 #include <objidl.h>
 #include <commdlg.h>
 #include <gdiplus.h>
+#include <winspool.h>
 
 module aurora;
 
@@ -12,6 +13,43 @@ import std;
 import :internal;
 
 namespace aurora {
+
+std::vector<PrinterInfo> enumeratePrinters() {
+    DWORD needed = 0;
+    DWORD returned = 0;
+    (void)::EnumPrintersW(PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS, nullptr, 4, nullptr, 0,
+                          &needed, &returned);
+    if (needed == 0) {
+        return {};
+    }
+    std::vector<unsigned char> buffer(needed);
+    if (::EnumPrintersW(PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS, nullptr, 4,
+                        buffer.data(), needed, &needed, &returned) == FALSE) {
+        return {};
+    }
+    DWORD default_size = 0;
+    (void)::GetDefaultPrinterW(nullptr, &default_size);
+    std::wstring default_name;
+    if (default_size > 0) {
+        default_name.resize(default_size);
+        if (::GetDefaultPrinterW(default_name.data(), &default_size) == FALSE) {
+            default_name.clear();
+        } else if (!default_name.empty() && default_name.back() == L'\0') {
+            default_name.pop_back();
+        }
+    }
+    std::vector<PrinterInfo> printers;
+    const auto* entries = reinterpret_cast<const PRINTER_INFO_4W*>(buffer.data());
+    printers.reserve(returned);
+    for (DWORD index = 0; index < returned; ++index) {
+        if (entries[index].pPrinterName == nullptr) {
+            continue;
+        }
+        printers.push_back(PrinterInfo{wideToUtf8(entries[index].pPrinterName),
+                                       entries[index].pPrinterName == default_name});
+    }
+    return printers;
+}
 
 Status Window::print(std::string document_name) {
     Image image = renderToImage(1.0f);

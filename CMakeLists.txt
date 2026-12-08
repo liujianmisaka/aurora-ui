@@ -138,6 +138,7 @@ target_link_libraries(aurora PUBLIC
     windowscodecs
     winhttp
     ws2_32
+    winspool
     msimg32)
 
 set_target_properties(aurora PROPERTIES OUTPUT_NAME aurora)

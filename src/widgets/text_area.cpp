@@ -124,7 +124,7 @@ void TextArea::setText(std::string text) {
     scroll_line_ = 0;
     undo_stack_.clear();
     redo_stack_.clear();
-    update();
+    notifyTextChanged();
 }
 
 std::string TextArea::placeholder() const {
@@ -529,5 +529,6 @@ void TextArea::notifyTextChanged() {
 }
 
 }  // namespace aurora
+
 
 
