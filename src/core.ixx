@@ -484,6 +484,10 @@ struct TextAlignment {
 
     TextVAlign vertical = TextVAlign::Middle;
 
+    // Auto keeps the legacy LTR path. RightToLeft requests a right-to-left
+    // paragraph format (basic BiDi support).
+    TextDirection direction = TextDirection::Auto;
+
 };
 
 
@@ -1393,4 +1397,5 @@ struct Constraints {
 
 
 }  // export
+
 

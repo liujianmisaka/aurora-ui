@@ -101,3 +101,40 @@ TEST_CASE("text.system_font_matches_theme_body") {
     CHECK_NEAR(from_system.width, from_theme.width, 1.0e-3f);
     CHECK_NEAR(from_system.height, from_theme.height, 1.0e-3f);
 }
+
+TEST_CASE("text.basic_rtl_direction") {
+    aurora::WindowOptions options{
+        .title = "RTL", .size = {320.0f, 120.0f}, .minimumSize = {160.0f, 80.0f},
+        .resizable = false, .centered = false, .startMaximized = false,
+        .darkTitleBar = false, .frame = aurora::WindowFrame::Standard, .topMost = false,
+        .toolWindow = true,
+    };
+    aurora::Window window(options);
+    auto& label = window.content().emplaceChild<aurora::Label>(
+        "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7");
+    label.setGeometry({20.0f, 20.0f, 280.0f, 40.0f});
+    aurora::TextAlignment alignment;
+    alignment.direction = aurora::TextDirection::RightToLeft;
+    label.setTextAlignment(alignment);
+    CHECK(label.textAlignment().direction == aurora::TextDirection::RightToLeft);
+    const aurora::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    int dark_pixels = 0;
+    int min_x = 400;
+    int max_x = 0;
+    for (int y = 20; y < 60; ++y) {
+        for (int x = 20; x < 300; ++x) {
+            const aurora::Color pixel = image.pixelAt(x, y);
+            if (pixel.r < 128) {
+                ++dark_pixels;
+                min_x = std::min(min_x, x);
+                max_x = std::max(max_x, x);
+            }
+        }
+    }
+    CHECK(dark_pixels > 0);
+    CHECK(min_x > 100);
+    CHECK(max_x > 150);
+}
+
+

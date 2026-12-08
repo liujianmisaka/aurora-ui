@@ -283,7 +283,7 @@ RoundedPathCache*& roundedPathCacheSlot() {
 // drawText() is called for every label/button each frame; caching the small
 // set of StringFormat configurations avoids a GDI+ object creation per call.
 struct TextFormatCache {
-    std::array<std::unique_ptr<Gdiplus::StringFormat>, 3 * 3 * 2 * 2> formats;
+    std::array<std::unique_ptr<Gdiplus::StringFormat>, 3 * 3 * 2 * 2 * 3> formats;
 };
 
 TextFormatCache*& textFormatCacheSlot() {
@@ -309,8 +309,11 @@ void configureTextFormat(Gdiplus::StringFormat& format, TextAlignment alignment,
     format.SetAlignment(horizontalAlignment(alignment.horizontal));
     format.SetLineAlignment(verticalAlignment(alignment.vertical));
     format.SetHotkeyPrefix(Gdiplus::HotkeyPrefixNone);
+    if (alignment.direction == TextDirection::RightToLeft) {
+        format.SetFormatFlags(Gdiplus::StringFormatFlagsDirectionRightToLeft);
+    }
     if (!wrap) {
-        format.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
+        format.SetFormatFlags(format.GetFormatFlags() | Gdiplus::StringFormatFlagsNoWrap);
         format.SetTrimming(ellipsis ? Gdiplus::StringTrimmingEllipsisCharacter : Gdiplus::StringTrimmingNone);
     } else {
         format.SetTrimming(Gdiplus::StringTrimmingNone);
@@ -320,7 +323,9 @@ void configureTextFormat(Gdiplus::StringFormat& format, TextAlignment alignment,
 [[nodiscard]] const Gdiplus::StringFormat& cachedTextFormat(TextAlignment alignment, bool wrap, bool ellipsis) {
     const auto h = static_cast<std::size_t>(alignment.horizontal);
     const auto v = static_cast<std::size_t>(alignment.vertical);
-    const std::size_t index = (((h * 3U) + v) * 2U + (wrap ? 1U : 0U)) * 2U + (ellipsis ? 1U : 0U);
+    const auto d = static_cast<std::size_t>(alignment.direction);
+    const std::size_t index =
+        ((((h * 3U) + v) * 2U + (wrap ? 1U : 0U)) * 2U + (ellipsis ? 1U : 0U)) * 3U + d;
     TextFormatCache*& slot = textFormatCacheSlot();
     if (slot == nullptr) {
         slot = new TextFormatCache();
@@ -812,14 +817,15 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
     if (bounds.isEmpty() || text.empty() || color.a == 0) {
         return;
     }
-    if (impl_->ensureD2DFrame() && impl_->updateD2DFrameState()) {
+    const bool right_to_left = alignment.direction == TextDirection::RightToLeft;
+    if (!right_to_left && impl_->ensureD2DFrame() && impl_->updateD2DFrameState()) {
         if (detail::D2DFrameRenderer::instance().drawText(bounds, text, font, color, alignment, wrap,
                                                            ellipsis)) {
             return;
         }
         impl_->flushD2DFrame();
     }
-    if (impl_->direct2d_text && detail::TextEngine::instance().available()) {
+    if (!right_to_left && impl_->direct2d_text && detail::TextEngine::instance().available()) {
         Gdiplus::Matrix matrix;
         if (impl_->graphics->GetTransform(&matrix) == Gdiplus::Ok) {
             float elements[6]{};
@@ -965,6 +971,7 @@ void clearPainterCaches() noexcept {
 }
 
 }  // namespace aurora::detail
+
 
 
 
