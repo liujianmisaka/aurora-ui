@@ -224,6 +224,7 @@ public:
 
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
+    [[nodiscard]] Rect caretRect() const override;
 
     Signal<void()> textChanged;
 
@@ -263,6 +264,7 @@ private:
     int composition_cursor_ = 0;
     ListStyle list_style_ = ListStyle::None;
     TextDirection direction_ = TextDirection::Auto;
+    Rect caret_rect_;
 };
 
 }  // namespace aurora

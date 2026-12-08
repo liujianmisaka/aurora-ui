@@ -898,3 +898,18 @@ TEST_CASE("controls.rich_text_editor_rtl_three_runs") {
     }
     CHECK(dark > 0);
 }
+
+TEST_CASE("controls.rich_text_editor_caret_rect") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({20.0f, 20.0f, 300.0f, 40.0f});
+    editor.setRuns({ui::TextRun{.text = "caret"}});
+    editor.setFocus();
+    editor.setSelectionRange(0, 0);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    const ui::Rect caret = editor.caretRect();
+    CHECK(caret.width > 0.0f);
+    CHECK(caret.height > 0.0f);
+    CHECK(caret.x >= 20.0f);
+    CHECK(caret.x <= 320.0f);
+}

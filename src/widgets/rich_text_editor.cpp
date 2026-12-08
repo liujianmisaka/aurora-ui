@@ -786,6 +786,8 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
     const float caret_x = right_to_left ? area.right() - 10.0f - caret_advance
                                         : left + caret_advance;
     const float caret_y = top + static_cast<float>(caret_line) * line_height;
+    const Point window_origin = mapToWindow({0.0f, 0.0f});
+    caret_rect_ = {window_origin.x + caret_x, window_origin.y + caret_y, 2.0f, line_height};
     if (hasFocus() && !composition_.empty()) {
         const std::string composition_text = wideToUtf8(composition_);
         const Size composition_size = painter.measureText(composition_text, font());
@@ -800,6 +802,10 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
         painter.drawLine({caret_x, caret_y}, {caret_x, caret_y + line_height},
                          current_theme.palette.text, 1.5f);
     }
+}
+
+Rect RichTextEditor::caretRect() const {
+    return caret_rect_;
 }
 
 void RichTextEditor::mousePressEvent(MouseEvent& event) {
