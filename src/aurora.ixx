@@ -34,6 +34,7 @@ export import :app;
 export import :network;
 export import :data;
 export import :document;
+export import :resources;
 export import :dialog;
 
 

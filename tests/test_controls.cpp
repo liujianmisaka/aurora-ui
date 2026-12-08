@@ -1216,3 +1216,24 @@ TEST_CASE("controls.printer_enumeration") {
     }
     CHECK(defaults <= 1);
 }
+
+TEST_CASE("controls.ui_resource") {
+    const std::string source =
+        "panel name=root x=0 y=0 width=400 height=200\n"
+        "  label text=\"Hello World\" x=10 y=10 width=200 height=30\n"
+        "  button text=\"OK\" x=10 y=50 width=80 height=30\n"
+        "end\n";
+    ui::Result<ui::UiResource> resource = ui::UiResource::parse(source);
+    REQUIRE(resource.has_value());
+    CHECK_EQ(resource->root().type, std::string("panel"));
+    CHECK_EQ(resource->root().children.size(), 2u);
+    auto built = ui::UiBuilder::build(resource->root());
+    REQUIRE(built.has_value());
+    CHECK_EQ((*built)->className(), std::string("Panel"));
+    CHECK_EQ((*built)->children().size(), 2u);
+    CHECK_EQ((*built)->children()[0]->className(), std::string("Label"));
+    CHECK_EQ((*built)->children()[1]->className(), std::string("Button"));
+    CHECK_EQ((*built)->children()[0]->geometry().x, 10.0f);
+    const auto invalid = ui::UiResource::parse("label text\n");
+    REQUIRE(!invalid.has_value());
+}
