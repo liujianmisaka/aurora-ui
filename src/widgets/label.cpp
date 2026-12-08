@@ -99,9 +99,15 @@ void Label::paintEvent(PaintEvent& event) {
     if (style.text) {
         color = *style.text;
     }
+    TextAlignment effective = alignment_;
+    if (effective.direction == TextDirection::Auto &&
+        detectTextDirection(text_) == TextDirection::RightToLeft) {
+        effective.direction = TextDirection::RightToLeft;
+    }
     event.painter().drawText(rect().deflated(contentInsets()), text_, style.font.value_or(font()),
-                             color, alignment_, wrap_, !wrap_);
+                             color, effective, wrap_, !wrap_);
 }
 
 }  // namespace aurora
+
 
