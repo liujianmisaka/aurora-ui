@@ -13,6 +13,67 @@ namespace aurora {
 
 namespace {
 
+class FormatEtcEnumerator final : public IEnumFORMATETC {
+public:
+    FormatEtcEnumerator() = default;
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (iid == __uuidof(IUnknown) || iid == __uuidof(IEnumFORMATETC)) {
+            *object = static_cast<IEnumFORMATETC*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+            delete this;
+        }
+        return remaining;
+    }
+    HRESULT STDMETHODCALLTYPE Next(ULONG count, FORMATETC* formats, ULONG* fetched) override {
+        ULONG written = 0;
+        if (index_ < 1 && formats != nullptr && count > 0) {
+            *formats = {};
+            formats->cfFormat = CF_UNICODETEXT;
+            formats->dwAspect = DVASPECT_CONTENT;
+            formats->lindex = -1;
+            formats->tymed = TYMED_HGLOBAL;
+            index_ = 1;
+            written = 1;
+        }
+        if (fetched != nullptr) {
+            *fetched = written;
+        }
+        return written == 0 ? S_FALSE : S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Skip(ULONG count) override {
+        index_ += static_cast<int>(count);
+        return index_ <= 1 ? S_OK : S_FALSE;
+    }
+    HRESULT STDMETHODCALLTYPE Reset() override {
+        index_ = 0;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Clone(IEnumFORMATETC** clone) override {
+        if (clone == nullptr) {
+            return E_INVALIDARG;
+        }
+        *clone = nullptr;
+        return E_NOTIMPL;
+    }
+
+private:
+    ULONG references_ = 1;
+    int index_ = 0;
+};
+
 class TextDataObject final : public IDataObject {
 public:
     explicit TextDataObject(std::wstring text) : text_(std::move(text)) {}
@@ -78,26 +139,35 @@ public:
                    : DV_E_FORMATETC;
     }
 
-    HRESULT STDMETHODCALLTYPE GetCanonicalFormatEtc(FORMATETC*, FORMATETC* output) override {
-        if (output != nullptr) {
-            *output = {};
-            output->ptd = nullptr;
-            output->dwAspect = DVASPECT_CONTENT;
-            output->lindex = -1;
-            output->tymed = TYMED_HGLOBAL;
+    HRESULT STDMETHODCALLTYPE GetCanonicalFormatEtc(FORMATETC* format,
+                                                   FORMATETC* output) override {
+        (void)format;
+        if (output == nullptr) {
+            return E_INVALIDARG;
         }
-        return E_NOTIMPL;
+        *output = {};
+        output->cfFormat = CF_UNICODETEXT;
+        output->ptd = nullptr;
+        output->dwAspect = DVASPECT_CONTENT;
+        output->lindex = -1;
+        output->tymed = TYMED_HGLOBAL;
+        return DATA_S_SAMEFORMATETC;
     }
 
     HRESULT STDMETHODCALLTYPE SetData(FORMATETC*, STGMEDIUM*, BOOL) override {
         return E_NOTIMPL;
     }
 
-    HRESULT STDMETHODCALLTYPE EnumFormatEtc(DWORD, IEnumFORMATETC** formats) override {
-        if (formats != nullptr) {
-            *formats = nullptr;
+    HRESULT STDMETHODCALLTYPE EnumFormatEtc(DWORD direction, IEnumFORMATETC** formats) override {
+        if (formats == nullptr) {
+            return E_INVALIDARG;
         }
-        return E_NOTIMPL;
+        *formats = nullptr;
+        if (direction != DATADIR_GET) {
+            return E_NOTIMPL;
+        }
+        *formats = static_cast<IEnumFORMATETC*>(new FormatEtcEnumerator());
+        return S_OK;
     }
 
     HRESULT STDMETHODCALLTYPE DAdvise(FORMATETC*, DWORD, IAdviseSink*, DWORD*) override {
@@ -159,3 +229,5 @@ void OleClipboard::clear() {
 }
 
 }  // namespace aurora
+
+

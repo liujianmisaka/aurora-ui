@@ -4,6 +4,7 @@
 # *.cpp file in this directory is globbed into the single aurora_tests binary
 # (CONFIGURE_DEPENDS re-runs the glob when files are added or removed).
 file(GLOB AURORA_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+list(FILTER AURORA_TEST_SOURCES EXCLUDE REGEX "/ole_clipboard_test\\.cpp$")
 
 add_executable(aurora_tests ${AURORA_TEST_SOURCES})
 target_link_libraries(aurora_tests PRIVATE Aurora::aurora)
@@ -14,6 +15,16 @@ foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     set_target_properties(aurora_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/bin")
 endforeach()
 add_test(NAME aurora_tests COMMAND aurora_tests)
+
+# OLE clipboard smoke test runs in its own process to isolate OLE global state
+# from D2D/UI tests.
+add_executable(aurora_ole_clipboard_test "${CMAKE_CURRENT_SOURCE_DIR}/ole_clipboard_test.cpp")
+target_link_libraries(aurora_ole_clipboard_test PRIVATE Aurora::aurora)
+target_compile_features(aurora_ole_clipboard_test PRIVATE cxx_std_23)
+aurora_apply_default_flags(aurora_ole_clipboard_test)
+set_target_properties(aurora_ole_clipboard_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+add_test(NAME aurora_ole_clipboard COMMAND aurora_ole_clipboard_test)
+set_tests_properties(aurora_ole_clipboard PROPERTIES LABELS "a11y")
 
 # Real module architecture gate.
 add_test(NAME aurora_module_layers
