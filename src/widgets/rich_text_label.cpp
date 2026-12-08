@@ -42,11 +42,19 @@ Size RichTextLabel::sizeHint() const {
     return {width + 2.0f, height};
 }
 
+void RichTextLabel::setTextDirection(TextDirection direction) {
+    direction_ = direction;
+    update();
+}
+
 void RichTextLabel::paintEvent(PaintEvent& event) {
     Painter& painter = event.painter();
     const Rect area = rect();
-    float x = area.x;
     const float line_height = std::max(1.0f, textLineHeight(font()));
+    const float total_width =
+        std::max(0.0f, sizeHint().width - 2.0f);
+    const bool right_to_left = direction_ == TextDirection::RightToLeft;
+    float x = right_to_left ? area.right() - total_width : area.x;
     for (const TextRun& run : runs_) {
         if (run.image.has_value()) {
             const Size image_size = run.image_size.isEmpty() ? run.image->size() : run.image_size;
@@ -63,7 +71,8 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
         const Color color = run.color.value_or(theme().palette.text);
         const Size measured = painter.measureText(run.text, run_font);
         painter.drawText({x, area.y, measured.width + 2.0f, line_height}, run.text, run_font,
-                         color, TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false,
+                         color,
+                         TextAlignment{TextHAlign::Left, TextVAlign::Middle, direction_}, false,
                          false);
         x += measured.width;
     }

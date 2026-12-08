@@ -158,11 +158,15 @@ public:
 
     void appendImage(Image image, Size image_size = {});
 
+    void setTextDirection(TextDirection direction);
+    [[nodiscard]] TextDirection textDirection() const noexcept { return direction_; }
+
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
 
 private:
     std::vector<TextRun> runs_;
+    TextDirection direction_ = TextDirection::Auto;
 };
 
 // Minimal editable rich-text field: runs are edited as a single paragraph and
