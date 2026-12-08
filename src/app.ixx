@@ -264,6 +264,40 @@ struct PluginManifest {
 
 [[nodiscard]] Result<PluginManifest> loadPluginManifest(const std::filesystem::path& file);
 
+struct SemanticVersion {
+    int major = 0;
+    int minor = 0;
+    int patch = 0;
+
+    [[nodiscard]] static Result<SemanticVersion> parse(std::string_view text);
+    [[nodiscard]] std::string toString() const;
+    [[nodiscard]] bool satisfies(std::string_view range) const;
+
+    auto operator<=>(const SemanticVersion&) const = default;
+};
+
+// Dependency string syntax: "name", "name>=1.2.0", "name<2.0.0", "name=1.2.3".
+struct PluginDependency {
+    std::string name;
+    std::string version_range;
+
+    [[nodiscard]] static Result<PluginDependency> parse(std::string_view text);
+};
+
+// Resolves plugin manifests into a dependency-first load order, validating
+// duplicates, missing dependencies, version ranges and cycles.
+class PluginResolver {
+public:
+    void add(PluginManifest manifest);
+    void clear();
+    [[nodiscard]] std::size_t count() const noexcept { return manifests_.size(); }
+
+    Result<std::vector<std::string>> resolve() const;
+
+private:
+    std::vector<PluginManifest> manifests_;
+};
+
 // Minimal native plugin boundary: loads a DLL and resolves C symbols through
 // the stable aurora.abi-style entry points. The handle is owned.
 struct PluginDescriptor {

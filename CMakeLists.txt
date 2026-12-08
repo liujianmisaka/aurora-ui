@@ -139,6 +139,7 @@ target_link_libraries(aurora PUBLIC
     winhttp
     ws2_32
     winspool
+    winmm
     msimg32)
 
 set_target_properties(aurora PROPERTIES OUTPUT_NAME aurora)
@@ -259,6 +260,7 @@ set(CPACK_PACKAGE_FILE_NAME "aurora-ui-${PROJECT_VERSION}-win64")
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/package")
 include(CPack)
+
 
 
 

@@ -1237,3 +1237,104 @@ TEST_CASE("controls.ui_resource") {
     const auto invalid = ui::UiResource::parse("label text\n");
     REQUIRE(!invalid.has_value());
 }
+
+TEST_CASE("controls.plugin_resolver") {
+    const auto version = ui::SemanticVersion::parse("1.2.3");
+    REQUIRE(version.has_value());
+    CHECK_EQ(version->major, 1);
+    CHECK_EQ(version->minor, 2);
+    CHECK_EQ(version->patch, 3);
+    CHECK(version->satisfies(">=1.0.0"));
+    CHECK(version->satisfies("<2.0.0"));
+    CHECK(!version->satisfies(">=2.0.0"));
+    CHECK(!ui::SemanticVersion::parse("1.x.3").has_value());
+
+    ui::PluginResolver resolver;
+    ui::PluginManifest core;
+    core.name = "core";
+    core.version = "1.2.0";
+    ui::PluginManifest ui_plugin;
+    ui_plugin.name = "ui";
+    ui_plugin.version = "1.0.0";
+    ui_plugin.dependencies = {"core>=1.0.0"};
+    ui::PluginManifest app;
+    app.name = "app";
+    app.version = "2.0.0";
+    app.dependencies = {"ui", "core<2.0.0"};
+    resolver.add(core);
+    resolver.add(ui_plugin);
+    resolver.add(app);
+    const auto order = resolver.resolve();
+    REQUIRE(order.has_value());
+    REQUIRE(order->size() == 3u);
+    CHECK_EQ(order->at(0), std::string("core"));
+    CHECK_EQ(order->at(1), std::string("ui"));
+    CHECK_EQ(order->at(2), std::string("app"));
+
+    ui::PluginResolver missing;
+    ui::PluginManifest broken;
+    broken.name = "broken";
+    broken.version = "1.0.0";
+    broken.dependencies = {"does-not-exist"};
+    missing.add(broken);
+    CHECK(!missing.resolve().has_value());
+
+    ui::PluginResolver mismatch;
+    mismatch.add(core);
+    ui::PluginManifest needs_new;
+    needs_new.name = "needs_new";
+    needs_new.version = "1.0.0";
+    needs_new.dependencies = {"core>=9.0.0"};
+    mismatch.add(needs_new);
+    CHECK(!mismatch.resolve().has_value());
+}
+
+TEST_CASE("controls.audio_player") {
+    const std::filesystem::path path = "aurora-p5-audio.wav";
+    std::ofstream stream(path, std::ios::binary);
+    REQUIRE(stream.good());
+    const std::uint32_t data_size = 4000;
+    const std::uint32_t riff_size = 36 + data_size;
+    const auto write_u32 = [&stream](std::uint32_t value) {
+        const char bytes[4] = {static_cast<char>(value & 0xFF),
+                               static_cast<char>((value >> 8) & 0xFF),
+                               static_cast<char>((value >> 16) & 0xFF),
+                               static_cast<char>((value >> 24) & 0xFF)};
+        stream.write(bytes, 4);
+    };
+    const auto write_u16 = [&stream](std::uint16_t value) {
+        const char bytes[2] = {static_cast<char>(value & 0xFF),
+                               static_cast<char>((value >> 8) & 0xFF)};
+        stream.write(bytes, 2);
+    };
+    stream.write("RIFF", 4);
+    write_u32(riff_size);
+    stream.write("WAVEfmt ", 8);
+    write_u32(16);
+    write_u16(1);
+    write_u16(1);
+    write_u32(8000);
+    write_u32(8000);
+    write_u16(1);
+    write_u16(8);
+    stream.write("data", 4);
+    write_u32(data_size);
+    for (std::uint32_t index = 0; index < data_size; ++index) {
+        stream.put(static_cast<char>(128));
+    }
+    stream.close();
+
+    ui::AudioPlayer player;
+    const bool opened = player.open(path);
+    if (opened) {
+        CHECK(player.isOpen());
+        CHECK(player.durationSeconds() > 0.0);
+        CHECK(player.play());
+        player.stop();
+    } else {
+        CHECK(!player.lastError().empty());
+    }
+    player.close();
+    CHECK(!player.isOpen());
+    (void)std::filesystem::remove(path);
+}
