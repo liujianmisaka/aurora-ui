@@ -50,6 +50,57 @@ bool equalsIgnoreCase(std::string_view left, std::string_view right) {
     return true;
 }
 
+struct RichSegment {
+    const TextRun* run = nullptr;
+    int absolute_start = 0;
+    std::string text;
+};
+
+std::vector<RichSegment> buildSegments(const std::vector<TextRun>& runs) {
+    std::vector<RichSegment> segments;
+    int absolute = 0;
+    for (const TextRun& run : runs) {
+        std::size_t start = 0;
+        while (start <= run.text.size()) {
+            const std::size_t newline = run.text.find('\n', start);
+            const std::size_t end = newline == std::string::npos ? run.text.size() : newline;
+            if (end > start) {
+                segments.push_back(RichSegment{
+                    &run, absolute + static_cast<int>(start),
+                    run.text.substr(start, end - start)});
+            }
+            if (newline == std::string::npos) {
+                absolute += static_cast<int>(run.text.size());
+                break;
+            }
+            absolute += static_cast<int>(end) + 1;
+            start = end + 1;
+        }
+    }
+    return segments;
+}
+
+std::vector<std::pair<int, int>> buildLines(std::string_view text) {
+    std::vector<std::pair<int, int>> lines;
+    int start = 0;
+    for (int index = 0; index <= static_cast<int>(text.size()); ++index) {
+        if (index == static_cast<int>(text.size()) || text[static_cast<std::size_t>(index)] == '\n') {
+            lines.emplace_back(start, index);
+            start = index + 1;
+        }
+    }
+    return lines;
+}
+
+int lineIndexFor(const std::vector<std::pair<int, int>>& lines, int absolute) {
+    for (int index = 0; index < static_cast<int>(lines.size()); ++index) {
+        if (absolute <= lines[static_cast<std::size_t>(index)].second) {
+            return index;
+        }
+    }
+    return std::max(0, static_cast<int>(lines.size()) - 1);
+}
+
 }  // namespace
 
 RichTextEditor::RichTextEditor() : Widget("RichTextEditor") {
@@ -377,6 +428,7 @@ void RichTextEditor::insertText(std::string text) {
     TextRun& run = runs_[static_cast<std::size_t>(caret_.run)];
     if (caret_.offset == static_cast<int>(run.text.size()) &&
         sameStyle(run, bold_, italic_, color_)) {
+        caret_.offset += static_cast<int>(text.size());
         run.text += text;
     } else {
         const std::string before = run.text.substr(0, static_cast<std::size_t>(caret_.offset));
@@ -435,16 +487,33 @@ float RichTextEditor::caretX() const {
     if (runs_.empty()) {
         return 10.0f;
     }
-    const Position position = clampPosition(caret_);
+    const std::string flat = text();
+    const std::vector<std::pair<int, int>> lines = buildLines(flat);
+    const int caret_absolute = absoluteOffset(caret_);
+    const int caret_line = lineIndexFor(lines, caret_absolute);
+    const int line_start = lines[static_cast<std::size_t>(caret_line)].first;
+    const int line_end = lines[static_cast<std::size_t>(caret_line)].second;
     float x = 10.0f;
-    for (int index = 0; index < position.run; ++index) {
-        const TextRun& run = runs_[static_cast<std::size_t>(index)];
-        x += measureText(run.text, run.bold ? theme().fonts.bodyStrong : font()).width;
+    for (const RichSegment& segment : buildSegments(runs_)) {
+        const int segment_start = segment.absolute_start;
+        const int segment_end = segment_start + static_cast<int>(segment.text.size());
+        if (segment_start >= line_end || segment_start >= caret_absolute) {
+            break;
+        }
+        if (segment_end <= line_start) {
+            continue;
+        }
+        const int start = std::max(segment_start, line_start);
+        const int end = std::min(caret_absolute, segment_end);
+        if (end > start) {
+            const Font run_font = segment.run->bold ? theme().fonts.bodyStrong : font();
+            x += measureText(std::string_view(segment.text).substr(
+                                 static_cast<std::size_t>(start - segment_start),
+                                 static_cast<std::size_t>(end - start)),
+                             run_font)
+                     .width;
+        }
     }
-    const TextRun& run = runs_[static_cast<std::size_t>(position.run)];
-    x += measureText(run.text.substr(0, static_cast<std::size_t>(position.offset)),
-                     run.bold ? theme().fonts.bodyStrong : font())
-             .width;
     return x;
 }
 
@@ -457,33 +526,55 @@ void RichTextEditor::setCaret(Position position, bool extend_selection) {
     update();
 }
 
-RichTextEditor::Position RichTextEditor::hitPosition(float local_x) const {
+RichTextEditor::Position RichTextEditor::hitPosition(Point local_position) const {
     if (runs_.empty()) {
         return {0, 0};
     }
+    const std::string flat = text();
+    const std::vector<std::pair<int, int>> lines = buildLines(flat);
+    const float line_height = std::max(1.0f, textLineHeight(font()));
+    const int caret_line = std::clamp(
+        static_cast<int>(std::floor((local_position.y - 8.0f) / line_height)), 0,
+        static_cast<int>(lines.size()) - 1);
+    const int line_start = lines[static_cast<std::size_t>(caret_line)].first;
+    const int line_end = lines[static_cast<std::size_t>(caret_line)].second;
+    const float target = local_position.x - 10.0f;
     float x = 0.0f;
-    Position best{0, 0};
+    int best = line_start;
     float best_distance = std::numeric_limits<float>::max();
-    for (int run_index = 0; run_index < static_cast<int>(runs_.size()); ++run_index) {
-        const TextRun& run = runs_[static_cast<std::size_t>(run_index)];
-        const Font run_font = run.bold ? theme().fonts.bodyStrong : font();
-        const std::size_t length = run.text.size();
-        std::size_t offset = 0;
-        while (offset <= length) {
-            const float width = measureText(run.text.substr(0, offset), run_font).width;
-            const float distance = std::abs(x + width - local_x);
+    for (const RichSegment& segment : buildSegments(runs_)) {
+        const int segment_start = segment.absolute_start;
+        const int segment_end = segment_start + static_cast<int>(segment.text.size());
+        if (segment_end <= line_start) {
+            continue;
+        }
+        if (segment_start >= line_end) {
+            break;
+        }
+        const int start = std::max(segment_start, line_start);
+        const int end = std::min(segment_end, line_end);
+        const Font run_font = segment.run->bold ? theme().fonts.bodyStrong : font();
+        const std::string_view visible = std::string_view(segment.text).substr(
+            static_cast<std::size_t>(start - segment_start),
+            static_cast<std::size_t>(end - start));
+        for (int offset = 0; offset <= static_cast<int>(visible.size());) {
+            const float width = measureText(visible.substr(0, static_cast<std::size_t>(offset)),
+                                            run_font)
+                                    .width;
+            const float distance = std::abs(x + width - target);
             if (distance < best_distance) {
                 best_distance = distance;
-                best = {run_index, static_cast<int>(offset)};
+                best = start + offset;
             }
-            if (offset == length) {
+            if (offset == static_cast<int>(visible.size())) {
                 break;
             }
-            offset = nextUtf8Offset(run.text, offset);
+            offset = static_cast<int>(nextUtf8Offset(
+                std::string(visible), static_cast<std::size_t>(offset)));
         }
-        x += measureText(run.text, run_font).width;
+        x += measureText(visible, run_font).width;
     }
-    return best;
+    return positionAt(best);
 }
 
 void RichTextEditor::paintEvent(PaintEvent& event) {
@@ -495,32 +586,108 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
     painter.drawRoundedRect(area, current_theme.metrics.controlRadius,
                             hasFocus() ? current_theme.palette.accent
                                        : current_theme.palette.border);
-    float x = area.x + 10.0f;
+    const std::string flat = text();
+    const std::vector<RichSegment> segments = buildSegments(runs_);
+    const std::vector<std::pair<int, int>> lines = buildLines(flat);
     const float line_height = std::max(1.0f, textLineHeight(font()));
-    const float y = area.y + (area.height - line_height) * 0.5f;
-    for (const TextRun& run : runs_) {
-        if (run.text.empty()) {
+    const float left = area.x + 10.0f;
+    const float top = area.y + 8.0f;
+    int selection_start = absoluteOffset(anchor_);
+    int selection_end = absoluteOffset(caret_);
+    if (selection_start > selection_end) {
+        std::swap(selection_start, selection_end);
+    }
+
+    for (int line_index = 0; line_index < static_cast<int>(lines.size()); ++line_index) {
+        const auto [line_start, line_end] = lines[static_cast<std::size_t>(line_index)];
+        const float y = top + static_cast<float>(line_index) * line_height;
+        float x = left;
+        for (const RichSegment& segment : segments) {
+            const int segment_start = segment.absolute_start;
+            const int segment_end = segment_start + static_cast<int>(segment.text.size());
+            if (segment_end <= line_start) {
+                continue;
+            }
+            if (segment_start >= line_end) {
+                break;
+            }
+            const int local_start = std::max(segment_start, line_start) - segment_start;
+            const int local_end = std::min(segment_end, line_end) - segment_start;
+            if (local_end <= local_start) {
+                continue;
+            }
+            const std::string_view visible =
+                std::string_view(segment.text).substr(static_cast<std::size_t>(local_start),
+                                                      static_cast<std::size_t>(local_end - local_start));
+            const Font run_font =
+                segment.run->bold ? current_theme.fonts.bodyStrong : font();
+            const Size measured = painter.measureText(visible, run_font);
+            const int absolute_start = segment_start + local_start;
+            const int absolute_end = segment_start + local_end;
+            const int selected_start = std::max(absolute_start, selection_start);
+            const int selected_end = std::min(absolute_end, selection_end);
+            if (selected_start < selected_end) {
+                const float prefix = painter
+                                         .measureText(std::string_view(segment.text).substr(
+                                                          static_cast<std::size_t>(local_start),
+                                                          static_cast<std::size_t>(selected_start - absolute_start)),
+                                                      run_font)
+                                         .width;
+                const float selected = painter
+                                           .measureText(std::string_view(segment.text).substr(
+                                                            static_cast<std::size_t>(selected_start - segment_start),
+                                                            static_cast<std::size_t>(selected_end - selected_start)),
+                                                        run_font)
+                                           .width;
+                painter.fillRect({x + prefix, y, selected, line_height},
+                                 current_theme.palette.selection);
+            }
+            painter.drawText({x, y, measured.width + 2.0f, line_height}, visible, run_font,
+                             segment.run->color.value_or(current_theme.palette.text),
+                             TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, false);
+            x += measured.width;
+        }
+    }
+
+    const int caret_absolute = absoluteOffset(caret_);
+    const int caret_line = lineIndexFor(lines, caret_absolute);
+    const auto [caret_line_start, caret_line_end] =
+        lines[static_cast<std::size_t>(caret_line)];
+    float caret_x = left;
+    for (const RichSegment& segment : segments) {
+        if (segment.absolute_start >= caret_line_end) {
+            break;
+        }
+        if (segment.absolute_start >= caret_absolute) {
+            break;
+        }
+        const int segment_end = segment.absolute_start + static_cast<int>(segment.text.size());
+        if (segment_end <= caret_line_start) {
             continue;
         }
-        const Font run_font = run.bold ? current_theme.fonts.bodyStrong : font();
-        const Size measured = painter.measureText(run.text, run_font);
-        painter.drawText({x, y, measured.width + 2.0f, line_height}, run.text, run_font,
-                         run.color.value_or(current_theme.palette.text),
-                         TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, false);
-        x += measured.width;
+        const int end = std::min(caret_absolute, segment_end);
+        if (end > segment.absolute_start) {
+            const Font run_font = segment.run->bold ? current_theme.fonts.bodyStrong : font();
+            caret_x += painter
+                           .measureText(std::string_view(segment.text).substr(
+                                            0, static_cast<std::size_t>(end - segment.absolute_start)),
+                                        run_font)
+                           .width;
+        }
     }
+    const float caret_y = top + static_cast<float>(caret_line) * line_height;
     if (hasFocus() && !composition_.empty()) {
         const std::string composition_text = wideToUtf8(composition_);
         const Size composition_size = painter.measureText(composition_text, font());
-        painter.drawText({area.x + caretX(), y, composition_size.width + 2.0f, line_height},
+        painter.drawText({caret_x, caret_y, composition_size.width + 2.0f, line_height},
                          composition_text, font(), current_theme.palette.text,
                          TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, false);
-        painter.drawLine({area.x + caretX(), y + line_height - 1.0f},
-                         {area.x + caretX() + composition_size.width, y + line_height - 1.0f},
+        painter.drawLine({caret_x, caret_y + line_height - 1.0f},
+                         {caret_x + composition_size.width, caret_y + line_height - 1.0f},
                          current_theme.palette.accent, 1.0f);
     }
     if (hasFocus()) {
-        painter.drawLine({area.x + caretX(), y}, {area.x + caretX(), y + line_height},
+        painter.drawLine({caret_x, caret_y}, {caret_x, caret_y + line_height},
                          current_theme.palette.text, 1.5f);
     }
 }
@@ -533,21 +700,21 @@ void RichTextEditor::mousePressEvent(MouseEvent& event) {
         event.accept();
         return;
     }
-    setCaret(hitPosition(event.position().x - rect().x - 10.0f), false);
+    setCaret(hitPosition({event.position().x - rect().x, event.position().y - rect().y}), false);
     selecting_ = true;
     event.accept();
 }
 
 void RichTextEditor::mouseMoveEvent(MouseEvent& event) {
     if (selecting_) {
-        setCaret(hitPosition(event.position().x - rect().x - 10.0f), true);
+        setCaret(hitPosition({event.position().x - rect().x, event.position().y - rect().y}), true);
         event.accept();
     }
 }
 
 void RichTextEditor::mouseReleaseEvent(MouseEvent& event) {
     if (selecting_) {
-        setCaret(hitPosition(event.position().x - rect().x - 10.0f), true);
+        setCaret(hitPosition({event.position().x - rect().x, event.position().y - rect().y}), true);
         selecting_ = false;
         event.accept();
     }
@@ -558,6 +725,24 @@ void RichTextEditor::keyPressEvent(KeyEvent& event) {
     caret_ = clampPosition(caret_);
     TextRun& run = runs_[static_cast<std::size_t>(caret_.run)];
     switch (event.key()) {
+        case Key::Enter:
+            insertText("\n");
+            break;
+        case Key::Up:
+        case Key::Down: {
+            const std::vector<std::pair<int, int>> lines = buildLines(text());
+            const int absolute = absoluteOffset(caret_);
+            const int line_index = lineIndexFor(lines, absolute);
+            const int column = absolute - lines[static_cast<std::size_t>(line_index)].first;
+            const int target_line =
+                std::clamp(event.key() == Key::Up ? line_index - 1 : line_index + 1, 0,
+                           static_cast<int>(lines.size()) - 1);
+            const auto [target_start, target_end] =
+                lines[static_cast<std::size_t>(target_line)];
+            const int target = target_start + std::min(column, target_end - target_start);
+            setCaret(positionAt(target), hasModifier(event.modifiers(), Modifier::Shift));
+            break;
+        }
         case Key::Left:
             if (caret_.offset > 0) {
                 caret_.offset = static_cast<int>(
@@ -639,6 +824,8 @@ void RichTextEditor::notifyChanged() {
 }
 
 }  // namespace aurora
+
+
 
 
 

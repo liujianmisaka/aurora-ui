@@ -226,7 +226,7 @@ private:
     [[nodiscard]] int absoluteOffset(Position position) const;
     [[nodiscard]] Position positionAt(int absolute_offset) const;
     [[nodiscard]] float caretX() const;
-    [[nodiscard]] Position hitPosition(float local_x) const;
+    [[nodiscard]] Position hitPosition(Point local_position) const;
     void setCaret(Position position, bool extend_selection);
     void ensureRun();
     void notifyChanged();

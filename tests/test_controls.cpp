@@ -665,3 +665,22 @@ TEST_CASE("controls.rich_text_ime_and_find_replace") {
     CHECK_EQ(editor.text(), std::string("\xE4\xBD\xA0\xE5\xA5\xBD") + "bye world bye");
 }
 
+
+TEST_CASE("controls.rich_text_paragraphs") {
+    ui::Window window(makeOptions());
+    auto& editor = window.content().emplaceChild<ui::RichTextEditor>();
+    editor.setGeometry({10.0f, 10.0f, 320.0f, 80.0f});
+    editor.setRuns({ui::TextRun{.text = "a\nbb"}});
+    editor.setFocus();
+    CHECK_EQ(editor.text(), std::string("a\nbb"));
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    window.dispatchKeyPress(ui::Key::Down);
+    window.dispatchTextInput("X");
+    CHECK_EQ(editor.text(), std::string("a\nXbb"));
+    window.dispatchKeyPress(ui::Key::End);
+    window.dispatchKeyPress(ui::Key::Enter);
+    window.dispatchTextInput("c");
+    CHECK_EQ(editor.text(), std::string("a\nXbb\nc"));
+    CHECK(!window.renderToImage(1.0f).isNull());
+}
