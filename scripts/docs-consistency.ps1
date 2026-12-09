@@ -1,6 +1,6 @@
 # Checks that user-facing docs use the current test/CTest counts.
 param(
-    [string]$ExpectedTests = "280 用例 / 2,277 checks",
+    [string]$ExpectedTests = "280 用例 / 2,281 checks",
     [string]$ExpectedCtest = "CTest 18/18"
 )
 
@@ -29,7 +29,7 @@ foreach ($file in $files) {
         $failures += "$($file.FullName): literal \\n in docs table"
     }
 }
-if (-not ((Get-Content README.md -Raw) -match '280 用例 / 2,?277 checks')) {
+if (-not ((Get-Content README.md -Raw) -match '280 用例 / 2,?281 checks')) {
     $failures += "README.md: missing current test count '$ExpectedTests'"
 }
 if (-not (Get-Content README.md -Raw).Contains($ExpectedCtest)) {
@@ -40,6 +40,7 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 Write-Host "docs consistency ok: $ExpectedTests; $ExpectedCtest"
+
 
 
 

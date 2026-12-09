@@ -132,7 +132,11 @@ private:
 // richtextlabel.
 class UiBuilder {
 public:
+    using Bindings = std::unordered_map<std::string, std::string>;
+
     static Result<std::unique_ptr<Widget>> build(const UiNode& node);
+    // Resolves attribute values of the form @{key} or ${key} from bindings.
+    static Result<std::unique_ptr<Widget>> build(const UiNode& node, const Bindings& bindings);
 };
 
 struct UiDiagnostic {

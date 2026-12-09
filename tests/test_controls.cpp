@@ -1257,6 +1257,15 @@ TEST_CASE("controls.ui_resource") {
     CHECK_EQ((*built)->children()[0]->className(), std::string("Label"));
     CHECK_EQ((*built)->children()[1]->className(), std::string("Button"));
     CHECK_EQ((*built)->children()[0]->geometry().x, 10.0f);
+    const auto bound_resource = ui::UiResource::parse(
+        "panel name=root width=200 height=80\n"
+        "  label text=@{title} x=10 y=10 width=120 height=24\n");
+    REQUIRE(bound_resource.has_value());
+    auto bound = ui::UiBuilder::build(bound_resource->root(), {{"title", "Bound"}});
+    REQUIRE(bound.has_value());
+    auto* bound_label = dynamic_cast<ui::Label*>((*bound)->children()[0]);
+    REQUIRE(bound_label != nullptr);
+    CHECK_EQ(bound_label->text(), std::string("Bound"));
     const auto invalid = ui::UiResource::parse("label text\n");
     REQUIRE(!invalid.has_value());
 }

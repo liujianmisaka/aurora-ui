@@ -180,20 +180,45 @@ bool applyGeometry(Widget& widget, const UiNode& node, std::string& error) {
     return true;
 }
 
-Result<std::unique_ptr<Widget>> buildNode(const UiNode& node) {
+UiNode resolveBindings(const UiNode& node, const UiBuilder::Bindings& bindings) {
+    UiNode resolved = node;
+    for (auto& [key, value] : resolved.attributes) {
+        (void)key;
+        if (value.size() < 4) {
+            continue;
+        }
+        const bool braced = (value.starts_with("@{") || value.starts_with("${")) &&
+                            value.ends_with("}");
+        if (!braced) {
+            continue;
+        }
+        const std::string name = value.substr(2, value.size() - 3);
+        const auto found = bindings.find(name);
+        if (found != bindings.end()) {
+            value = found->second;
+        }
+    }
+    for (UiNode& child : resolved.children) {
+        child = resolveBindings(child, bindings);
+    }
+    return resolved;
+}
+
+Result<std::unique_ptr<Widget>> buildNode(const UiNode& node, const UiBuilder::Bindings& bindings) {
+    const UiNode resolved = resolveBindings(node, bindings);
     std::string error;
-    std::unique_ptr<Widget> widget = createWidget(node, error);
+    std::unique_ptr<Widget> widget = createWidget(resolved, error);
     if (widget == nullptr) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, std::move(error)));
     }
-    if (node.has("name")) {
-        widget->setName(node.attribute("name"));
+    if (resolved.has("name")) {
+        widget->setName(resolved.attribute("name"));
     }
-    if (!applyGeometry(*widget, node, error)) {
+    if (!applyGeometry(*widget, resolved, error)) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, std::move(error)));
     }
-    for (const UiNode& child : node.children) {
-        Result<std::unique_ptr<Widget>> child_widget = buildNode(child);
+    for (const UiNode& child : resolved.children) {
+        Result<std::unique_ptr<Widget>> child_widget = buildNode(child, bindings);
         if (!child_widget.has_value()) {
             return std::unexpected(child_widget.error());
         }
@@ -355,7 +380,11 @@ void ResourceWatcher::poll() {
 }
 
 Result<std::unique_ptr<Widget>> UiBuilder::build(const UiNode& node) {
-    return buildNode(node);
+    return buildNode(node, {});
+}
+
+Result<std::unique_ptr<Widget>> UiBuilder::build(const UiNode& node, const Bindings& bindings) {
+    return buildNode(node, bindings);
 }
 
 }  // namespace aurora
