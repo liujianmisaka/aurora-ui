@@ -4,14 +4,14 @@
 
 Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt**（Widget 树、布局、信号槽、主题、DPI）与 **MFC**（Win32 消息驱动），但**全部自绘**，不依赖 Qt / MFC / .NET / Direct2D。
 
-- **纯 C++23 + 真正的 C++ modules**：公共 API 是一个 `export module aurora;`，内部按层拆成 `aurora:core / :events / :system / :animation / :paint / :theme / :layout / :widget / :controls / :model_view / :app / :dialog` 13 个真实 module partitions；实现由 `src/**/*.cpp` 的 module implementation units 提供。消费者只需 `import aurora;`，无 moc、无反射、无代码生成。
+- **纯 C++23 + 真正的 C++ modules**：公共入口是 `export module aurora;`；P10 后拆为 `aurora.core / aurora.ui / aurora.network / aurora.data / aurora.media / aurora.com / aurora.webview` 七个 primary modules，内部再按 `core / events / i18n / system / animation / paint / theme / layout / widget / controls / model_view / app / dialog / document / resources` 分层；实现由 `src/**/*.cpp` 的 module implementation units 提供。消费者可继续 `import aurora;`，无 moc、无反射、无代码生成。
 - **MSVC 19.51 + Ninja + import std**：真实 module 接口/实现单元与标准库模块；`/std:c++latest`、`/W4 /WX`。另外提供 `compile-commands` preset（clang-cl）生成 `compile_commands.json` 供编辑器智能提示。
 - **性能可测量**：内置 `aurora_benchmarks`（构造/布局/绘制/事件/文本/主题/局部重绘）；GDI+ 双缓冲、脏矩形 blit、文本测量/圆角路径/StringFormat 缓存。详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
 - **Win32 + GDI+**：窗口、消息、DPI、DWM 暗色标题栏走 Win32；绘制走 GDI+（抗锯齿、圆角、渐变、PNG 编解码）。公共头文件**不包含** `<windows.h>`。
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **状态**：`v0.5.0`，P0–P8 代码级目标已完成：P8 增加 API/ABI 政策、插件 SDK、release gate、诊断日志/minidump、QA 与跨平台可行性分析。外部实机 QA、正式签名与 1.0 版本发布待人工完成。外部实机 Narrator/NVDA、真实 DPI/Windows 11/多 GPU 矩阵仍建议发布前补测。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
+> **状态**：`v0.5.0`，P0–P12 代码级目标已完成：P8 API/ABI 政策/插件 SDK/诊断，P9 质量审计与大文件拆分，P10 模块拆分与组件消费者，P11 便携应用 EXE 打包，P12 自动化生产验证与发布清单。外部实机 QA、正式签名与 1.0 版本发布仍待人工完成。外部实机 Narrator/NVDA、真实 DPI/Windows 11/多 GPU 矩阵仍建议发布前补测。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
 
 ## 目录
 
@@ -78,7 +78,7 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 复杂控件（D 组） | ✅ 已实现 | `TabView` / `MenuBar` / `ToolBar` / `Ribbon` / `DatePicker` / `Dialog` / `MessageDialog` / `FileDialog`（见 [docs/03](docs/03-控件与实现约定.md) 契约） |
 | 无障碍 | ✅ 已实现（UIA 客户端测试） | 顶层窗口 UIA provider + 控件级 fragment 树（Name/ControlType/Bounds/Enabled/Focus、父子/兄弟导航、SetFocus）；Button/CheckBox/RadioButton/TextBox 的 Invoke/Toggle/Value Pattern，ComboBox 的 ExpandCollapse Pattern，ListBox 的 Selection/SelectionItem Pattern，TextBox/TextArea 的 TextPattern，TableView/TreeView 的 Selection Pattern、TableView 的 Table/Grid Pattern，TreeItem 的 ExpandCollapse/SelectionItem，ScrollView 的 Scroll Pattern；`WM_GETOBJECT` 暴露完整 fragment 树；焦点/名称变更事件；高对比度主题 |
 | 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG)`、`Aurora::aurora`、`Aurora::aurora_abi`；CPack ZIP `aurora-ui-0.5.0-win64.zip`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) |
-| 模块化构建 | ✅ 已实现 | 聚合 `export module aurora;` + 13 个分层 module partitions（core/events/i18n/system/animation/paint/theme/layout/widget/controls/model_view/app/dialog）+ 独立稳定 ABI 模块 `aurora.abi`；`src/**/*.cpp` 全部是 module implementation units |
+| 模块化构建 | ✅ 已实现 | P10 后为 `aurora.core/ui/network/data/media/com/webview` primary modules + `aurora` facade + `aurora.abi`；静态构建有独立 CMake 组件 target；`src/**/*.cpp` 全部是 module implementation units |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
 | Aurora Notes 看板示例 | ✅ 已实现 | `sticky_notes.exe`：三列看板、卡片拖放/滚动、选中编辑、增删/移动、`%APPDATA%/AuroraNotes/board.dat` 本地持久化；`--screenshot <path>` 离屏截图 |
 | i18n | ✅ 已实现（基础） | `aurora:i18n` partition：`Translator`/`tr()`、key=value catalog、文件加载、缺失 key 回退、Window/TabView/Label/Button/TextBox retranslate |
@@ -622,6 +622,8 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/38-P9-验收报告.md](docs/38-P9-验收报告.md) | P9 验收结果与质量控制矩阵 |
 | [docs/39-P10-模块拆分设计.md](docs/39-P10-模块拆分设计.md) | P10 模块拆分设计（core/ui + network/data/media/com/webview） |
 | [docs/40-P10-验收报告.md](docs/40-P10-验收报告.md) | P10 模块拆分验收结果与组件消费者矩阵 |
+| [docs/41-P11-便携应用EXE.md](docs/41-P11-便携应用EXE.md) | P11 应用打包为便携 EXE 的使用方式与依赖门禁 |
+| [docs/42-P12-发布检查清单.md](docs/42-P12-发布检查清单.md) | P12 生产验证、自动化结果与待人工项 |
 
 ## 脚本
 
@@ -633,7 +635,8 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [`scripts/bench.ps1`](scripts/bench.ps1) | 构建并运行 `aurora_benchmarks`；默认 msvc-release，支持 `-Preset msvc/msvc-release` / `-NoBuild` |
 | [`scripts/qa-matrix.ps1`](scripts/qa-matrix.ps1) | UIA 三主题审计 + gallery 截图矩阵，输出 `build/qa-matrix.md` |
 | [`scripts/api-audit.ps1`](scripts/api-audit.ps1) | 公共 API native 泄漏、大文件、文档计数、shared DLL 依赖审计 |
-| [`scripts/release-gate.ps1`](scripts/release-gate.ps1) | 构建/测试/CTest/打包/安装/安全/SBOM 门禁，生成 release-gate/manifest |
+| [`scripts/release-gate.ps1`](scripts/release-gate.ps1) | 构建/测试/CTest/打包/便携应用/安装/安全/SBOM 门禁，生成 release-gate/manifest |
+| [`scripts/package-app-exe.ps1`](scripts/package-app-exe.ps1) | 将应用打包为便携 EXE 文件夹/ZIP，自动收集 VC Runtime 与 WebView2Loader |
 | [`scripts/security-audit.ps1`](scripts/security-audit.ps1) | 无 `.hpp`、禁用 C 字符串 API、源文件扫描 |
 | [`scripts/sbom.ps1`](scripts/sbom.ps1) | 生成轻量 SBOM |
 | [`scripts/package-msix.ps1`](scripts/package-msix.ps1) | 生成 full-trust MSIX，可选签名证书 |

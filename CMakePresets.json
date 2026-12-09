@@ -36,6 +36,17 @@
       }
     },
     {
+      "name": "msvc-portable",
+      "displayName": "MSVC x64 / portable application build (Release)",
+      "inherits": "msvc-release",
+      "cacheVariables": {
+        "AURORA_BUILD_SHARED": "OFF",
+        "AURORA_BUILD_TESTS": "OFF",
+        "AURORA_BUILD_BENCHMARKS": "OFF",
+        "AURORA_BUILD_STRESS_TESTS": "OFF"
+      }
+    },
+    {
       "name": "compile-commands",
       "displayName": "IntelliSense: clang-cl compile_commands.json (no build)",
       "generator": "Ninja",
@@ -60,6 +71,10 @@
     {
       "name": "msvc-release",
       "configurePreset": "msvc-release"
+    },
+    {
+      "name": "msvc-portable",
+      "configurePreset": "msvc-portable"
     }
   ],
   "testPresets": [

@@ -31,6 +31,22 @@ if (-not $SkipBuild) {
 Run-Step "tests" { & (Join-Path $buildDir "bin/aurora_tests.exe") }
 Run-Step "ctest" { ctest --preset $Preset --output-on-failure }
 Run-Step "package" { cmake --build $buildDir --target package }
+Run-Step "portable apps" {
+    $portableDir = Join-Path $root "build/portable-apps"
+    & (Join-Path $root "scripts/package-app-exe.ps1") `
+        -Target gallery `
+        -BuildDir $buildDir `
+        -OutputDir $portableDir `
+        -Config "Release" `
+        -SkipBuild
+    & (Join-Path $root "scripts/package-app-exe.ps1") `
+        -Target sticky_notes `
+        -BuildDir $buildDir `
+        -OutputDir $portableDir `
+        -Config "Release" `
+        -SkipBuild `
+        -SmokeArgs "--self-test"
+}
 if (-not $SkipInstall) {
     $zip = Get-ChildItem (Join-Path $buildDir "package") -Filter "aurora-ui-*-win64.zip" |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
