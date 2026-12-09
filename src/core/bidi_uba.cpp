@@ -405,12 +405,12 @@ std::vector<int> bidiCharOrderUba(std::string_view utf8_text, TextDirection base
             if (is_opening(codepoint)) {
                 stack.push_back({position, codepoint});
             } else if (is_closing(codepoint)) {
-                for (std::size_t scan = stack.size(); scan > 0; --scan) {
-                    if (closing_for(stack[scan - 1].opening) == codepoint) {
-                        pairs.emplace_back(stack[scan - 1].position, position);
-                        stack.resize(scan - 1);
-                        break;
-                    }
+                // BD16: only the top of the bracket stack can pair. A closing
+                // bracket that does not match the top is ignored rather than
+                // searching lower stack entries.
+                if (!stack.empty() && closing_for(stack.back().opening) == codepoint) {
+                    pairs.emplace_back(stack.back().position, position);
+                    stack.pop_back();
                 }
             }
         }
