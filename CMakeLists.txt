@@ -99,6 +99,19 @@ else()
 endif()
 add_library(Aurora::aurora ALIAS aurora)
 
+# Optional feature DLLs are delay-loaded in shared builds so aurora.dll can be
+# loaded on machines without media/HTTP/diagnostics/WebView2 components.
+if(AURORA_BUILD_SHARED)
+    set(_aurora_delayload_dlls WINHTTP.dll WINMM.dll MSVFW32.dll dbghelp.dll)
+    if(AURORA_WEBVIEW2_LOADER_DLL)
+        list(APPEND _aurora_delayload_dlls WebView2Loader.dll)
+    endif()
+    foreach(_dll IN LISTS _aurora_delayload_dlls)
+        target_link_options(aurora PRIVATE "/DELAYLOAD:${_dll}")
+    endforeach()
+    target_link_libraries(aurora PRIVATE delayimp)
+endif()
+
 if(NOT AURORA_TOOLING_ONLY)
     target_sources(aurora PUBLIC FILE_SET CXX_MODULES FILES ${AURORA_MODULE_FILES})
 endif()

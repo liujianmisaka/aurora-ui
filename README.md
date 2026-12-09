@@ -617,6 +617,8 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/33-跨平台可行性分析.md](docs/33-跨平台可行性分析.md) | 跨平台可行性分析（仅分析） |
 | [docs/34-P8-QA与发布检查.md](docs/34-P8-QA与发布检查.md) | P8 QA/发布检查清单 |
 | [docs/35-P8-验收报告.md](docs/35-P8-验收报告.md) | P8 自动化结果与功能矩阵 |
+| [docs/36-P9-质量提升计划.md](docs/36-P9-质量提升计划.md) | P9 API/模块/依赖/大文件/文档质量计划 |
+| [docs/37-P9-质量审计.md](docs/37-P9-质量审计.md) | P9 第一轮质量审计结果 |
 
 ## 脚本
 
@@ -627,6 +629,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [`scripts/screenshot.ps1`](scripts/screenshot.ps1) | 调用 `gallery --screenshot <dir>` 输出离线截图；默认输出到 `docs/screenshots/`，支持 `-Preset` / `-OutDir` / `-FailIfMissing` |
 | [`scripts/bench.ps1`](scripts/bench.ps1) | 构建并运行 `aurora_benchmarks`；默认 msvc-release，支持 `-Preset msvc/msvc-release` / `-NoBuild` |
 | [`scripts/qa-matrix.ps1`](scripts/qa-matrix.ps1) | UIA 三主题审计 + gallery 截图矩阵，输出 `build/qa-matrix.md` |
+| [`scripts/api-audit.ps1`](scripts/api-audit.ps1) | 公共 API native 泄漏、大文件、文档计数、shared DLL 依赖审计 |
 | [`scripts/release-gate.ps1`](scripts/release-gate.ps1) | 构建/测试/CTest/打包/安装/安全/SBOM 门禁，生成 release-gate/manifest |
 | [`scripts/security-audit.ps1`](scripts/security-audit.ps1) | 无 `.hpp`、禁用 C 字符串 API、源文件扫描 |
 | [`scripts/sbom.ps1`](scripts/sbom.ps1) | 生成轻量 SBOM |
@@ -653,6 +656,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 

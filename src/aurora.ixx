@@ -4,19 +4,27 @@
 //   aurora:core       value types, errors, signals, constraints
 //   aurora:events     event types and event payloads
 //   aurora:i18n       translation catalogs
-//   aurora:system     Timer/clipboard services
+//   aurora:system     Timer/clipboard/diagnostics/shell services
 //   aurora:animation  easing and value animations
 //   aurora:paint      Font/Image/Path/Painter
 //   aurora:theme      Theme and color roles
 //   aurora:layout     Layout managers
 //   aurora:widget     Widget base class
 //   aurora:controls   standard controls
-//   aurora:model_view TableView/TreeView
-//   aurora:app        Application/Window
+//   aurora:model_view TableView/TreeView + ItemModel
+//   aurora:app        Application/Window/plugins/documents/printing
 //   aurora:dialog     Dialog/MessageDialog
+//   aurora:network    HTTP/WebSocket
+//   aurora:data       SQLite database
+//   aurora:document   Document/DocumentManager/PrintLayout
+//   aurora:resources  declarative UI resources/language service
+//   aurora:media      audio/video players
+//   aurora:com        OLE/COM/automation/ActiveX
+//   aurora:webview    WebView2 widget
 //
-// Consumers keep using `import aurora;`; implementation units stay in
-// src/**/*.cpp as `module aurora;` units.
+// Consumers keep using `import aurora;` for the UI aggregate. A minimal
+// dependency path is `import aurora.abi;` (C ABI only, no UI link).
+// Implementation units stay in src/**/*.cpp as `module aurora;` units.
 export module aurora;
 
 import std;
