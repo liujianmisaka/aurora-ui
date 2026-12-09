@@ -620,6 +620,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/36-P9-质量提升计划.md](docs/36-P9-质量提升计划.md) | P9 API/模块/依赖/大文件/文档质量计划 |
 | [docs/37-P9-质量审计.md](docs/37-P9-质量审计.md) | P9 质量审计结果 |
 | [docs/38-P9-验收报告.md](docs/38-P9-验收报告.md) | P9 验收结果与质量控制矩阵 |
+| [docs/39-P10-模块拆分设计.md](docs/39-P10-模块拆分设计.md) | P10 候选服务模块拆分设计（core/ui + network/data/media/com/webview） |
 
 ## 脚本
 
