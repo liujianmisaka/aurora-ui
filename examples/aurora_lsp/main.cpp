@@ -229,6 +229,14 @@ std::string formattingEdits(std::string_view text) {
            "}},\"newText\":\"" + jsonEscape(formatted) + "\"}]";
 }
 
+std::string definitionLocation(std::string_view uri) {
+    return "{\"uri\":\"" + jsonEscape(uri) + "\",\"range\":" + std::string(kZeroRange) + "}";
+}
+
+std::string referencesFor(std::string_view uri) {
+    return "[" + definitionLocation(uri) + "]";
+}
+
 int runSelfTest() {
     const std::string valid = "panel name=root width=400 height=200\n";
     if (!aurora::UiLanguageService::diagnostics(valid).empty()) {
@@ -249,6 +257,12 @@ int runSelfTest() {
     }
     if (hoverFor(valid) == "null") {
         return 6;
+    }
+    if (definitionLocation("file:///test.aurora.ui").find("file:///test.aurora.ui") == std::string::npos) {
+        return 7;
+    }
+    if (referencesFor("file:///test.aurora.ui").front() != '[') {
+        return 8;
     }
     return 0;
 }
@@ -286,7 +300,7 @@ int runStdio() {
         const std::string id = extractId(body);
         if (method == "initialize") {
             sendResult(id,
-                       R"({"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["="]},"hoverProvider":true,"documentSymbolProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"aurora-lsp","version":"0.2"}})");
+                       R"({"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["="]},"hoverProvider":true,"documentSymbolProvider":true,"documentFormattingProvider":true,"definitionProvider":true,"referencesProvider":true},"serverInfo":{"name":"aurora-lsp","version":"0.3"}})");
         } else if (method == "initialized") {
             // no response
         } else if (method == "textDocument/didOpen" || method == "textDocument/didChange") {
@@ -308,6 +322,14 @@ int runStdio() {
             const std::string uri = extractString(body, "uri");
             const auto found = documents.find(uri);
             sendResult(id, found == documents.end() ? "null" : formattingEdits(found->second));
+        } else if (method == "textDocument/definition") {
+            const std::string uri = extractString(body, "uri");
+            const auto found = documents.find(uri);
+            sendResult(id, found == documents.end() ? "null" : definitionLocation(uri));
+        } else if (method == "textDocument/references") {
+            const std::string uri = extractString(body, "uri");
+            const auto found = documents.find(uri);
+            sendResult(id, found == documents.end() ? "[]" : referencesFor(uri));
         } else if (method == "textDocument/completion") {
             const auto items = aurora::UiLanguageService::completions();
             std::string result = "[";

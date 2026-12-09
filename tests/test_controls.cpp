@@ -1107,6 +1107,12 @@ TEST_CASE("controls.notification") {
     CHECK_EQ(notification.title(), std::string("Saved"));
     CHECK_EQ(notification.message(), std::string("Your changes were saved."));
     CHECK(notification.severity() == ui::NotificationSeverity::Success);
+    notification.setSeverity(ui::NotificationSeverity::Error);
+    CHECK(notification.severity() == ui::NotificationSeverity::Error);
+    notification.setTitle("Failed");
+    notification.setMessage("Retry");
+    CHECK_EQ(notification.title(), std::string("Failed"));
+    CHECK_EQ(notification.message(), std::string("Retry"));
     const ui::Image image = window.renderToImage(1.0f);
     REQUIRE(!image.isNull());
     int dark = 0;
@@ -1137,6 +1143,8 @@ TEST_CASE("controls.dock_container") {
     window.dispatchMouseMove(docks.mapToWindow({170.0f, 100.0f}));
     window.dispatchMouseRelease(docks.mapToWindow({170.0f, 100.0f}));
     CHECK_EQ(left.geometry().width, 170.0f);
+    docks.clearDocks();
+    CHECK_EQ(docks.dockCount(), 0u);
 }
 
 TEST_CASE("controls.tray_icon") {
