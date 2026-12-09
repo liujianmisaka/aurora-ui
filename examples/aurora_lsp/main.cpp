@@ -167,6 +167,68 @@ void publishDiagnostics(const std::string& uri, const std::vector<aurora::UiDiag
     sendJson(body);
 }
 
+constexpr std::string_view kZeroRange =
+    R"({"start":{"line":0,"character":0},"end":{"line":0,"character":0}})";
+
+void appendDocumentSymbol(std::string& output, const aurora::UiNode& node) {
+    output += "{\"name\":\"" +
+              jsonEscape(node.attribute("name", node.type)) +
+              "\",\"detail\":\"" + jsonEscape(node.type) +
+              "\",\"kind\":5,\"range\":" + std::string(kZeroRange) +
+              ",\"selectionRange\":" + std::string(kZeroRange) + ",\"children\":[";
+    for (std::size_t index = 0; index < node.children.size(); ++index) {
+        if (index > 0) {
+            output += ',';
+        }
+        appendDocumentSymbol(output, node.children[index]);
+    }
+    output += "]}";
+}
+
+std::string documentSymbols(std::string_view text) {
+    const auto resource = aurora::UiResource::parse(text);
+    if (!resource.has_value()) {
+        return "[]";
+    }
+    std::string result = "[";
+    appendDocumentSymbol(result, resource->root());
+    result += "]";
+    return result;
+}
+
+std::string hoverFor(std::string_view text) {
+    const auto resource = aurora::UiResource::parse(text);
+    if (!resource.has_value() || resource->root().type.empty()) {
+        return "null";
+    }
+    const std::string value = "Aurora UI node `" + resource->root().type +
+                              "`\n\nName: `" + resource->root().attribute("name", "") +
+                              "`\n\nChildren: " +
+                              std::to_string(resource->root().children.size());
+    return "{\"contents\":{\"kind\":\"markdown\",\"value\":\"" + jsonEscape(value) + "\"}}";
+}
+
+std::string formattingEdits(std::string_view text) {
+    const auto resource = aurora::UiResource::parse(text);
+    if (!resource.has_value()) {
+        return "null";
+    }
+    const std::string formatted = aurora::UiResource::serialize(resource->root());
+    std::size_t line = 0;
+    std::size_t last_line_length = 0;
+    for (const char c : text) {
+        if (c == '\n') {
+            ++line;
+            last_line_length = 0;
+        } else {
+            ++last_line_length;
+        }
+    }
+    return "[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":" +
+           std::to_string(line) + ",\"character\":" + std::to_string(last_line_length) +
+           "}},\"newText\":\"" + jsonEscape(formatted) + "\"}]";
+}
+
 int runSelfTest() {
     const std::string valid = "panel name=root width=400 height=200\n";
     if (!aurora::UiLanguageService::diagnostics(valid).empty()) {
@@ -179,10 +241,20 @@ int runSelfTest() {
     if (aurora::UiLanguageService::completions("lab").empty()) {
         return 3;
     }
+    if (documentSymbols(valid).find("panel") == std::string::npos) {
+        return 4;
+    }
+    if (formattingEdits(valid) == "null") {
+        return 5;
+    }
+    if (hoverFor(valid) == "null") {
+        return 6;
+    }
     return 0;
 }
 
 int runStdio() {
+    std::unordered_map<std::string, std::string> documents;
     std::string line;
     while (std::getline(std::cin, line)) {
         if (!line.empty() && line.back() == '\r') {
@@ -214,13 +286,28 @@ int runStdio() {
         const std::string id = extractId(body);
         if (method == "initialize") {
             sendResult(id,
-                       R"({"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["="]}},"serverInfo":{"name":"aurora-lsp","version":"0.1"}})");
+                       R"({"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["="]},"hoverProvider":true,"documentSymbolProvider":true,"documentFormattingProvider":true},"serverInfo":{"name":"aurora-lsp","version":"0.2"}})");
         } else if (method == "initialized") {
             // no response
         } else if (method == "textDocument/didOpen" || method == "textDocument/didChange") {
             const std::string uri = extractString(body, "uri");
             const std::string text = extractString(body, "text");
+            if (!uri.empty() && !text.empty()) {
+                documents[uri] = text;
+            }
             publishDiagnostics(uri, aurora::UiLanguageService::diagnostics(text));
+        } else if (method == "textDocument/hover") {
+            const std::string uri = extractString(body, "uri");
+            const auto found = documents.find(uri);
+            sendResult(id, found == documents.end() ? "null" : hoverFor(found->second));
+        } else if (method == "textDocument/documentSymbol") {
+            const std::string uri = extractString(body, "uri");
+            const auto found = documents.find(uri);
+            sendResult(id, found == documents.end() ? "[]" : documentSymbols(found->second));
+        } else if (method == "textDocument/formatting") {
+            const std::string uri = extractString(body, "uri");
+            const auto found = documents.find(uri);
+            sendResult(id, found == documents.end() ? "null" : formattingEdits(found->second));
         } else if (method == "textDocument/completion") {
             const auto items = aurora::UiLanguageService::completions();
             std::string result = "[";
