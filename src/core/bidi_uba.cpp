@@ -179,40 +179,72 @@ std::vector<int> bidiCharOrderUba(std::string_view utf8_text, TextDirection base
             current_level = std::clamp(level, 0, 125);
             override_type = override_value;
         };
-        for (Character& character : characters) {
+        const auto next_odd = [](int level) { return level % 2 == 0 ? level + 1 : level + 2; };
+        const auto next_even = [](int level) { return level % 2 == 0 ? level + 2 : level + 1; };
+        for (std::size_t position = 0; position < characters.size(); ++position) {
+            Character& character = characters[position];
             switch (character.type) {
                 case BidiType::LRE:
-                case BidiType::LRO: {
-                    const int next = current_level % 2 == 0 ? current_level + 2 : current_level + 1;
-                    push_format(next,
+                case BidiType::LRO:
+                    push_format(next_even(current_level),
                                 character.type == BidiType::LRO ? BidiType::L : BidiType::ON,
                                 false);
                     character.removed = true;
                     break;
-                }
                 case BidiType::RLE:
-                case BidiType::RLO: {
-                    const int next = current_level % 2 == 0 ? current_level + 1 : current_level + 2;
-                    push_format(next,
-                                character.type == BidiType::RLO ? BidiType::L : BidiType::ON,
+                case BidiType::RLO:
+                    push_format(next_odd(current_level),
+                                character.type == BidiType::RLO ? BidiType::R : BidiType::ON,
                                 false);
                     character.removed = true;
                     break;
-                }
                 case BidiType::LRI:
+                    push_format(next_even(current_level), BidiType::ON, true);
+                    character.removed = true;
+                    break;
                 case BidiType::RLI:
+                    push_format(next_odd(current_level), BidiType::ON, true);
+                    character.removed = true;
+                    break;
                 case BidiType::FSI: {
-                    const int next = current_level % 2 == 0 ? current_level + 2 : current_level + 1;
-                    push_format(next, BidiType::ON, true);
+                    bool right_to_left = base_level % 2 == 1;
+                    for (std::size_t scan = position + 1; scan < characters.size(); ++scan) {
+                        if (characters[scan].type == BidiType::PDI) {
+                            break;
+                        }
+                        if (characters[scan].type == BidiType::L) {
+                            right_to_left = false;
+                            break;
+                        }
+                        if (characters[scan].type == BidiType::R ||
+                            characters[scan].type == BidiType::AL) {
+                            right_to_left = true;
+                            break;
+                        }
+                    }
+                    push_format(right_to_left ? next_odd(current_level)
+                                              : next_even(current_level),
+                                BidiType::ON, true);
                     character.removed = true;
                     break;
                 }
                 case BidiType::PDF:
-                case BidiType::PDI:
-                    if (!stack.empty()) {
+                    if (!stack.empty() && !stack.back().isolate) {
                         current_level = stack.back().level;
                         override_type = stack.back().override_type;
                         stack.pop_back();
+                    }
+                    character.removed = true;
+                    break;
+                case BidiType::PDI:
+                    while (!stack.empty()) {
+                        const bool was_isolate = stack.back().isolate;
+                        current_level = stack.back().level;
+                        override_type = stack.back().override_type;
+                        stack.pop_back();
+                        if (was_isolate) {
+                            break;
+                        }
                     }
                     character.removed = true;
                     break;
@@ -480,3 +512,4 @@ std::vector<int> bidiCharOrderUba(std::string_view utf8_text, TextDirection base
 }
 
 }  // namespace aurora
+
