@@ -16,6 +16,11 @@ public:
     }
 
     [[nodiscard]] const std::vector<int>& selection() const noexcept { return selected_; }
+    void selectPath(std::vector<int> path) {
+        selected_ = std::move(path);
+        update();
+        selectionChanged.emit();
+    }
     void clearSelection() {
         selected_.clear();
         update();
@@ -328,38 +333,76 @@ int run(int argc, char** argv) {
     auto& remove = root.emplaceChild<aurora::Button>("Delete");
     remove.setGeometry({540.0f, 16.0f, 90.0f, 32.0f});
 
+    auto& outline = root.emplaceChild<aurora::ListBox>();
+    outline.setGeometry({780.0f, 60.0f, 240.0f, 170.0f});
     auto& properties = root.emplaceChild<aurora::PropertyGrid>();
-    properties.setGeometry({780.0f, 60.0f, 240.0f, 260.0f});
+    properties.setGeometry({780.0f, 240.0f, 240.0f, 120.0f});
 
     auto& text_label = root.emplaceChild<aurora::Label>("Text");
-    text_label.setGeometry({780.0f, 340.0f, 60.0f, 28.0f});
+    text_label.setGeometry({780.0f, 370.0f, 60.0f, 28.0f});
     auto& text_edit = root.emplaceChild<aurora::TextBox>();
-    text_edit.setGeometry({840.0f, 340.0f, 180.0f, 28.0f});
+    text_edit.setGeometry({840.0f, 370.0f, 180.0f, 28.0f});
 
     auto& x_label = root.emplaceChild<aurora::Label>("X");
-    x_label.setGeometry({780.0f, 380.0f, 60.0f, 28.0f});
+    x_label.setGeometry({780.0f, 410.0f, 60.0f, 28.0f});
     auto& x_edit = root.emplaceChild<aurora::TextBox>();
-    x_edit.setGeometry({840.0f, 380.0f, 80.0f, 28.0f});
+    x_edit.setGeometry({840.0f, 410.0f, 80.0f, 28.0f});
 
     auto& y_label = root.emplaceChild<aurora::Label>("Y");
-    y_label.setGeometry({780.0f, 420.0f, 60.0f, 28.0f});
+    y_label.setGeometry({780.0f, 450.0f, 60.0f, 28.0f});
     auto& y_edit = root.emplaceChild<aurora::TextBox>();
-    y_edit.setGeometry({840.0f, 420.0f, 80.0f, 28.0f});
+    y_edit.setGeometry({840.0f, 450.0f, 80.0f, 28.0f});
 
     auto& width_label = root.emplaceChild<aurora::Label>("W");
-    width_label.setGeometry({780.0f, 460.0f, 60.0f, 28.0f});
+    width_label.setGeometry({780.0f, 490.0f, 60.0f, 28.0f});
     auto& width_edit = root.emplaceChild<aurora::TextBox>();
-    width_edit.setGeometry({840.0f, 460.0f, 80.0f, 28.0f});
+    width_edit.setGeometry({840.0f, 490.0f, 80.0f, 28.0f});
 
     auto& height_label = root.emplaceChild<aurora::Label>("H");
-    height_label.setGeometry({780.0f, 500.0f, 60.0f, 28.0f});
+    height_label.setGeometry({780.0f, 530.0f, 60.0f, 28.0f});
     auto& height_edit = root.emplaceChild<aurora::TextBox>();
-    height_edit.setGeometry({840.0f, 500.0f, 80.0f, 28.0f});
+    height_edit.setGeometry({840.0f, 530.0f, 80.0f, 28.0f});
 
     auto& status = root.emplaceChild<aurora::Label>("Ready");
-    status.setGeometry({780.0f, 540.0f, 240.0f, 28.0f});
+    status.setGeometry({780.0f, 570.0f, 240.0f, 28.0f});
 
     bool syncing = false;
+    bool syncing_outline = false;
+    std::vector<std::vector<int>> outline_paths;
+    const auto rebuild_outline = [&] {
+        outline_paths.clear();
+        outline.clearItems();
+        std::function<void(const aurora::UiNode&, std::vector<int>, int)> walk;
+        walk = [&](const aurora::UiNode& node, std::vector<int> path, int depth) {
+            std::string label(static_cast<std::size_t>(depth) * 2U, ' ');
+            label += node.attribute("name", node.type);
+            label += " (" + node.type + ")";
+            outline.addItem(std::move(label));
+            outline_paths.push_back(path);
+            for (std::size_t index = 0; index < node.children.size(); ++index) {
+                std::vector<int> child_path = path;
+                child_path.push_back(static_cast<int>(index));
+                walk(node.children[index], std::move(child_path), depth + 1);
+            }
+        };
+        walk(designer.resource().root(), {}, 0);
+    };
+    const auto sync_outline_selection = [&] {
+        if (canvas.selection().empty()) {
+            syncing_outline = true;
+            outline.setCurrentIndex(-1);
+            syncing_outline = false;
+            return;
+        }
+        for (std::size_t index = 0; index < outline_paths.size(); ++index) {
+            if (outline_paths[index] == canvas.selection()) {
+                syncing_outline = true;
+                outline.setCurrentIndex(static_cast<int>(index));
+                syncing_outline = false;
+                break;
+            }
+        }
+    };
     const auto refreshProperties = [&] {
         if (canvas.selection().empty()) {
             properties.setProperties({});
@@ -386,8 +429,23 @@ int run(int argc, char** argv) {
         syncing = false;
     };
 
-    canvas.selectionChanged.connect(refreshProperties);
-    canvas.documentChanged.connect(refreshProperties);
+    canvas.selectionChanged.connect([&] {
+        refreshProperties();
+        sync_outline_selection();
+    });
+    canvas.documentChanged.connect([&] {
+        refreshProperties();
+        rebuild_outline();
+        sync_outline_selection();
+    });
+    outline.currentChanged.connect([&](int index) {
+        if (syncing_outline || index < 0 || index >= static_cast<int>(outline_paths.size())) {
+            return;
+        }
+        canvas.selectPath(outline_paths[static_cast<std::size_t>(index)]);
+        status.setText("Selected " + designer.nodeAt(std::span<const int>(canvas.selection()))->type);
+    });
+    rebuild_outline();
 
     const auto add_node = [&](std::string type, std::string text) {
         aurora::UiNode node;
@@ -402,6 +460,7 @@ int run(int argc, char** argv) {
         }
         canvas.clearSelection();
         status.setText("Added " + type);
+        rebuild_outline();
     };
     add_label.clicked.connect([&] { add_node("label", "Label"); });
     add_button.clicked.connect([&] { add_node("button", "Button"); });
@@ -477,11 +536,13 @@ int run(int argc, char** argv) {
         status.setText(designer.undo() ? "Undo" : "Nothing to undo");
         canvas.clearSelection();
         canvas.update();
+        rebuild_outline();
     });
     redo.clicked.connect([&] {
         status.setText(designer.redo() ? "Redo" : "Nothing to redo");
         canvas.clearSelection();
         canvas.update();
+        rebuild_outline();
     });
     remove.clicked.connect([&] {
         if (canvas.selection().empty()) {
@@ -493,6 +554,7 @@ int run(int argc, char** argv) {
             status.setText("Deleted node");
             canvas.clearSelection();
             canvas.update();
+            rebuild_outline();
         } else {
             status.setText("Delete failed: " + result.error().message);
         }
