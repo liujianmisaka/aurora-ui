@@ -159,6 +159,16 @@ public:
     static bool clearTaskbarProgress(void* window_handle);
 };
 
+// P8 diagnostics: category logging and optional minidump-on-crash.
+class Diagnostics {
+public:
+    static bool initialize(const std::filesystem::path& log_file);
+    static void shutdown();
+    static void log(std::string_view level, std::string_view message);
+    static void installCrashHandler(const std::filesystem::path& dump_directory);
+    [[nodiscard]] static std::filesystem::path logFile();
+};
+
 }  // namespace aurora
 
 

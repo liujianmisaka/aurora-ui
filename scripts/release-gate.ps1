@@ -1,0 +1,65 @@
+# Aurora UI release gate: build, tests, package, install, security, SBOM.
+param(
+    [string]$Preset = "msvc-release",
+    [switch]$SkipBuild,
+    [switch]$SkipInstall
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+Set-Location $root
+$buildDir = Join-Path $root "build/$Preset"
+$gate = [ordered]@{
+    preset = $Preset
+    commit = (git rev-parse HEAD)
+    startedAt = (Get-Date -Format o)
+    steps = @()
+}
+
+function Run-Step([string]$name, [scriptblock]$action) {
+    Write-Host "== $name =="
+    & $action
+    if ($LASTEXITCODE -ne 0) {
+        throw "$name failed with exit code $LASTEXITCODE"
+    }
+    $script:gate.steps += $name
+}
+
+if (-not $SkipBuild) {
+    Run-Step "build" { cmake --build --preset $Preset }
+}
+Run-Step "tests" { & (Join-Path $buildDir "bin/aurora_tests.exe") }
+Run-Step "ctest" { ctest --preset $Preset --output-on-failure }
+Run-Step "package" { cmake --build $buildDir --target package }
+if (-not $SkipInstall) {
+    $zip = Get-ChildItem (Join-Path $buildDir "package") -Filter "aurora-ui-*-win64.zip" |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($null -eq $zip) {
+        throw "package zip not found"
+    }
+    Run-Step "install" { & (Join-Path $root "scripts/test-install.ps1") -ZipPath $zip.FullName }
+}
+Run-Step "security" { & (Join-Path $root "scripts/security-audit.ps1") -Output "build/security-audit-p8.md" }
+Run-Step "sbom" { & (Join-Path $root "scripts/sbom.ps1") -Output "build/aurora-sbom.json" }
+
+$artifacts = @()
+foreach ($file in Get-ChildItem (Join-Path $buildDir "package") -File) {
+    $artifacts += [ordered]@{
+        name = $file.Name
+        size = $file.Length
+        sha256 = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash
+    }
+}
+$gate.finishedAt = (Get-Date -Format o)
+$gate.artifacts = $artifacts
+$gate | ConvertTo-Json -Depth 5 | Set-Content "build/release-gate.json" -Encoding utf8
+
+$manifest = [ordered]@{
+    product = "aurora-ui"
+    version = "0.5.0"
+    commit = $gate.commit
+    generatedAt = $gate.finishedAt
+    artifacts = $artifacts
+}
+$manifest | ConvertTo-Json -Depth 5 | Set-Content "build/release-manifest.json" -Encoding utf8
+Write-Host "release gate passed: build/release-gate.json"

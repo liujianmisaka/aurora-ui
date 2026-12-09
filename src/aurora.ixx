@@ -2,8 +2,10 @@
 //
 // The public API is split into layered module partitions:
 //   aurora:core       value types, errors, signals, constraints
-//   aurora:events     event types and event payloads\n//   aurora:i18n       translation catalogs
-//   aurora:system     Timer/clipboard services\n//   aurora:animation  easing and value animations
+//   aurora:events     event types and event payloads
+//   aurora:i18n       translation catalogs
+//   aurora:system     Timer/clipboard services
+//   aurora:animation  easing and value animations
 //   aurora:paint      Font/Image/Path/Painter
 //   aurora:theme      Theme and color roles
 //   aurora:layout     Layout managers

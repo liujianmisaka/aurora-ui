@@ -20,3 +20,14 @@ aurora_add_console_example(d2d_compositor d2d_compositor/main.cpp)
 aurora_add_console_example(resource_compiler resource_compiler/main.cpp)
 aurora_add_console_example(aurora_lsp aurora_lsp/main.cpp)
 aurora_add_console_example(model_benchmark model_benchmark/main.cpp)
+
+# P8 plugin SDK sample: a DLL with only the stable C entry point.
+add_library(aurora_sample_plugin SHARED plugin_demo/plugin.cpp)
+target_compile_features(aurora_sample_plugin PRIVATE cxx_std_23)
+set_target_properties(aurora_sample_plugin PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    PREFIX "")
+foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set_target_properties(aurora_sample_plugin PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/bin")
+endforeach()

@@ -12,6 +12,9 @@ int main() {
     if (info.abi_version != aurora::abi::aurora_abi_version()) {
         return 3;
     }
+    if (aurora::abi::aurora_plugin_abi_version() != 1) {
+        return 4;
+    }
     aurora::Application app("Aurora consumer");
     return 0;
 }

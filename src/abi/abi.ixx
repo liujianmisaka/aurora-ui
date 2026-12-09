@@ -11,6 +11,7 @@ import std;
 export namespace aurora::abi {
 
 inline constexpr std::uint32_t kAbiVersion = 2;
+inline constexpr std::uint32_t kPluginAbiVersion = 1;
 
 #if defined(AURORA_ABI_BUILD)
 #define AURORA_ABI_API __declspec(dllexport)
@@ -39,6 +40,7 @@ struct AuroraAbiVersion {
 [[nodiscard]] AURORA_ABI_API AuroraAbiInfo aurora_abi_info() noexcept;
 [[nodiscard]] AURORA_ABI_API AuroraAbiVersion aurora_abi_product_version() noexcept;
 [[nodiscard]] AURORA_ABI_API bool aurora_abi_compatible(std::uint32_t consumer_abi) noexcept;
+[[nodiscard]] AURORA_ABI_API std::uint32_t aurora_plugin_abi_version() noexcept;
 
 }  // extern "C"
 
@@ -77,9 +79,14 @@ AURORA_ABI_API bool aurora_abi_compatible(std::uint32_t consumer_abi) noexcept {
     return consumer_abi <= kAbiVersion;
 }
 
+AURORA_ABI_API std::uint32_t aurora_plugin_abi_version() noexcept {
+    return kPluginAbiVersion;
+}
+
 }  // extern "C"
 
 }  // namespace aurora::abi
+
 
 
 

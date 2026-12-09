@@ -5,3 +5,5 @@ EXPORTS
     aurora_abi_info
     aurora_abi_product_version
     aurora_abi_compatible
+    aurora_plugin_abi_version
+

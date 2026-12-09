@@ -141,6 +141,7 @@ target_link_libraries(aurora PUBLIC
     winspool
     winmm
     vfw32
+    dbghelp
     msimg32)
 
 # Optional WebView2 SDK. The SDK is not vendored; point AURORA_WEBVIEW2_ROOT at
@@ -294,6 +295,7 @@ set(CPACK_PACKAGE_FILE_NAME "aurora-ui-${PROJECT_VERSION}-win64")
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/package")
 include(CPack)
+
 
 
 

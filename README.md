@@ -11,7 +11,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **状态**：`v0.5.0`，P0–P7 代码级目标已完成：P7 增加 Model/View 2.0、文档/打印、异步网络、UIA 2.0、LSP/设计器增强、OLE 自动化/ActiveX/Shell、部署/性能/安全门禁。外部实机 Narrator/NVDA、真实 DPI/Windows 11/多 GPU 矩阵仍建议发布前补测。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
+> **状态**：`v0.5.0`，P0–P8 代码级目标已完成：P8 增加 API/ABI 政策、插件 SDK、release gate、诊断日志/minidump、QA 与跨平台可行性分析。外部实机 QA、正式签名与 1.0 版本发布待人工完成。外部实机 Narrator/NVDA、真实 DPI/Windows 11/多 GPU 矩阵仍建议发布前补测。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
 
 ## 目录
 
@@ -87,11 +87,11 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 插件边界 | ✅ 已实现（基础） | `Plugin` LoadLibrary/GetProcAddress 封装、move-only 生命周期、`aurora_plugin_init` ABI 校验 |
 | 打印预览 | ✅ 已实现（多页） | `PrintPreviewDialog` + `ImageView`、上一页/下一页、`printRequested` |
 | 无障碍工具 | ✅ 已实现（基础） | `uia_audit.exe`：UIA Pattern 审计；`--interactive` 供 Narrator/NVDA 遍历 |
-| 测试套件 | ✅ 已建立 | 自研框架 + **276 用例 / 2208 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **278 用例 / 2217 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，单元测试 276 用例 / 2208 checks、CTest 18/18 全绿，gallery 截图人工审查通过。版本：`v0.5.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，单元测试 278 用例 / 2217 checks、CTest 18/18 全绿，gallery 截图人工审查通过。版本：`v0.5.0`。
 
 ## 环境要求
 
@@ -480,7 +480,7 @@ aurora-ui/
 ├─ tests/
 │  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
-│  └─ *.cpp                            # 276 用例 / 2208 checks
+│  └─ *.cpp                            # 278 用例 / 2217 checks
 ├─ examples/hello, gallery, sticky_notes, module_demo
 ├─ benchmarks/                         # aurora_benchmarks
 ├─ docs/（01 架构 / 02 快速上手 / 03 控件 / 04 审查 / 05 性能与模块化 / 06 MSVC 工具链与模块）
@@ -611,6 +611,12 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/27-P6-验收报告.md](docs/27-P6-验收报告.md) | P6 自动化结果与功能矩阵 |
 | [docs/28-P7-计划.md](docs/28-P7-计划.md) | P7 应用级框架能力计划 |
 | [docs/29-P7-验收报告.md](docs/29-P7-验收报告.md) | P7 自动化结果与功能矩阵 |
+| [docs/30-P8-计划.md](docs/30-P8-计划.md) | P8 1.0 稳定化与交付计划 |
+| [docs/31-API-1.0.md](docs/31-API-1.0.md) | API/ABI 稳定性政策 |
+| [docs/32-P7-P8-迁移与诊断.md](docs/32-P7-P8-迁移与诊断.md) | P7→P8 迁移与诊断指南 |
+| [docs/33-跨平台可行性分析.md](docs/33-跨平台可行性分析.md) | 跨平台可行性分析（仅分析） |
+| [docs/34-P8-QA与发布检查.md](docs/34-P8-QA与发布检查.md) | P8 QA/发布检查清单 |
+| [docs/35-P8-验收报告.md](docs/35-P8-验收报告.md) | P8 自动化结果与功能矩阵 |
 
 ## 脚本
 
@@ -641,6 +647,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 

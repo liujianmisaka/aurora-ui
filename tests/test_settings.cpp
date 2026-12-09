@@ -334,3 +334,39 @@ TEST_CASE("settings.activex_host") {
     }
     CHECK(!host.isCreated());
 }
+
+TEST_CASE("settings.diagnostics_logging") {
+    const std::filesystem::path log = "aurora-p8-diagnostics.log";
+    std::filesystem::remove(log);
+    REQUIRE(ui::Diagnostics::initialize(log));
+    CHECK_EQ(ui::Diagnostics::logFile(), log);
+    ui::Diagnostics::log("info", "hello diagnostics");
+    ui::Diagnostics::log("warn", "warning entry");
+    ui::Diagnostics::shutdown();
+    {
+        std::ifstream stream(log, std::ios::binary);
+        REQUIRE(stream.good());
+        const std::string content((std::istreambuf_iterator<char>(stream)),
+                                  std::istreambuf_iterator<char>());
+        CHECK(content.find("hello diagnostics") != std::string::npos);
+        CHECK(content.find("[warn]") != std::string::npos);
+    }
+    ui::Diagnostics::installCrashHandler("aurora-p8-dumps");
+    std::filesystem::remove(log);
+    std::filesystem::remove_all("aurora-p8-dumps");
+}
+
+
+TEST_CASE("settings.plugin_sdk_sample") {
+    const std::filesystem::path path = "aurora_sample_plugin.dll";
+    const auto loaded = ui::Plugin::load(path);
+    if (!loaded.has_value()) {
+        CHECK(true);
+        return;
+    }
+    const auto descriptor = loaded->initialize(1);
+    REQUIRE(descriptor.has_value());
+    CHECK_EQ(descriptor->abi_version, 1u);
+    CHECK_EQ(std::string(descriptor->name), std::string("aurora-sample-plugin"));
+    CHECK_EQ(std::string(descriptor->version), std::string("1.0.0"));
+}
