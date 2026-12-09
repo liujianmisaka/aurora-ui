@@ -281,6 +281,10 @@ int runSelfTest() {
         designer.nodeAt(path)->attribute("text") != "B") {
         return 1;
     }
+    if (!designer.removeAttribute(path, "text").has_value() ||
+        !designer.nodeAt(path)->attribute("text").empty()) {
+        return 1;
+    }
     return 0;
 }
 
@@ -301,7 +305,7 @@ int run(int argc, char** argv) {
     aurora::Application application("Aurora UI Designer");
     aurora::WindowOptions options{
         .title = "Aurora UI Designer",
-        .size = {1040.0f, 680.0f},
+        .size = {1040.0f, 720.0f},
         .minimumSize = {760.0f, 520.0f},
         .resizable = true,
         .centered = true,
@@ -363,8 +367,19 @@ int run(int argc, char** argv) {
     auto& height_edit = root.emplaceChild<aurora::TextBox>();
     height_edit.setGeometry({840.0f, 530.0f, 80.0f, 28.0f});
 
+    auto& key_edit = root.emplaceChild<aurora::TextBox>();
+    key_edit.setPlaceholder("attribute");
+    key_edit.setGeometry({780.0f, 570.0f, 100.0f, 28.0f});
+    auto& value_edit = root.emplaceChild<aurora::TextBox>();
+    value_edit.setPlaceholder("value");
+    value_edit.setGeometry({890.0f, 570.0f, 130.0f, 28.0f});
+    auto& set_attribute = root.emplaceChild<aurora::Button>("Set Attribute");
+    set_attribute.setGeometry({780.0f, 610.0f, 110.0f, 28.0f});
+    auto& remove_attribute = root.emplaceChild<aurora::Button>("Remove Attribute");
+    remove_attribute.setGeometry({900.0f, 610.0f, 120.0f, 28.0f});
+
     auto& status = root.emplaceChild<aurora::Label>("Ready");
-    status.setGeometry({780.0f, 570.0f, 240.0f, 28.0f});
+    status.setGeometry({780.0f, 650.0f, 240.0f, 28.0f});
 
     bool syncing = false;
     bool syncing_outline = false;
@@ -531,6 +546,31 @@ int run(int argc, char** argv) {
     };
     width_edit.textChanged.connect(resize_selection);
     height_edit.textChanged.connect(resize_selection);
+
+    set_attribute.clicked.connect([&] {
+        if (canvas.selection().empty() || key_edit.text().empty()) {
+            return;
+        }
+        const aurora::Status result = designer.setAttribute(
+            std::span<const int>(canvas.selection()), key_edit.text(), value_edit.text());
+        status.setText(result ? "Attribute set" : "Attribute failed: " + result.error().message);
+        if (result) {
+            refreshProperties();
+            canvas.update();
+        }
+    });
+    remove_attribute.clicked.connect([&] {
+        if (canvas.selection().empty() || key_edit.text().empty()) {
+            return;
+        }
+        const aurora::Status result = designer.removeAttribute(
+            std::span<const int>(canvas.selection()), key_edit.text());
+        status.setText(result ? "Attribute removed" : "Remove failed: " + result.error().message);
+        if (result) {
+            refreshProperties();
+            canvas.update();
+        }
+    });
 
     undo.clicked.connect([&] {
         status.setText(designer.undo() ? "Undo" : "Nothing to undo");
