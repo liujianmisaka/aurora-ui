@@ -66,6 +66,7 @@ if (-not $SkipInstall) {
 }
 Run-Step "security" { & (Join-Path $root "scripts/security-audit.ps1") -Output "build/security-audit-p8.md" }
 Run-Step "docs" { & (Join-Path $root "scripts/docs-consistency.ps1") }
+Run-Step "i18n tool" { & (Join-Path $root "scripts/i18n-tool.ps1") -SelfTest }
 Run-Step "sbom" { & (Join-Path $root "scripts/sbom.ps1") -Output "build/aurora-sbom.json" }
 
 $artifacts = @()

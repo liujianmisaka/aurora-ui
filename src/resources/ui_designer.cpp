@@ -129,11 +129,55 @@ Status UiDesigner::moveNode(std::span<const int> path, float dx, float dy) {
     } catch (const std::exception&) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, "invalid node geometry"));
     }
+    if (grid_size_ > 0.0f) {
+        x = std::round(x / grid_size_) * grid_size_;
+        y = std::round(y / grid_size_) * grid_size_;
+    }
     node = nodeAt(path);
     node->attributes["x"] = std::format("{:.0f}", x);
     node->attributes["y"] = std::format("{:.0f}", y);
     record();
     return {};
+}
+
+Status UiDesigner::resizeNode(std::span<const int> path, float width, float height) {
+    if (nodeAt(path) == nullptr) {
+        return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
+    }
+    if (width < 1.0f || height < 1.0f) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid node size"));
+    }
+    UiNode* node = nodeAt(path);
+    node->attributes["width"] = std::format("{:.0f}", width);
+    node->attributes["height"] = std::format("{:.0f}", height);
+    record();
+    return {};
+}
+
+Status UiDesigner::duplicateNode(std::span<const int> path) {
+    if (path.empty()) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "cannot duplicate root"));
+    }
+    const UiNode* source = nodeAt(path);
+    if (source == nullptr) {
+        return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
+    }
+    UiNode copy = *source;
+    copy.attributes["x"] = std::format("{:.0f}", nodeX(copy) + 16.0f);
+    copy.attributes["y"] = std::format("{:.0f}", nodeY(copy) + 16.0f);
+    const std::span<const int> parent_path = path.first(path.size() - 1);
+    UiNode* parent = nodeAt(parent_path);
+    if (parent == nullptr) {
+        return std::unexpected(Error::make(ErrorCode::NotFound, "designer parent not found"));
+    }
+    const int index = path.back();
+    parent->children.insert(parent->children.begin() + index + 1, std::move(copy));
+    record();
+    return {};
+}
+
+void UiDesigner::setGridSize(float size) noexcept {
+    grid_size_ = size > 0.0f ? size : 0.0f;
 }
 
 Status UiDesigner::addChild(std::span<const int> parent_path, UiNode child) {

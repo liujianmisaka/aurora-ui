@@ -70,8 +70,14 @@ public:
     Status setAttribute(std::span<const int> path, std::string key, std::string value);
     Status removeAttribute(std::span<const int> path, std::string_view key);
     Status moveNode(std::span<const int> path, float dx, float dy);
+    Status resizeNode(std::span<const int> path, float width, float height);
+    Status duplicateNode(std::span<const int> path);
     Status addChild(std::span<const int> parent_path, UiNode child);
     Status removeNode(std::span<const int> path);
+
+    // Designer grid snapping for moveNode; 0 disables snapping.
+    void setGridSize(float size) noexcept;
+    [[nodiscard]] float gridSize() const noexcept { return grid_size_; }
 
     // Aligns selected nodes; the first node is the reference.
     Status align(const std::vector<std::vector<int>>& paths, DesignerAlignment alignment);
@@ -96,6 +102,7 @@ private:
     UiResource resource_;
     std::vector<UiNode> history_;
     int history_index_ = 0;
+    float grid_size_ = 0.0f;
 };
 
 // Poll-based hot reload watcher for a text or compiled UI resource.

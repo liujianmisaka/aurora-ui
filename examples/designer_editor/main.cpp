@@ -12,6 +12,7 @@ class DesignerCanvas final : public aurora::Widget {
 public:
     explicit DesignerCanvas(aurora::UiDesigner& designer) : Widget("DesignerCanvas"), designer_(designer) {
         setFocusPolicy(aurora::FocusPolicy::Click);
+        designer_.setGridSize(8.0f);
     }
 
     [[nodiscard]] const std::vector<int>& selection() const noexcept { return selected_; }
@@ -30,6 +31,17 @@ public:
         aurora::Painter& painter = event.painter();
         painter.fillRect(rect(), theme().palette.surfaceAlt);
         painter.drawRect(rect(), theme().palette.border);
+        const float grid = designer_.gridSize();
+        if (grid > 0.0f) {
+            aurora::Color grid_color = theme().palette.border;
+            grid_color.a = 45;
+            for (float x = grid; x < rect().width; x += grid) {
+                painter.fillRect({rect().x + x, rect().y, 1.0f, rect().height}, grid_color);
+            }
+            for (float y = grid; y < rect().height; y += grid) {
+                painter.fillRect({rect().x, rect().y + y, rect().width, 1.0f}, grid_color);
+            }
+        }
         drawNode(painter, designer_.resource().root(), {0.0f, 0.0f}, {});
     }
 
@@ -78,6 +90,23 @@ protected:
     }
 
     void keyPressEvent(aurora::KeyEvent& event) override {
+        const bool control = (event.modifiers() & aurora::Modifier::Control) != aurora::Modifier::None;
+        if (control && event.key() == aurora::Key::Z && designer_.undo()) {
+            selected_.clear();
+            update();
+            selectionChanged.emit();
+            documentChanged.emit();
+            event.accept();
+            return;
+        }
+        if (control && event.key() == aurora::Key::Y && designer_.redo()) {
+            selected_.clear();
+            update();
+            selectionChanged.emit();
+            documentChanged.emit();
+            event.accept();
+            return;
+        }
         if (event.key() == aurora::Key::Delete && !selected_.empty()) {
             if (designer_.removeNode(std::span<const int>(selected_)).has_value()) {
                 selected_.clear();
@@ -167,6 +196,24 @@ int runSelfTest() {
         designer.nodeAt(path)->attribute("x") != "15") {
         return 1;
     }
+    designer.setGridSize(8.0f);
+    if (!designer.moveNode(path, 3.0f, 4.0f).has_value() ||
+        designer.nodeAt(path)->attribute("x") != "16" ||
+        designer.nodeAt(path)->attribute("y") != "24") {
+        return 1;
+    }
+    if (!designer.resizeNode(path, 200.0f, 40.0f).has_value() ||
+        designer.nodeAt(path)->attribute("width") != "200") {
+        return 1;
+    }
+    if (!designer.duplicateNode(path).has_value() ||
+        designer.resource().root().children.size() != 2) {
+        return 1;
+    }
+    if (!designer.undo() || designer.resource().root().children.size() != 1 ||
+        !designer.redo() || designer.resource().root().children.size() != 2) {
+        return 1;
+    }
     if (!designer.setAttribute(path, "text", "B").has_value() ||
         designer.nodeAt(path)->attribute("text") != "B") {
         return 1;
@@ -208,6 +255,12 @@ int run(int argc, char** argv) {
     add_button.setGeometry({140.0f, 16.0f, 110.0f, 32.0f});
     auto& save = root.emplaceChild<aurora::Button>("Save");
     save.setGeometry({260.0f, 16.0f, 90.0f, 32.0f});
+    auto& undo = root.emplaceChild<aurora::Button>("Undo");
+    undo.setGeometry({360.0f, 16.0f, 80.0f, 32.0f});
+    auto& redo = root.emplaceChild<aurora::Button>("Redo");
+    redo.setGeometry({450.0f, 16.0f, 80.0f, 32.0f});
+    auto& remove = root.emplaceChild<aurora::Button>("Delete");
+    remove.setGeometry({540.0f, 16.0f, 90.0f, 32.0f});
 
     auto& properties = root.emplaceChild<aurora::PropertyGrid>();
     properties.setGeometry({780.0f, 60.0f, 240.0f, 260.0f});
@@ -227,8 +280,18 @@ int run(int argc, char** argv) {
     auto& y_edit = root.emplaceChild<aurora::TextBox>();
     y_edit.setGeometry({840.0f, 420.0f, 80.0f, 28.0f});
 
+    auto& width_label = root.emplaceChild<aurora::Label>("W");
+    width_label.setGeometry({780.0f, 460.0f, 60.0f, 28.0f});
+    auto& width_edit = root.emplaceChild<aurora::TextBox>();
+    width_edit.setGeometry({840.0f, 460.0f, 80.0f, 28.0f});
+
+    auto& height_label = root.emplaceChild<aurora::Label>("H");
+    height_label.setGeometry({780.0f, 500.0f, 60.0f, 28.0f});
+    auto& height_edit = root.emplaceChild<aurora::TextBox>();
+    height_edit.setGeometry({840.0f, 500.0f, 80.0f, 28.0f});
+
     auto& status = root.emplaceChild<aurora::Label>("Ready");
-    status.setGeometry({780.0f, 470.0f, 240.0f, 28.0f});
+    status.setGeometry({780.0f, 540.0f, 240.0f, 28.0f});
 
     bool syncing = false;
     const auto refreshProperties = [&] {
@@ -252,6 +315,8 @@ int run(int argc, char** argv) {
         text_edit.setText(node->attribute("text"));
         x_edit.setText(node->attribute("x", "0"));
         y_edit.setText(node->attribute("y", "0"));
+        width_edit.setText(node->attribute("width", "120"));
+        height_edit.setText(node->attribute("height", "28"));
         syncing = false;
     };
 
@@ -296,6 +361,44 @@ int run(int argc, char** argv) {
         }
         (void)designer.setAttribute(std::span<const int>(canvas.selection()), "y", y_edit.text());
         canvas.update();
+    });
+    const auto resize_selection = [&] {
+        if (syncing || canvas.selection().empty()) {
+            return;
+        }
+        try {
+            (void)designer.resizeNode(std::span<const int>(canvas.selection()),
+                                      std::stof(width_edit.text()), std::stof(height_edit.text()));
+            canvas.update();
+        } catch (const std::exception&) {
+        }
+    };
+    width_edit.textChanged.connect(resize_selection);
+    height_edit.textChanged.connect(resize_selection);
+
+    undo.clicked.connect([&] {
+        status.setText(designer.undo() ? "Undo" : "Nothing to undo");
+        canvas.clearSelection();
+        canvas.update();
+    });
+    redo.clicked.connect([&] {
+        status.setText(designer.redo() ? "Redo" : "Nothing to redo");
+        canvas.clearSelection();
+        canvas.update();
+    });
+    remove.clicked.connect([&] {
+        if (canvas.selection().empty()) {
+            return;
+        }
+        const aurora::Status result =
+            designer.removeNode(std::span<const int>(canvas.selection()));
+        if (result) {
+            status.setText("Deleted node");
+            canvas.clearSelection();
+            canvas.update();
+        } else {
+            status.setText("Delete failed: " + result.error().message);
+        }
     });
 
     save.clicked.connect([&] {
