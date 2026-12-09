@@ -62,6 +62,13 @@ public:
     void setBindings(aurora::UiBuilder::Bindings bindings) {
         bindings_ = std::move(bindings);
     }
+    void refreshRunMode() {
+        if (!run_mode_) {
+            return;
+        }
+        leaveRunMode();
+        (void)enterRunMode();
+    }
     [[nodiscard]] bool isPlacing() const noexcept { return !placement_type_.empty(); }
     void clearSelection() {
         selected_.clear();
@@ -671,6 +678,7 @@ int run(int argc, char** argv) {
             text.remove_prefix(separator + 1);
         }
         canvas.setBindings(*bindings);
+        canvas.refreshRunMode();
     };
     bindings_edit.textChanged.connect(parse_bindings);
 
