@@ -300,4 +300,20 @@ TEST_CASE("text.bidi_uba_char_order") {
     CHECK_EQ(mixed[4], 8);
     CHECK_EQ(mixed[5], 6);
     CHECK_EQ(mixed[6], 4);
+
+    // N0: ASCII brackets around LTR content keep LTR order.
+    const auto ltr_brackets = aurora::bidiCharOrderUba("(abc)", aurora::TextDirection::LeftToRight);
+    REQUIRE(ltr_brackets.size() == 5u);
+    CHECK_EQ(ltr_brackets[0], 0);
+    CHECK_EQ(ltr_brackets[4], 4);
+
+    // N0: brackets around RTL content resolve to RTL and join the RTL run.
+    const auto rtl_brackets = aurora::bidiCharOrderUba(
+        "(\xD7\x90\xD7\x91\xD7\x92)", aurora::TextDirection::LeftToRight);
+    REQUIRE(rtl_brackets.size() == 5u);
+    CHECK_EQ(rtl_brackets[0], 7);
+    CHECK_EQ(rtl_brackets[1], 5);
+    CHECK_EQ(rtl_brackets[2], 3);
+    CHECK_EQ(rtl_brackets[3], 1);
+    CHECK_EQ(rtl_brackets[4], 0);
 }

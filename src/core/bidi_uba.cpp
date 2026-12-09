@@ -1,5 +1,5 @@
 // Aurora UI: UBA-style character-level bidi ordering (weak/neutral/implicit
-// rules; bracket-pair rule N0 is not implemented yet).
+// rules; ASCII bracket-pair rule N0 included).
 module aurora.core;
 
 import std;
@@ -188,6 +188,71 @@ std::vector<int> bidiCharOrderUba(std::string_view utf8_text, TextDirection base
         if (character.type == BidiType::ES || character.type == BidiType::CS ||
             character.type == BidiType::ET) {
             character.type = BidiType::ON;
+        }
+    }
+    // N0: ASCII bracket pairs take the direction of their content, falling back
+    // to the embedding direction. This is the paired-bracket part of UBA N0.
+    {
+        struct BracketStackEntry {
+            std::size_t position = 0;
+            char opening = 0;
+        };
+        std::vector<BracketStackEntry> stack;
+        std::vector<std::pair<std::size_t, std::size_t>> pairs;
+        const auto closing_for = [](char opening) -> char {
+            switch (opening) {
+                case '(':
+                    return ')';
+                case '[':
+                    return ']';
+                case '{':
+                    return '}';
+                case '<':
+                    return '>';
+                default:
+                    return 0;
+            }
+        };
+        const auto is_opening = [](std::uint32_t codepoint) {
+            return codepoint == '(' || codepoint == '[' || codepoint == '{' ||
+                   codepoint == '<';
+        };
+        const auto is_closing = [](std::uint32_t codepoint) {
+            return codepoint == ')' || codepoint == ']' || codepoint == '}' ||
+                   codepoint == '>';
+        };
+        for (std::size_t position = 0; position < characters.size(); ++position) {
+            const std::uint32_t codepoint = characters[position].codepoint;
+            if (is_opening(codepoint)) {
+                stack.push_back({position, static_cast<char>(codepoint)});
+            } else if (is_closing(codepoint)) {
+                const char expected = static_cast<char>(codepoint);
+                for (std::size_t scan = stack.size(); scan > 0; --scan) {
+                    if (closing_for(stack[scan - 1].opening) == expected) {
+                        pairs.emplace_back(stack[scan - 1].position, position);
+                        stack.resize(scan - 1);
+                        break;
+                    }
+                }
+            }
+        }
+        for (const auto& [open, close] : pairs) {
+            bool contains_rtl = false;
+            bool contains_ltr = false;
+            for (std::size_t position = open + 1; position < close; ++position) {
+                const BidiType type = characters[position].type;
+                if (type == BidiType::R || type == BidiType::EN || type == BidiType::AN) {
+                    contains_rtl = true;
+                } else if (type == BidiType::L) {
+                    contains_ltr = true;
+                }
+            }
+            BidiType resolved = base_level % 2 == 1 ? BidiType::R : BidiType::L;
+            if (contains_rtl != contains_ltr) {
+                resolved = contains_rtl ? BidiType::R : BidiType::L;
+            }
+            characters[open].type = resolved;
+            characters[close].type = resolved;
         }
     }
     // N1/N2: resolve neutrals.

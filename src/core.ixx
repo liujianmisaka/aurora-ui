@@ -952,8 +952,8 @@ namespace aurora {
 [[nodiscard]] std::vector<int> bidiCharOrder(std::string_view utf8_text,
                                              TextDirection base_direction = TextDirection::Auto);
 
-// UBA-style character order with weak/neutral/implicit rules (no bracket
-// pairs yet). Returns UTF-8 byte offsets in visual order.
+// UBA-style character order with weak/neutral/implicit and ASCII bracket-pair
+// rules. Returns UTF-8 byte offsets in visual order.
 [[nodiscard]] std::vector<int> bidiCharOrderUba(std::string_view utf8_text,
                                                 TextDirection base_direction = TextDirection::Auto);
 
