@@ -316,4 +316,13 @@ TEST_CASE("text.bidi_uba_char_order") {
     CHECK_EQ(rtl_brackets[2], 3);
     CHECK_EQ(rtl_brackets[3], 1);
     CHECK_EQ(rtl_brackets[4], 0);
+
+    // Unicode bracket pair: 「אבג」 (CJK corner brackets are 3 bytes each).
+    const auto cjk_brackets = aurora::bidiCharOrderUba(
+        "\xE3\x80\x8C\xD7\x90\xD7\x91\xD7\x92\xE3\x80\x8D",
+        aurora::TextDirection::LeftToRight);
+    REQUIRE(cjk_brackets.size() == 5u);
+    CHECK_EQ(cjk_brackets[0], 9);
+    CHECK_EQ(cjk_brackets[4], 0);
 }
+

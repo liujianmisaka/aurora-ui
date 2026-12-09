@@ -526,6 +526,33 @@ TEST_CASE("table_view.paged_model") {
     CHECK_EQ(paged.page(), 0);
 }
 
+TEST_CASE("table_view.paged_model_large_boundary") {
+    class LargeSource final : public ui::TableModel {
+    public:
+        [[nodiscard]] int rowCount() const override { return 1000000; }
+        [[nodiscard]] int columnCount() const override { return 1; }
+        [[nodiscard]] std::string cellText(int row, int) const override {
+            return std::to_string(row);
+        }
+        [[nodiscard]] std::string headerText(int) const override { return "ID"; }
+    };
+    auto source = std::make_shared<LargeSource>();
+    ui::PagedTableModel paged(source, 1000);
+    CHECK_EQ(paged.pageCount(), 1000);
+    paged.setPage(999);
+    CHECK_EQ(paged.page(), 999);
+    CHECK_EQ(paged.rowCount(), 1000);
+    CHECK_EQ(paged.cellText(0, 0), std::string("999000"));
+    CHECK_EQ(paged.cellText(999, 0), std::string("999999"));
+    paged.setPageSize(2000);
+    CHECK_EQ(paged.page(), 0);
+    CHECK_EQ(paged.pageCount(), 500);
+    paged.setPage(-10);
+    CHECK_EQ(paged.page(), 0);
+    paged.setPage(10000);
+    CHECK_EQ(paged.page(), 499);
+}
+
 TEST_CASE("table_view.column_reorder") {
     class ReorderModel final : public ui::TableModel {
     public:

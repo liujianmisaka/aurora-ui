@@ -1,5 +1,5 @@
 // Aurora UI: UBA-style character-level bidi ordering (weak/neutral/implicit
-// rules; ASCII bracket-pair rule N0 included).
+// rules; Unicode bracket-pair rule N0).
 module aurora.core;
 
 import std;
@@ -190,45 +190,88 @@ std::vector<int> bidiCharOrderUba(std::string_view utf8_text, TextDirection base
             character.type = BidiType::ON;
         }
     }
-    // N0: ASCII bracket pairs take the direction of their content, falling back
-    // to the embedding direction. This is the paired-bracket part of UBA N0.
+    // N0: paired brackets take the direction of their content, falling back to
+    // the embedding direction. Covers the common Unicode bracket pairs.
     {
         struct BracketStackEntry {
             std::size_t position = 0;
-            char opening = 0;
+            std::uint32_t opening = 0;
         };
         std::vector<BracketStackEntry> stack;
         std::vector<std::pair<std::size_t, std::size_t>> pairs;
-        const auto closing_for = [](char opening) -> char {
+        const auto closing_for = [](std::uint32_t opening) -> std::uint32_t {
             switch (opening) {
-                case '(':
-                    return ')';
-                case '[':
-                    return ']';
-                case '{':
-                    return '}';
-                case '<':
-                    return '>';
+                case 0x0028:
+                    return 0x0029;  // ( )
+                case 0x005B:
+                    return 0x005D;  // [ ]
+                case 0x007B:
+                    return 0x007D;  // { }
+                case 0x003C:
+                    return 0x003E;  // < >
+                case 0x00AB:
+                    return 0x00BB;  // « »
+                case 0x2039:
+                    return 0x203A;  // ‹ ›
+                case 0x2045:
+                    return 0x2046;  // ⁅ ⁆
+                case 0x207D:
+                    return 0x207E;  // ⁽ ⁾
+                case 0x208D:
+                    return 0x208E;  // ₍ ₎
+                case 0x2329:
+                    return 0x232A;  // 〈 〉
+                case 0x3008:
+                    return 0x3009;  // 〈 〉
+                case 0x300A:
+                    return 0x300B;  // 《 》
+                case 0x300C:
+                    return 0x300D;  // 「 」
+                case 0x300E:
+                    return 0x300F;  // 『 』
+                case 0x3010:
+                    return 0x3011;  // 【 】
+                case 0x3014:
+                    return 0x3015;  // 〔 〕
+                case 0x3016:
+                    return 0x3017;  // 〖 〗
+                case 0x3018:
+                    return 0x3019;  // 〘 〙
+                case 0x301A:
+                    return 0x301B;  // 〚 〛
+                case 0xFE59:
+                    return 0xFE5A;  // ﹙ ﹚
+                case 0xFE5B:
+                    return 0xFE5C;  // ﹛ ﹜
+                case 0xFE5D:
+                    return 0xFE5E;  // ﹝ ﹞
                 default:
                     return 0;
             }
         };
-        const auto is_opening = [](std::uint32_t codepoint) {
-            return codepoint == '(' || codepoint == '[' || codepoint == '{' ||
-                   codepoint == '<';
+        const auto is_opening = [&](std::uint32_t codepoint) {
+            return closing_for(codepoint) != 0;
         };
-        const auto is_closing = [](std::uint32_t codepoint) {
-            return codepoint == ')' || codepoint == ']' || codepoint == '}' ||
-                   codepoint == '>';
+        const auto is_closing = [&](std::uint32_t codepoint) {
+            switch (codepoint) {
+                case 0x0029: case 0x005D: case 0x007D: case 0x003E:
+                case 0x00BB: case 0x203A: case 0x2046: case 0x207E:
+                case 0x208E: case 0x232A: case 0x3009: case 0x300B:
+                case 0x300D: case 0x300F: case 0x3011: case 0x3015:
+                case 0x3017: case 0x3019: case 0x301B: case 0xFE5A:
+                case 0xFE5C: case 0xFE5E:
+                    return true;
+                default:
+                    return false;
+            }
         };
         for (std::size_t position = 0; position < characters.size(); ++position) {
             const std::uint32_t codepoint = characters[position].codepoint;
             if (is_opening(codepoint)) {
-                stack.push_back({position, static_cast<char>(codepoint)});
+                stack.push_back({position, codepoint});
             } else if (is_closing(codepoint)) {
-                const char expected = static_cast<char>(codepoint);
                 for (std::size_t scan = stack.size(); scan > 0; --scan) {
-                    if (closing_for(stack[scan - 1].opening) == expected) {
+                    if (closing_for(stack[scan - 1].opening) == codepoint) {
                         pairs.emplace_back(stack[scan - 1].position, position);
                         stack.resize(scan - 1);
                         break;
