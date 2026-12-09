@@ -698,6 +698,7 @@ int run(int argc, char** argv) {
         refreshProperties();
         rebuild_outline();
         sync_outline_selection();
+        canvas.refreshRunMode();
     });
     outline.currentChanged.connect([&](int index) {
         if (syncing_outline || index < 0 || index >= static_cast<int>(outline_paths.size())) {
@@ -786,6 +787,7 @@ add_label.clicked.connect([&] { place_node("label"); });
         (void)designer.setAttribute(std::span<const int>(canvas.selection()), "text",
                                     text_edit.text());
         canvas.update();
+        canvas.refreshRunMode();
     });
     x_edit.textChanged.connect([&] {
         if (syncing || canvas.selection().empty()) {
@@ -793,6 +795,7 @@ add_label.clicked.connect([&] { place_node("label"); });
         }
         (void)designer.setAttribute(std::span<const int>(canvas.selection()), "x", x_edit.text());
         canvas.update();
+        canvas.refreshRunMode();
     });
     y_edit.textChanged.connect([&] {
         if (syncing || canvas.selection().empty()) {
@@ -800,6 +803,7 @@ add_label.clicked.connect([&] { place_node("label"); });
         }
         (void)designer.setAttribute(std::span<const int>(canvas.selection()), "y", y_edit.text());
         canvas.update();
+        canvas.refreshRunMode();
     });
     const auto resize_selection = [&] {
         if (syncing || canvas.selection().empty()) {
@@ -901,5 +905,6 @@ int main(int argc, char** argv) {
         return 2;
     }
 }
+
 
 
