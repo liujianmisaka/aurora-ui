@@ -5,8 +5,26 @@
   "version": "0.1.0",
   "publisher": "aurora-ui",
   "engines": { "vscode": "^1.85.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:aurora-ui"],
   "categories": ["Programming Languages", "Snippets"],
   "contributes": {
+    "commands": [
+      {
+        "command": "aurora.validateForm",
+        "title": "Aurora UI: Validate Form"
+      }
+    ],
+    "configuration": {
+      "title": "Aurora UI",
+      "properties": {
+        "aurora.resourceCompilerPath": {
+          "type": "string",
+          "default": "resource_compiler",
+          "description": "Path to the Aurora resource_compiler executable"
+        }
+      }
+    },
     "languages": [
       {
         "id": "aurora-ui",

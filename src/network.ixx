@@ -41,6 +41,51 @@ public:
     static Result<HttpResponse> post(std::string url, std::string body,
                                      std::string content_type = "application/json",
                                      int timeout_ms = 10000);
+
+    // Asynchronous request on a worker thread. cancel() prevents delivery if
+    // the request has not completed yet; wait() blocks for completion.
+    static std::shared_ptr<class HttpRequestHandle> sendAsync(HttpRequest request);
+};
+
+class HttpRequestHandle {
+public:
+    HttpRequestHandle(const HttpRequestHandle&) = delete;
+    HttpRequestHandle& operator=(const HttpRequestHandle&) = delete;
+
+    void cancel();
+    [[nodiscard]] bool isCancelled() const noexcept;
+    [[nodiscard]] bool isFinished() const;
+    [[nodiscard]] Result<HttpResponse> wait();
+    [[nodiscard]] std::optional<Result<HttpResponse>> result() const;
+
+    Signal<void(Result<HttpResponse>)> completed;
+
+private:
+    friend class HttpClient;
+    HttpRequestHandle() = default;
+    struct State;
+    std::shared_ptr<State> state_ = std::make_shared<State>();
+};
+
+// Synchronous WinHTTP WebSocket client. connect() performs the HTTP upgrade;
+// sendText()/receiveText() exchange UTF-8 messages.
+class WebSocketClient {
+public:
+    WebSocketClient();
+    ~WebSocketClient();
+
+    WebSocketClient(const WebSocketClient&) = delete;
+    WebSocketClient& operator=(const WebSocketClient&) = delete;
+
+    bool connect(std::string url, int timeout_ms = 10000);
+    bool sendText(std::string_view text);
+    [[nodiscard]] Result<std::string> receiveText(int timeout_ms = 10000);
+    void close();
+    [[nodiscard]] bool isOpen() const noexcept;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace aurora

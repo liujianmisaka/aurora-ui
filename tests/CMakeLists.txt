@@ -21,6 +21,10 @@ if(TARGET resource_compiler)
     add_test(NAME aurora_resource_compiler_tool COMMAND $<TARGET_FILE:resource_compiler> --self-test)
     set_tests_properties(aurora_resource_compiler_tool PROPERTIES LABELS "tool")
 endif()
+if(TARGET aurora_lsp)
+    add_test(NAME aurora_lsp_tool COMMAND $<TARGET_FILE:aurora_lsp> --self-test)
+    set_tests_properties(aurora_lsp_tool PROPERTIES LABELS "tool")
+endif()
 if(TARGET designer_preview)
     add_test(NAME aurora_designer_preview
         COMMAND $<TARGET_FILE:designer_preview>

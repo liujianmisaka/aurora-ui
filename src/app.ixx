@@ -411,6 +411,30 @@ struct PrinterInfo {
 // Installed Windows printers (Win32 spooler enumeration).
 std::vector<PrinterInfo> enumeratePrinters();
 
+struct DeploymentCheck {
+    std::string name;
+    bool required = true;
+    bool present = false;
+    std::string detail;
+};
+
+struct DeploymentReport {
+    std::vector<DeploymentCheck> checks;
+    [[nodiscard]] bool ready() const {
+        return std::all_of(checks.begin(), checks.end(),
+                           [](const DeploymentCheck& check) {
+                               return !check.required || check.present;
+                           });
+    }
+};
+
+// Deployment dependency inspection for portable/MSIX installs.
+class Deployment {
+public:
+    static DeploymentReport inspect();
+    static std::vector<std::string> missingRequiredDependencies();
+};
+
 // Top-level native window. A Window owns a Widget tree (see content()) but is
 
 // itself not a Widget: native lifetime and widget lifetime stay decoupled.

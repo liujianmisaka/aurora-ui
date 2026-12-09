@@ -456,8 +456,121 @@ private:
     std::atomic<ULONG> references_{1};
 };
 
-class ExpandCollapsePatternProvider final : public IExpandCollapseProvider {
+class RangeValuePatternProvider final : public IRangeValueProvider {
 public:
+    explicit RangeValuePatternProvider(Widget* widget) : widget_(widget) {}
+
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
+        if (object == nullptr) {
+            return E_INVALIDARG;
+        }
+        *object = nullptr;
+        if (riid == __uuidof(IUnknown) || riid == __uuidof(IRangeValueProvider)) {
+            *object = static_cast<IRangeValueProvider*>(this);
+            AddRef();
+            return S_OK;
+        }
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const ULONG remaining = --references_;
+        if (remaining == 0) {
+#pragma warning(suppress : 5205)
+            delete this;
+        }
+        return remaining;
+    }
+    HRESULT STDMETHODCALLTYPE SetValue(double value) override {
+        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
+            slider->setValue(static_cast<float>(value));
+            return S_OK;
+        }
+        if (auto* progress = dynamic_cast<ProgressBar*>(widget_)) {
+            progress->setValue(static_cast<float>(value));
+            return S_OK;
+        }
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    HRESULT STDMETHODCALLTYPE get_Value(double* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
+            *value = slider->value();
+            return S_OK;
+        }
+        if (auto* progress = dynamic_cast<ProgressBar*>(widget_)) {
+            *value = progress->value();
+            return S_OK;
+        }
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    HRESULT STDMETHODCALLTYPE get_Maximum(double* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
+            *value = slider->maximum();
+            return S_OK;
+        }
+        if (dynamic_cast<ProgressBar*>(widget_) != nullptr) {
+            *value = 1.0;
+            return S_OK;
+        }
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    HRESULT STDMETHODCALLTYPE get_Minimum(double* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
+            *value = slider->minimum();
+            return S_OK;
+        }
+        if (dynamic_cast<ProgressBar*>(widget_) != nullptr) {
+            *value = 0.0;
+            return S_OK;
+        }
+        return UIA_E_ELEMENTNOTAVAILABLE;
+    }
+    HRESULT STDMETHODCALLTYPE get_LargeChange(double* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
+            *value = (slider->maximum() - slider->minimum()) / 10.0;
+            return S_OK;
+        }
+        *value = 0.1;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_SmallChange(double* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
+            *value = slider->step() > 0.0f ? slider->step() : 1.0;
+            return S_OK;
+        }
+        *value = 0.01;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* value) override {
+        if (value == nullptr) {
+            return E_INVALIDARG;
+        }
+        *value = dynamic_cast<ProgressBar*>(widget_) != nullptr ? TRUE : FALSE;
+        return S_OK;
+    }
+
+private:
+    ~RangeValuePatternProvider() = default;
+    Widget* widget_ = nullptr;
+    std::atomic<ULONG> references_{1};
+};
+
+class ExpandCollapsePatternProvider final : public IExpandCollapseProvider {public:
     explicit ExpandCollapsePatternProvider(Widget* widget) : widget_(widget) {}
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
@@ -2470,6 +2583,9 @@ public:
         } else if (pattern_id == UIA_TogglePatternId &&
                    (class_name == "CheckBox" || class_name == "RadioButton")) {
             *provider = static_cast<IUnknown*>(new TogglePatternProvider(widget_));
+        } else if (pattern_id == UIA_RangeValuePatternId &&
+                   (class_name == "Slider" || class_name == "ProgressBar")) {
+            *provider = static_cast<IUnknown*>(new RangeValuePatternProvider(widget_));
         } else if (pattern_id == UIA_ValuePatternId && class_name == "TextBox") {
             *provider = static_cast<IUnknown*>(new ValuePatternProvider(widget_));
         } else if (pattern_id == UIA_TextPatternId &&

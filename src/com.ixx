@@ -3,6 +3,7 @@ export module aurora:com;
 
 import std;
 import :core;
+import :widget;
 
 export {
 namespace aurora {
@@ -100,5 +101,56 @@ private:
     void* window_ = nullptr;
 };
 
+// Late-bound OLE automation object (IDispatch). Used by scripts/plugins to call
+// host application objects without generated type libraries.
+class AutomationObject {
+public:
+    AutomationObject() = default;
+    explicit AutomationObject(void* dispatch);
+    ~AutomationObject();
+
+    AutomationObject(AutomationObject&& other) noexcept;
+    AutomationObject& operator=(AutomationObject&& other) noexcept;
+    AutomationObject(const AutomationObject&) = delete;
+    AutomationObject& operator=(const AutomationObject&) = delete;
+
+    [[nodiscard]] bool isValid() const noexcept { return dispatch_ != nullptr; }
+    [[nodiscard]] std::optional<std::string> property(std::string_view name) const;
+    bool setProperty(std::string_view name, std::string value);
+    [[nodiscard]] Result<std::string> invoke(std::string_view method,
+                                             std::vector<std::string> arguments = {}) const;
+
+private:
+    void* dispatch_ = nullptr;
+};
+
+class OleAutomation {
+public:
+    // Creates a COM automation object from a ProgID such as "WScript.Shell".
+    static Result<AutomationObject> create(std::string_view prog_id);
+};
+
+// Minimal ActiveX/OLE in-place control host embedded in the top-level window.
+class ActiveXHost final : public Widget {
+public:
+    struct Impl;
+
+    ActiveXHost();
+    ~ActiveXHost() override;
+
+    bool create(std::string_view prog_id);
+    void close();
+    [[nodiscard]] bool isCreated() const noexcept;
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+protected:
+    void resizeEvent(ResizeEvent& event) override;
+
+private:
+    std::unique_ptr<Impl> impl_;
+};
+
 }  // namespace aurora
 }
+

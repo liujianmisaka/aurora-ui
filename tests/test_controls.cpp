@@ -1520,3 +1520,110 @@ TEST_CASE("controls.ui_designer_model") {
     CHECK_EQ(reloaded->root().children[0].attribute("text"), std::string("Edited"));
     std::filesystem::remove(path);
 }
+
+TEST_CASE("controls.document_manager") {
+    const std::filesystem::path path = "aurora-p7-document.txt";
+    {
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        stream << "hello document";
+    }
+    ui::DocumentManager manager;
+    CHECK_EQ(manager.count(), 0);
+    manager.registerTemplate(std::make_shared<ui::DocumentTemplate>(
+        "Text", [] { return std::make_shared<ui::Document>("Text"); }));
+    CHECK_EQ(manager.templates().size(), 1u);
+    ui::Document& created = manager.createFromTemplate("Text");
+    CHECK_EQ(created.title(), std::string("Text"));
+    CHECK_EQ(manager.count(), 1);
+    REQUIRE(manager.open(path).has_value());
+    CHECK_EQ(manager.count(), 2);
+    CHECK_EQ(manager.documentAt(1)->content(), std::string("hello document"));
+    CHECK_EQ(manager.recentFiles().size(), 1u);
+    manager.documentAt(0)->setModified(true);
+    CHECK(manager.hasUnsavedChanges());
+    const auto save = manager.saveAll();
+    CHECK(!save.has_value());
+    manager.closeAll();
+    CHECK_EQ(manager.count(), 0);
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("controls.print_layout") {
+    ui::PrintLayout layout;
+    layout.setPageSize({200.0f, 100.0f});
+    layout.setMargins({10.0f, 10.0f, 10.0f, 10.0f});
+    layout.setLineHeight(10.0f);
+    layout.setHeader("Header");
+    layout.setFooter("Footer");
+    CHECK_EQ(layout.linesPerPage(), 6);
+    std::string text;
+    for (int line = 0; line < 100; ++line) {
+        text += "line " + std::to_string(line) + "\n";
+    }
+    const std::vector<ui::PrintPage> pages = layout.paginate(text);
+    CHECK_EQ(pages.size(), 17u);
+    CHECK_EQ(pages[0].lines.size(), 6u);
+    CHECK_EQ(pages[0].index, 1);
+    CHECK_EQ(pages[0].header, std::string("Header"));
+    CHECK(pages[0].footer.find("Page 1 / 17") != std::string::npos);
+    CHECK(layout.pageCount(text) == 17);
+}
+
+
+TEST_CASE("controls.ui_designer_undo_align") {
+    const std::string source =
+        "panel name=root width=400 height=200\n"
+        "  label text=\"A\" x=10 y=10 width=100 height=20\n"
+        "  label text=\"B\" x=120 y=80 width=60 height=20\n";
+    auto resource = ui::UiResource::parse(source);
+    REQUIRE(resource.has_value());
+    ui::UiDesigner designer(std::move(*resource));
+    const int first[] = {0};
+    const int second[] = {1};
+    REQUIRE(designer.moveNode(first, 10.0f, 0.0f).has_value());
+    CHECK(designer.canUndo());
+    CHECK(designer.undo());
+    CHECK_EQ(designer.nodeAt(first)->attribute("x"), std::string("10"));
+    CHECK(designer.redo());
+    CHECK_EQ(designer.nodeAt(first)->attribute("x"), std::string("20"));
+
+    const std::vector<std::vector<int>> paths{{0}, {1}};
+    REQUIRE(designer.align(paths, ui::DesignerAlignment::Left).has_value());
+    CHECK_EQ(designer.nodeAt(second)->attribute("x"), std::string("20"));
+    REQUIRE(designer.align(paths, ui::DesignerAlignment::Top).has_value());
+    CHECK_EQ(designer.nodeAt(second)->attribute("y"), std::string("10"));
+}
+
+TEST_CASE("controls.ui_language_service") {
+    const auto valid = ui::UiLanguageService::diagnostics(
+        "panel name=root width=400 height=200\n"
+        "  label text=\"Hello\" x=10 y=10 width=120 height=24\n");
+    CHECK(valid.empty());
+    const auto invalid = ui::UiLanguageService::diagnostics(
+        "panel name=root width=abc\n"
+        "  unknown text=\"x\" x=1 y=1 width=10 height=10\n");
+    CHECK(!invalid.empty());
+    CHECK(invalid.size() >= 2u);
+    CHECK_EQ(invalid[0].line, 1);
+    CHECK(invalid[0].severity == "error");
+    bool has_unknown_type = false;
+    bool has_numeric_error = false;
+    for (const auto& diagnostic : invalid) {
+        if (diagnostic.message.find("unknown node type") != std::string::npos) {
+            has_unknown_type = true;
+        }
+        if (diagnostic.message.find("numeric attribute") != std::string::npos) {
+            has_numeric_error = true;
+        }
+    }
+    CHECK(has_unknown_type);
+    CHECK(has_numeric_error);
+    const auto types = ui::UiLanguageService::nodeTypes();
+    CHECK(std::find(types.begin(), types.end(), std::string("label")) != types.end());
+    const auto completions = ui::UiLanguageService::completions("but");
+    CHECK(std::find(completions.begin(), completions.end(), std::string("button")) !=
+          completions.end());
+    const auto attributes = ui::UiLanguageService::completions("x");
+    CHECK(std::find(attributes.begin(), attributes.end(), std::string("x=")) != attributes.end());
+}
+

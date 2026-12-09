@@ -149,6 +149,16 @@ private:
     std::unordered_map<std::string, std::string> values_;
 };
 
+// Windows shell integration: AppUserModelID, recent documents and taskbar
+// progress. All functions are best-effort and return false on failure.
+class ShellIntegration {
+public:
+    static bool setAppUserModelId(std::string_view id);
+    static bool addRecentDocument(const std::filesystem::path& path);
+    static bool setTaskbarProgress(void* window_handle, float progress);
+    static bool clearTaskbarProgress(void* window_handle);
+};
+
 }  // namespace aurora
 
 

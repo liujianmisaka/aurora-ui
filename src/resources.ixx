@@ -57,6 +57,8 @@ private:
 
 // Editing model used by the designer: attribute/geometry updates, node
 // insertion/removal and serialization back to `.aurora.ui`.
+enum class DesignerAlignment : std::uint8_t { Left, CenterX, Right, Top, CenterY, Bottom };
+
 class UiDesigner {
 public:
     explicit UiDesigner(UiResource resource);
@@ -70,10 +72,30 @@ public:
     Status moveNode(std::span<const int> path, float dx, float dy);
     Status addChild(std::span<const int> parent_path, UiNode child);
     Status removeNode(std::span<const int> path);
+
+    // Aligns selected nodes; the first node is the reference.
+    Status align(const std::vector<std::vector<int>>& paths, DesignerAlignment alignment);
+
+    bool undo();
+    bool redo();
+    [[nodiscard]] bool canUndo() const noexcept { return history_index_ > 0; }
+    [[nodiscard]] bool canRedo() const noexcept {
+        return history_index_ + 1 < static_cast<int>(history_.size());
+    }
+    [[nodiscard]] std::size_t undoDepth() const noexcept { return history_.size(); }
+
     Status save(const std::filesystem::path& path) const;
 
 private:
+    void record();
+    [[nodiscard]] static float nodeX(const UiNode& node);
+    [[nodiscard]] static float nodeY(const UiNode& node);
+    [[nodiscard]] static float nodeWidth(const UiNode& node);
+    [[nodiscard]] static float nodeHeight(const UiNode& node);
+
     UiResource resource_;
+    std::vector<UiNode> history_;
+    int history_index_ = 0;
 };
 
 // Poll-based hot reload watcher for a text or compiled UI resource.
@@ -104,6 +126,21 @@ private:
 class UiBuilder {
 public:
     static Result<std::unique_ptr<Widget>> build(const UiNode& node);
+};
+
+struct UiDiagnostic {
+    int line = 0;
+    int column = 0;
+    std::string severity = "error";
+    std::string message;
+};
+
+// Lightweight language service used by the VS Code extension / designer.
+class UiLanguageService {
+public:
+    static std::vector<UiDiagnostic> diagnostics(std::string_view source);
+    static std::vector<std::string> completions(std::string_view prefix = {});
+    static std::vector<std::string> nodeTypes();
 };
 
 }  // namespace aurora

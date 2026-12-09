@@ -82,10 +82,48 @@ IUIAutomationElement* findElementByName(IUIAutomation* automation,
     return FAILED(find_result) ? nullptr : element;
 }
 
-bool focusWalk(IUIAutomation* automation, IUIAutomationElement* root) {
-    const wchar_t* names[] = {L"Audit button",  L"Audit textbox", L"Audit textarea",
+bool nameIsNotEmpty(IUIAutomation* automation, IUIAutomationElement* root,
+                    const wchar_t* name) {
+    IUIAutomationElement* element = findElementByName(automation, root, name);
+    if (element == nullptr) {
+        return false;
+    }
+    BSTR current_name = nullptr;
+    const bool nonempty = SUCCEEDED(element->get_CurrentName(&current_name)) &&
+                          current_name != nullptr && std::wcscmp(current_name, L"") != 0;
+    if (current_name != nullptr) {
+        ::SysFreeString(current_name);
+    }
+    element->Release();
+    return nonempty;
+}
+
+bool controlTypeIs(IUIAutomation* automation, IUIAutomationElement* root, const wchar_t* name,
+                   CONTROLTYPEID type) {
+    IUIAutomationElement* element = findElementByName(automation, root, name);
+    if (element == nullptr) {
+        return false;
+    }
+    CONTROLTYPEID actual = 0;
+    const HRESULT result = element->get_CurrentControlType(&actual);
+    element->Release();
+    return SUCCEEDED(result) && actual == type;
+}
+
+bool isEnabled(IUIAutomation* automation, IUIAutomationElement* root, const wchar_t* name) {
+    IUIAutomationElement* element = findElementByName(automation, root, name);
+    if (element == nullptr) {
+        return false;
+    }
+    BOOL enabled = FALSE;
+    const HRESULT result = element->get_CurrentIsEnabled(&enabled);
+    element->Release();
+    return SUCCEEDED(result) && enabled == TRUE;
+}
+
+bool focusWalk(IUIAutomation* automation, IUIAutomationElement* root) {    const wchar_t* names[] = {L"Audit button",  L"Audit textbox", L"Audit textarea",
                               L"Audit list",    L"Audit table",   L"Audit tree",
-                              L"Audit scroll",  L"Audit combo",   L"Audit rich text"};
+                              L"Audit scroll",  L"Audit combo",   L"Audit rich text", L"Audit check", L"Audit radio", L"Audit slider", L"Audit progress"};
     for (const wchar_t* name : names) {
         IUIAutomationElement* element = findElementByName(automation, root, name);
         if (element == nullptr) {
@@ -222,6 +260,35 @@ int runAudit(aurora::Window& window) {
                       __uuidof(IUIAutomationTextPattern)));
     report(result, "rich text selection",
            hasSelectedText(automation, root, L"Audit rich text"));
+    report(result, "checkbox Toggle",
+           hasPattern(automation, root, L"Audit check", UIA_TogglePatternId,
+                      __uuidof(IUIAutomationTogglePattern)));
+    report(result, "radio Toggle",
+           hasPattern(automation, root, L"Audit radio", UIA_TogglePatternId,
+                      __uuidof(IUIAutomationTogglePattern)));
+    report(result, "slider RangeValue",
+           hasPattern(automation, root, L"Audit slider", UIA_RangeValuePatternId,
+                      __uuidof(IUIAutomationRangeValuePattern)));
+    report(result, "progress RangeValue",
+           hasPattern(automation, root, L"Audit progress", UIA_RangeValuePatternId,
+                      __uuidof(IUIAutomationRangeValuePattern)));
+    report(result, "button control type",
+           controlTypeIs(automation, root, L"Audit button", UIA_ButtonControlTypeId));
+    report(result, "slider control type",
+           controlTypeIs(automation, root, L"Audit slider", UIA_SliderControlTypeId));
+    report(result, "progress control type",
+           controlTypeIs(automation, root, L"Audit progress", UIA_ProgressBarControlTypeId));
+    report(result, "checkbox control type",
+           controlTypeIs(automation, root, L"Audit check", UIA_CheckBoxControlTypeId));
+    report(result, "button name", nameIsNotEmpty(automation, root, L"Audit button"));
+    report(result, "textbox name", nameIsNotEmpty(automation, root, L"Audit textbox"));
+    report(result, "combo name", nameIsNotEmpty(automation, root, L"Audit combo"));
+    report(result, "rich text name", nameIsNotEmpty(automation, root, L"Audit rich text"));
+    report(result, "button enabled", isEnabled(automation, root, L"Audit button"));
+    report(result, "textbox enabled", isEnabled(automation, root, L"Audit textbox"));
+    report(result, "list enabled", isEnabled(automation, root, L"Audit list"));
+    report(result, "table enabled", isEnabled(automation, root, L"Audit table"));
+    report(result, "tree enabled", isEnabled(automation, root, L"Audit tree"));
     report(result, "focus traversal", focusWalk(automation, root));
     root->Release();
     automation->Release();
@@ -305,6 +372,22 @@ int main(int argc, char** argv) {
         rich.setRuns({aurora::TextRun{.text = "rich text"}});
         rich.selectAll();
         rich.setGeometry({540.0f, 250.0f, 180.0f, 60.0f});
+        auto& check = root.emplaceChild<aurora::CheckBox>("Enabled");
+        check.setName("Audit check");
+        check.setChecked(true);
+        check.setGeometry({20.0f, 370.0f, 140.0f, 28.0f});
+        auto& radio = root.emplaceChild<aurora::RadioButton>("Option");
+        radio.setName("Audit radio");
+        radio.setGeometry({180.0f, 370.0f, 140.0f, 28.0f});
+        auto& slider = root.emplaceChild<aurora::Slider>();
+        slider.setName("Audit slider");
+        slider.setGeometry({20.0f, 420.0f, 180.0f, 28.0f});
+        slider.setRange(0.0f, 100.0f);
+        slider.setValue(40.0f);
+        auto& progress = root.emplaceChild<aurora::ProgressBar>();
+        progress.setName("Audit progress");
+        progress.setGeometry({220.0f, 420.0f, 180.0f, 16.0f});
+        progress.setValue(0.5f);
 
         window.show();
         (void)application.processEvents();
@@ -327,6 +410,7 @@ int main(int argc, char** argv) {
         return 1;
     }
 }
+
 
 
 

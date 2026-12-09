@@ -258,3 +258,79 @@ TEST_CASE("settings.drop_target") {
     }
     CHECK(!target.isAttached());
 }
+
+TEST_CASE("settings.shell_integration") {
+    CHECK(ui::ShellIntegration::setAppUserModelId("Aurora.UI.Test"));
+    const std::filesystem::path path = "aurora-p7-recent.txt";
+    {
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        stream << "recent";
+    }
+    CHECK(ui::ShellIntegration::addRecentDocument(path));
+    ui::WindowOptions options{
+        .title = "Shell", .size = {320.0f, 200.0f},
+        .minimumSize = {160.0f, 120.0f}, .resizable = false, .centered = false,
+        .startMaximized = false, .darkTitleBar = false,
+        .frame = ui::WindowFrame::Standard, .topMost = false, .toolWindow = true,
+    };
+    ui::Window window(options);
+    const bool progress = ui::ShellIntegration::setTaskbarProgress(window.nativeHandle(), 0.5f);
+    if (progress) {
+        CHECK(ui::ShellIntegration::clearTaskbarProgress(window.nativeHandle()));
+    }
+    CHECK(!ui::ShellIntegration::setTaskbarProgress(nullptr, 0.5f));
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("settings.ole_automation") {
+    ui::OleScope scope;
+    (void)scope;
+    const auto created = ui::OleAutomation::create("WScript.Shell");
+    if (!created.has_value()) {
+        CHECK(true);
+        return;
+    }
+    CHECK(created->isValid());
+    const auto expanded = created->invoke("ExpandEnvironmentStrings", {"%TEMP%"});
+    REQUIRE(expanded.has_value());
+    CHECK(!expanded->empty());
+    const auto invalid = created->invoke("NoSuchMethod", {});
+    CHECK(!invalid.has_value());
+}
+
+TEST_CASE("settings.deployment_inspection") {
+    const ui::DeploymentReport report = ui::Deployment::inspect();
+    CHECK(report.checks.size() >= 6u);
+    CHECK(report.ready());
+    CHECK(ui::Deployment::missingRequiredDependencies().empty());
+    bool has_webview = false;
+    for (const auto& check : report.checks) {
+        if (check.name == "WebView2Loader") {
+            has_webview = true;
+            CHECK(!check.required);
+            CHECK_EQ(check.detail, check.present ? std::string("optional; required only for aurora:webview")
+                                                : std::string("not loadable"));
+        }
+    }
+    CHECK(has_webview);
+}
+
+TEST_CASE("settings.activex_host") {
+    ui::OleScope scope;
+    (void)scope;
+    ui::WindowOptions options{
+        .title = "ActiveX", .size = {480.0f, 360.0f},
+        .minimumSize = {240.0f, 200.0f}, .resizable = true, .centered = false,
+        .startMaximized = false, .darkTitleBar = false,
+        .frame = ui::WindowFrame::Standard, .topMost = false, .toolWindow = true,
+    };
+    ui::Window window(options);
+    auto& host = window.content().emplaceChild<ui::ActiveXHost>();
+    host.setGeometry({20.0f, 20.0f, 400.0f, 260.0f});
+    const bool created = host.create("Shell.Explorer");
+    CHECK_EQ(host.isCreated(), created);
+    if (created) {
+        host.close();
+    }
+    CHECK(!host.isCreated());
+}

@@ -5,7 +5,9 @@
 param(
     [string]$BuildDir = "build/msvc-release",
     [string]$Output = "",
-    [string]$Version = "0.5.0.0"
+    [string]$Version = "0.5.0.0",
+    [string]$CertificatePath = "",
+    [string]$TimestampUrl = "http://timestamp.digicert.com"
 )
 
 $ErrorActionPreference = "Stop"
@@ -85,4 +87,18 @@ if ($LASTEXITCODE -ne 0) {
     throw "makeappx failed with exit code $LASTEXITCODE"
 }
 Remove-Item -Recurse -Force $stage
+if (-not [string]::IsNullOrWhiteSpace($CertificatePath)) {
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\x64\\' } |
+        Sort-Object FullName -Descending |
+        Select-Object -First 1
+    if ($null -eq $signtool) {
+        throw "signtool.exe not found in the Windows SDK"
+    }
+    & $signtool.FullName sign /fd SHA256 /a /f $CertificatePath /tr $TimestampUrl /td SHA256 $Output
+    if ($LASTEXITCODE -ne 0) {
+        throw "signtool failed with exit code $LASTEXITCODE"
+    }
+    Write-Host "MSIX signed: $Output"
+}
 Write-Host "MSIX written: $Output"

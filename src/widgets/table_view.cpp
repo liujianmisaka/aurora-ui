@@ -19,6 +19,55 @@ import :internal;
 namespace aurora {
 
 namespace {
+
+class ItemModelTableAdapter final : public TableModel {
+public:
+    explicit ItemModelTableAdapter(std::shared_ptr<ItemModel> source)
+        : source_(std::move(source)) {
+        if (source_ != nullptr) {
+            changed_connection_ = source_->changed.connect([this] { notifyChanged(); });
+            reset_connection_ = source_->reset.connect([this] { notifyReset(); });
+        }
+    }
+
+    [[nodiscard]] int rowCount() const override {
+        return source_ != nullptr ? source_->rowCount() : 0;
+    }
+    [[nodiscard]] int columnCount() const override {
+        return source_ != nullptr ? source_->columnCount() : 0;
+    }
+    [[nodiscard]] std::string cellText(int row, int column) const override {
+        if (source_ == nullptr) {
+            return {};
+        }
+        return source_->data(ItemIndex{row, column}, ItemRole::Display).value_or("");
+    }
+    [[nodiscard]] std::string headerText(int column) const override {
+        if (source_ == nullptr) {
+            return {};
+        }
+        return source_->headerData(column).value_or("");
+    }
+    void sort(int column, bool ascending) override {
+        if (source_ != nullptr) {
+            source_->sort(column, ascending);
+        }
+    }
+    bool setCellText(int row, int column, std::string text) override {
+        if (source_ == nullptr) {
+            return false;
+        }
+        const ItemIndex index{row, column};
+        return source_->setData(index, ItemRole::Edit, text) ||
+               source_->setData(index, ItemRole::Display, std::move(text));
+    }
+
+private:
+    std::shared_ptr<ItemModel> source_;
+    ScopedConnection changed_connection_;
+    ScopedConnection reset_connection_;
+};
+
 constexpr float kHeaderHeight = 32.0f;
 constexpr float kCellPadding = 8.0f;
 constexpr float kScrollbarWidth = 8.0f;
@@ -32,12 +81,31 @@ TableView::~TableView() = default;
 
 void TableView::setModel(std::shared_ptr<TableModel> model) {
     model_changed_connection_ = ScopedConnection();
+    item_model_.reset();
     model_ = std::move(model);
     if (model_ != nullptr) {
         model_changed_connection_ = model_->changed.connect([this] { refresh(); });
     }
     current_row_ = -1;
     first_visible_row_ = 0;
+    update();
+}
+
+void TableView::setModel(std::shared_ptr<ItemModel> model) {
+    std::shared_ptr<ItemModel> stored = std::move(model);
+    setModel(std::shared_ptr<TableModel>(std::make_shared<ItemModelTableAdapter>(stored)));
+    // setModel(TableModel) clears the item model; restore the caller's handle.
+    item_model_ = std::move(stored);
+    refresh();
+}
+
+void TableView::setItemDelegate(std::shared_ptr<ItemDelegate> delegate) {
+    item_delegate_ = std::move(delegate);
+    update();
+}
+
+void TableView::clearItemDelegate() {
+    item_delegate_.reset();
     update();
 }
 
@@ -535,7 +603,14 @@ void TableView::paintEvent(PaintEvent& event) {
                                 row_height_};
                 const std::string cell_text = model_->cellText(row, column);
                 const Rect cell_content = cell.deflated(Insets::all(kCellPadding));
-                if (cell_painter_) {
+                if (item_delegate_) {
+                    ItemDelegatePaintContext context;
+                    context.index = ItemIndex{row, column};
+                    context.text = cell_text;
+                    context.current = row == current_row_;
+                    context.selected = row == current_row_;
+                    item_delegate_->paint(painter, cell_content, context, current_theme);
+                } else if (cell_painter_) {
                     cell_painter_(painter, cell_content, row, column, cell_text);
                 } else {
                     const Color color = resolvedStyle().text.value_or(current_theme.palette.text);

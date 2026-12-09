@@ -45,7 +45,39 @@ std::string UiResource::serialize(const UiNode& node) {
     return output;
 }
 
-UiDesigner::UiDesigner(UiResource resource) : resource_(std::move(resource)) {}
+UiDesigner::UiDesigner(UiResource resource) : resource_(std::move(resource)) {
+    history_.push_back(resource_.root_);
+}
+
+void UiDesigner::record() {
+    if (history_index_ + 1 < static_cast<int>(history_.size())) {
+        history_.erase(history_.begin() + history_index_ + 1, history_.end());
+    }
+    history_.push_back(resource_.root_);
+    constexpr std::size_t kMaxUndoSteps = 100;
+    if (history_.size() > kMaxUndoSteps) {
+        history_.erase(history_.begin());
+    }
+    history_index_ = static_cast<int>(history_.size()) - 1;
+}
+
+bool UiDesigner::undo() {
+    if (!canUndo()) {
+        return false;
+    }
+    --history_index_;
+    resource_.root_ = history_[static_cast<std::size_t>(history_index_)];
+    return true;
+}
+
+bool UiDesigner::redo() {
+    if (!canRedo()) {
+        return false;
+    }
+    ++history_index_;
+    resource_.root_ = history_[static_cast<std::size_t>(history_index_)];
+    return true;
+}
 
 UiNode* UiDesigner::nodeAt(std::span<const int> path) {
     UiNode* node = &resource_.root_;
@@ -67,7 +99,9 @@ Status UiDesigner::setAttribute(std::span<const int> path, std::string key, std:
     if (node == nullptr) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
     }
+    node = nodeAt(path);
     node->attributes[std::move(key)] = std::move(value);
+    record();
     return {};
 }
 
@@ -76,7 +110,9 @@ Status UiDesigner::removeAttribute(std::span<const int> path, std::string_view k
     if (node == nullptr) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
     }
+    node = nodeAt(path);
     node->attributes.erase(std::string(key));
+    record();
     return {};
 }
 
@@ -85,23 +121,28 @@ Status UiDesigner::moveNode(std::span<const int> path, float dx, float dy) {
     if (node == nullptr) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
     }
+    float x = 0.0f;
+    float y = 0.0f;
     try {
-        const float x = std::stof(node->attribute("x", "0")) + dx;
-        const float y = std::stof(node->attribute("y", "0")) + dy;
-        node->attributes["x"] = std::format("{:.0f}", x);
-        node->attributes["y"] = std::format("{:.0f}", y);
+        x = std::stof(node->attribute("x", "0")) + dx;
+        y = std::stof(node->attribute("y", "0")) + dy;
     } catch (const std::exception&) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, "invalid node geometry"));
     }
+    node = nodeAt(path);
+    node->attributes["x"] = std::format("{:.0f}", x);
+    node->attributes["y"] = std::format("{:.0f}", y);
+    record();
     return {};
 }
 
 Status UiDesigner::addChild(std::span<const int> parent_path, UiNode child) {
-    UiNode* parent = nodeAt(parent_path);
-    if (parent == nullptr) {
+    if (nodeAt(parent_path) == nullptr) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer parent not found"));
     }
+    UiNode* parent = nodeAt(parent_path);
     parent->children.push_back(std::move(child));
+    record();
     return {};
 }
 
@@ -109,13 +150,94 @@ Status UiDesigner::removeNode(std::span<const int> path) {
     if (path.empty()) {
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "cannot remove root"));
     }
-    std::span<const int> parent_path = path.first(path.size() - 1);
-    UiNode* parent = nodeAt(parent_path);
-    const int index = path.back();
-    if (parent == nullptr || index < 0 || index >= static_cast<int>(parent->children.size())) {
+    const std::span<const int> parent_path = path.first(path.size() - 1);
+    if (nodeAt(parent_path) == nullptr) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
     }
+    UiNode* parent = nodeAt(parent_path);
+    const int index = path.back();
     parent->children.erase(parent->children.begin() + index);
+    record();
+    return {};
+}
+
+float UiDesigner::nodeX(const UiNode& node) {
+    try {
+        return std::stof(node.attribute("x", "0"));
+    } catch (const std::exception&) {
+        return 0.0f;
+    }
+}
+
+float UiDesigner::nodeY(const UiNode& node) {
+    try {
+        return std::stof(node.attribute("y", "0"));
+    } catch (const std::exception&) {
+        return 0.0f;
+    }
+}
+
+float UiDesigner::nodeWidth(const UiNode& node) {
+    try {
+        return std::stof(node.attribute("width", "120"));
+    } catch (const std::exception&) {
+        return 120.0f;
+    }
+}
+
+float UiDesigner::nodeHeight(const UiNode& node) {
+    try {
+        return std::stof(node.attribute("height", "28"));
+    } catch (const std::exception&) {
+        return 28.0f;
+    }
+}
+
+Status UiDesigner::align(const std::vector<std::vector<int>>& paths,
+                         DesignerAlignment alignment) {
+    if (paths.empty() || nodeAt(paths.front()) == nullptr) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "empty alignment selection"));
+    }
+    const UiNode& reference = *nodeAt(paths.front());
+    const float reference_x = nodeX(reference);
+    const float reference_y = nodeY(reference);
+    const float reference_width = nodeWidth(reference);
+    const float reference_height = nodeHeight(reference);
+    for (const std::vector<int>& raw_path : paths) {
+        if (nodeAt(raw_path) == nullptr) {
+            return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
+        }
+    }
+    for (const std::vector<int>& raw_path : paths) {
+        UiNode* node = nodeAt(raw_path);
+        const float width = nodeWidth(*node);
+        const float height = nodeHeight(*node);
+        switch (alignment) {
+            case DesignerAlignment::Left:
+                node->attributes["x"] = std::format("{:.0f}", reference_x);
+                break;
+            case DesignerAlignment::CenterX:
+                node->attributes["x"] = std::format(
+                    "{:.0f}", reference_x + (reference_width - width) / 2.0f);
+                break;
+            case DesignerAlignment::Right:
+                node->attributes["x"] = std::format(
+                    "{:.0f}", reference_x + reference_width - width);
+                break;
+            case DesignerAlignment::Top:
+                node->attributes["y"] = std::format("{:.0f}", reference_y);
+                break;
+            case DesignerAlignment::CenterY:
+                node->attributes["y"] = std::format(
+                    "{:.0f}", reference_y + (reference_height - height) / 2.0f);
+                break;
+            case DesignerAlignment::Bottom:
+                node->attributes["y"] = std::format(
+                    "{:.0f}", reference_y + reference_height - height);
+                break;
+        }
+    }
+    record();
     return {};
 }
 
@@ -133,3 +255,4 @@ Status UiDesigner::save(const std::filesystem::path& path) const {
 }
 
 }  // namespace aurora
+

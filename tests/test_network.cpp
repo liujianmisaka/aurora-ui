@@ -105,3 +105,42 @@ TEST_CASE("network.http_invalid_url") {
     CHECK(!invalid.has_value());
 }
 
+
+TEST_CASE("network.http_async_loopback") {
+    const WsaInit wsa;
+    (void)wsa;
+    LoopbackHttpServer server;
+    REQUIRE(server.valid());
+    ui::HttpRequest request;
+    request.url = "http://127.0.0.1:" + std::to_string(server.port()) + "/";
+    request.method = ui::HttpMethod::Get;
+    request.timeout_ms = 3000;
+    const std::shared_ptr<ui::HttpRequestHandle> handle = ui::HttpClient::sendAsync(request);
+    REQUIRE(handle != nullptr);
+    const ui::Result<ui::HttpResponse> response = handle->wait();
+    REQUIRE(response.has_value());
+    CHECK_EQ(response->status_code, 200);
+    CHECK_EQ(response->body, std::string("ok"));
+    CHECK(handle->isFinished());
+    CHECK(!handle->isCancelled());
+}
+
+TEST_CASE("network.http_async_cancel") {
+    ui::HttpRequest request;
+    request.url = "http://127.0.0.1:1/";
+    request.timeout_ms = 50;
+    const std::shared_ptr<ui::HttpRequestHandle> handle = ui::HttpClient::sendAsync(request);
+    handle->cancel();
+    CHECK(handle->isCancelled());
+    (void)handle->wait();
+}
+
+TEST_CASE("network.websocket_invalid") {
+    ui::WebSocketClient websocket;
+    CHECK(!websocket.connect("", 100));
+    CHECK(!websocket.isOpen());
+    CHECK(!websocket.connect("not a url", 100));
+    CHECK(!websocket.sendText("hello"));
+    const auto received = websocket.receiveText(50);
+    CHECK(!received.has_value());
+}

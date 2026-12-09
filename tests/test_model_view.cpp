@@ -658,3 +658,149 @@ TEST_CASE("table_view.drag_column_reorder") {
     CHECK(order != std::vector<int>({0, 1, 2}));
     CHECK_EQ(order.size(), 3u);
 }
+
+namespace {
+class P7RowModel final : public ui::ItemModel {
+public:
+    P7RowModel() {
+        rows_ = {{"alpha", "3"}, {"beta", "1"}, {"gamma", "2"}, {"delta", "4"}};
+    }
+    [[nodiscard]] int rowCount() const override { return static_cast<int>(rows_.size()); }
+    [[nodiscard]] int columnCount() const override { return 2; }
+    [[nodiscard]] std::optional<std::string> data(const ui::ItemIndex& index,
+                                                  ui::ItemRole role) const override {
+        if (index.row < 0 || index.row >= rowCount() || index.column < 0 || index.column >= 2 ||
+            role != ui::ItemRole::Display) {
+            return std::nullopt;
+        }
+        return rows_[static_cast<std::size_t>(index.row)]
+                    [static_cast<std::size_t>(index.column)];
+    }
+    bool setData(const ui::ItemIndex& index, ui::ItemRole role, std::string value) override {
+        if (role != ui::ItemRole::Edit || index.row < 0 || index.row >= rowCount()) {
+            return false;
+        }
+        rows_[static_cast<std::size_t>(index.row)][static_cast<std::size_t>(index.column)] =
+            std::move(value);
+        return true;
+    }
+    [[nodiscard]] std::optional<std::string> headerData(int column) const override {
+        return column == 0 ? std::string("Name") : std::string("Rank");
+    }
+
+private:
+    std::vector<std::vector<std::string>> rows_;
+};
+
+class CountingDelegate final : public ui::ItemDelegate {
+public:
+    void paint(ui::Painter& painter, const ui::Rect& cell,
+               const ui::ItemDelegatePaintContext& context,
+               const ui::Theme& theme) const override {
+        ++paints;
+        ui::ItemDelegate::paint(painter, cell, context, theme);
+    }
+    mutable int paints = 0;
+};
+}  // namespace
+
+TEST_CASE("model_view.item_model_and_proxy") {
+    auto source = std::make_shared<P7RowModel>();
+    CHECK_EQ(source->rowCount(), 4);
+    CHECK_EQ(source->text({1, 0}).value_or(""), std::string("beta"));
+    CHECK_EQ(source->headerData(1).value_or(""), std::string("Rank"));
+    CHECK(source->setData({1, 0}, ui::ItemRole::Edit, "beta2"));
+    CHECK_EQ(source->text({1, 0}).value_or(""), std::string("beta2"));
+
+    ui::SortFilterProxyModel proxy(source);
+    CHECK_EQ(proxy.rowCount(), 4);
+    CHECK_EQ(proxy.data({0, 0}, ui::ItemRole::Display).value_or(""), std::string("alpha"));
+    proxy.setFilter([](const ui::ItemIndex& index) { return index.row % 2 == 0; });
+    CHECK_EQ(proxy.rowCount(), 2);
+    CHECK_EQ(proxy.sourceRow(0), 0);
+    CHECK_EQ(proxy.sourceRow(1), 2);
+    proxy.clearFilter();
+    proxy.setSort(1, true);
+    CHECK_EQ(proxy.data({0, 0}, ui::ItemRole::Display).value_or(""), std::string("beta2"));
+    CHECK_EQ(proxy.mapToSource({0, 0}).row, 1);
+    CHECK_EQ(proxy.mapFromSource({3, 1}).row, 3);
+    CHECK(proxy.setData({1, 0}, ui::ItemRole::Edit, "gamma2"));
+    CHECK_EQ(source->text({2, 0}).value_or(""), std::string("gamma2"));
+}
+
+TEST_CASE("model_view.selection_model") {
+    auto source = std::make_shared<P7RowModel>();
+    ui::ItemSelectionModel selection(source);
+    int current = -2;
+    int changes = 0;
+    const ui::Connection connection = selection.currentChanged.connect([&](int row) {
+        current = row;
+    });
+    const ui::Connection selection_connection =
+        selection.selectionChanged.connect([&] { ++changes; });
+    selection.selectRow(2);
+    CHECK_EQ(selection.currentRow(), 2);
+    CHECK_EQ(current, 2);
+    CHECK(selection.isRowSelected(2));
+    selection.selectRow(2, false);
+    CHECK(!selection.isRowSelected(2));
+    selection.selectRow(0);
+    selection.selectRow(3);
+    CHECK_EQ(selection.selectedRows().size(), 2u);
+    selection.clear();
+    CHECK(selection.selectedRows().empty());
+    (void)connection;
+    (void)selection_connection;
+}
+
+TEST_CASE("model_view.item_delegate") {
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({20.0f, 20.0f, 420.0f, 200.0f});
+    auto source = std::make_shared<P7RowModel>();
+    auto delegate = std::make_shared<CountingDelegate>();
+    table.setModel(source);
+    CHECK(table.itemModel() == source);
+    table.setItemDelegate(delegate);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    CHECK(delegate->paints > 0);
+    table.clearItemDelegate();
+    CHECK(table.itemDelegate() == nullptr);
+}
+
+namespace {
+class LargeItemModel final : public ui::ItemModel {
+public:
+    explicit LargeItemModel(int rows) : rows_(rows) {}
+    [[nodiscard]] int rowCount() const override { return rows_; }
+    [[nodiscard]] int columnCount() const override { return 3; }
+    [[nodiscard]] std::optional<std::string> data(const ui::ItemIndex& index,
+                                                  ui::ItemRole role) const override {
+        if (role != ui::ItemRole::Display || index.row < 0 || index.row >= rows_) {
+            return std::nullopt;
+        }
+        return std::to_string((index.row * 7 + index.column) % 100000);
+    }
+    [[nodiscard]] std::optional<std::string> headerData(int column) const override {
+        return "C" + std::to_string(column);
+    }
+
+private:
+    int rows_ = 0;
+};
+}  // namespace
+
+TEST_CASE("model_view.proxy_large_scale") {
+    auto source = std::make_shared<LargeItemModel>(100000);
+    ui::SortFilterProxyModel proxy(source);
+    CHECK_EQ(proxy.rowCount(), 100000);
+    const auto start = std::chrono::steady_clock::now();
+    proxy.setFilter([](const ui::ItemIndex& index) { return index.row % 3 != 0; });
+    proxy.setSort(1, true);
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - start);
+    CHECK(proxy.rowCount() > 60000);
+    CHECK(elapsed.count() < 1500);
+    CHECK_EQ(proxy.mapToSource({0, 1}).column, 1);
+    CHECK(proxy.mapFromSource(proxy.mapToSource({100, 0})).row == 100);
+}

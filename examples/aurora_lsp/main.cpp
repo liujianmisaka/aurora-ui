@@ -1,0 +1,262 @@
+// Aurora UI minimal Language Server for .aurora.ui (JSON-RPC over stdio).
+//
+// Supports initialize, initialized, textDocument/didOpen|didChange,
+// textDocument/completion, shutdown and exit. Diagnostics use
+// aurora::UiLanguageService; this is intentionally dependency-free.
+#include <cstdio>
+#include <iostream>
+#include <string>
+
+import std;
+import aurora;
+
+namespace {
+
+std::string jsonEscape(std::string_view text) {
+    std::string output;
+    output.reserve(text.size() + 8);
+    for (const char c : text) {
+        switch (c) {
+            case '"':
+                output += "\\\"";
+                break;
+            case '\\':
+                output += "\\\\";
+                break;
+            case '\n':
+                output += "\\n";
+                break;
+            case '\r':
+                output += "\\r";
+                break;
+            case '\t':
+                output += "\\t";
+                break;
+            default:
+                if (static_cast<unsigned char>(c) >= 0x20) {
+                    output += c;
+                }
+                break;
+        }
+    }
+    return output;
+}
+
+std::string jsonUnescape(std::string_view text) {
+    std::string output;
+    for (std::size_t index = 0; index < text.size(); ++index) {
+        if (text[index] != '\\' || index + 1 >= text.size()) {
+            output += text[index];
+            continue;
+        }
+        const char escape = text[++index];
+        switch (escape) {
+            case 'n':
+                output += '\n';
+                break;
+            case 'r':
+                output += '\r';
+                break;
+            case 't':
+                output += '\t';
+                break;
+            case '"':
+                output += '"';
+                break;
+            case '\\':
+                output += '\\';
+                break;
+            case '/':
+                output += '/';
+                break;
+            default:
+                output += escape;
+                break;
+        }
+    }
+    return output;
+}
+
+std::string extractString(const std::string& body, std::string_view key) {
+    const std::string needle = "\"" + std::string(key) + "\"";
+    const std::size_t key_position = body.find(needle);
+    if (key_position == std::string::npos) {
+        return {};
+    }
+    const std::size_t colon = body.find(':', key_position + needle.size());
+    if (colon == std::string::npos) {
+        return {};
+    }
+    const std::size_t quote = body.find('"', colon + 1);
+    if (quote == std::string::npos) {
+        return {};
+    }
+    std::string raw;
+    for (std::size_t index = quote + 1; index < body.size(); ++index) {
+        if (body[index] == '\\' && index + 1 < body.size()) {
+            raw += body[index];
+            raw += body[++index];
+            continue;
+        }
+        if (body[index] == '"') {
+            break;
+        }
+        raw += body[index];
+    }
+    return jsonUnescape(raw);
+}
+
+std::string extractId(const std::string& body) {
+    const std::size_t position = body.find("\"id\"");
+    if (position == std::string::npos) {
+        return "null";
+    }
+    const std::size_t colon = body.find(':', position + 4);
+    if (colon == std::string::npos) {
+        return "null";
+    }
+    std::size_t start = colon + 1;
+    while (start < body.size() && (body[start] == ' ' || body[start] == '\t')) {
+        ++start;
+    }
+    std::size_t end = start;
+    while (end < body.size() &&
+           ((body[end] >= '0' && body[end] <= '9') || body[end] == '-' || body[end] == '"' ||
+            body[end] == 'n' || body[end] == 'u' || body[end] == 'l' || body[end] == 'l')) {
+        if (body[end] == '"') {
+            ++end;
+            while (end < body.size() && body[end] != '"') {
+                ++end;
+            }
+            if (end < body.size()) {
+                ++end;
+            }
+            break;
+        }
+        ++end;
+    }
+    return body.substr(start, end - start);
+}
+
+void sendJson(const std::string& body) {
+    std::cout << "Content-Length: " << body.size() << "\r\n\r\n" << body;
+    std::cout.flush();
+}
+
+void sendResult(const std::string& id, std::string_view result_json) {
+    sendJson("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + std::string(result_json) + "}");
+}
+
+void publishDiagnostics(const std::string& uri, const std::vector<aurora::UiDiagnostic>& diagnostics) {
+    std::string body = "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"" +
+                       jsonEscape(uri) + "\",\"diagnostics\":[";
+    for (std::size_t index = 0; index < diagnostics.size(); ++index) {
+        if (index > 0) {
+            body += ',';
+        }
+        const aurora::UiDiagnostic& diagnostic = diagnostics[index];
+        const int line = std::max(0, diagnostic.line - 1);
+        const int column = std::max(0, diagnostic.column - 1);
+        body += "{\"range\":{\"start\":{\"line\":" + std::to_string(line) +
+                ",\"character\":" + std::to_string(column) + "},\"end\":{\"line\":" +
+                std::to_string(line) + ",\"character\":" + std::to_string(column + 1) +
+                "}},\"severity\":" + (diagnostic.severity == "warning" ? "2" : "1") +
+                ",\"source\":\"aurora\",\"message\":\"" + jsonEscape(diagnostic.message) + "\"}";
+    }
+    body += "]}}";
+    sendJson(body);
+}
+
+int runSelfTest() {
+    const std::string valid = "panel name=root width=400 height=200\n";
+    if (!aurora::UiLanguageService::diagnostics(valid).empty()) {
+        return 1;
+    }
+    const std::string invalid = "bad width=nope\n";
+    if (aurora::UiLanguageService::diagnostics(invalid).empty()) {
+        return 2;
+    }
+    if (aurora::UiLanguageService::completions("lab").empty()) {
+        return 3;
+    }
+    return 0;
+}
+
+int runStdio() {
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        std::size_t content_length = 0;
+        if (line.starts_with("Content-Length:")) {
+            content_length = static_cast<std::size_t>(
+                std::stoul(line.substr(std::string("Content-Length:").size())));
+        }
+        std::string header = line;
+        while (std::getline(std::cin, header)) {
+            if (!header.empty() && header.back() == '\r') {
+                header.pop_back();
+            }
+            if (header.empty()) {
+                break;
+            }
+        }
+        if (content_length == 0) {
+            continue;
+        }
+        std::string body(content_length, '\0');
+        std::cin.read(body.data(), static_cast<std::streamsize>(content_length));
+        if (std::cin.gcount() != static_cast<std::streamsize>(content_length)) {
+            break;
+        }
+        const std::string method = extractString(body, "method");
+        const std::string id = extractId(body);
+        if (method == "initialize") {
+            sendResult(id,
+                       R"({"capabilities":{"textDocumentSync":1,"completionProvider":{"triggerCharacters":["="]}},"serverInfo":{"name":"aurora-lsp","version":"0.1"}})");
+        } else if (method == "initialized") {
+            // no response
+        } else if (method == "textDocument/didOpen" || method == "textDocument/didChange") {
+            const std::string uri = extractString(body, "uri");
+            const std::string text = extractString(body, "text");
+            publishDiagnostics(uri, aurora::UiLanguageService::diagnostics(text));
+        } else if (method == "textDocument/completion") {
+            const auto items = aurora::UiLanguageService::completions();
+            std::string result = "[";
+            for (std::size_t index = 0; index < items.size(); ++index) {
+                if (index > 0) {
+                    result += ',';
+                }
+                result += "{\"label\":\"" + jsonEscape(items[index]) + "\",\"kind\":14}";
+            }
+            result += "]";
+            sendResult(id, result);
+        } else if (method == "shutdown") {
+            sendResult(id, "null");
+        } else if (method == "exit") {
+            return 0;
+        } else if (!method.empty() && id != "null") {
+            sendJson("{\"jsonrpc\":\"2.0\",\"id\":" + id +
+                     ",\"error\":{\"code\":-32601,\"message\":\"method not found\"}}");
+        }
+    }
+    return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    try {
+        aurora::Application application("Aurora UI Language Server");
+        for (int index = 1; index < argc; ++index) {
+            if (std::string_view(argv[index]) == "--self-test") {
+                return runSelfTest();
+            }
+        }
+        return runStdio();
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "aurora_lsp: %s\n", error.what());
+        return 2;
+    }
+}

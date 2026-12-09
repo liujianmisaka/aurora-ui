@@ -100,5 +100,93 @@ private:
     int current_ = -1;
 };
 
+// Application-level document manager: new/open/save/close, dirty aggregation,
+// recent files and document templates.
+class DocumentTemplate {
+public:
+    using Factory = std::function<std::shared_ptr<Document>()>;
+
+    DocumentTemplate(std::string name, Factory factory)
+        : name_(std::move(name)), factory_(std::move(factory)) {}
+    [[nodiscard]] const std::string& name() const noexcept { return name_; }
+    [[nodiscard]] std::shared_ptr<Document> create() const {
+        return factory_ ? factory_() : std::make_shared<Document>();
+    }
+
+private:
+    std::string name_;
+    Factory factory_;
+};
+
+class DocumentManager {
+public:
+    DocumentManager() = default;
+
+    void registerTemplate(std::shared_ptr<DocumentTemplate> document_template);
+    [[nodiscard]] std::vector<std::shared_ptr<DocumentTemplate>> templates() const;
+    Document& createFromTemplate(std::string_view template_name);
+    Document& create(std::string title = "Untitled");
+    Status open(const std::filesystem::path& path);
+    [[nodiscard]] int count() const noexcept { return static_cast<int>(documents_.size()); }
+    [[nodiscard]] Document* documentAt(int index) const;
+    [[nodiscard]] std::vector<std::shared_ptr<Document>> documents() const { return documents_; }
+    [[nodiscard]] bool hasUnsavedChanges() const;
+    Status saveAll();
+    void closeAll();
+    void setCurrentIndex(int index);
+    [[nodiscard]] int currentIndex() const noexcept { return current_; }
+
+    void addRecentFile(std::string path);
+    [[nodiscard]] const std::vector<std::string>& recentFiles() const noexcept {
+        return recent_files_;
+    }
+
+    Signal<void()> documentsChanged;
+    Signal<void(int)> currentChanged;
+
+private:
+    std::vector<std::shared_ptr<Document>> documents_;
+    std::vector<std::shared_ptr<DocumentTemplate>> templates_;
+    std::vector<std::string> recent_files_;
+    int current_ = -1;
+};
+
+struct PrintPage {
+    int index = 0;
+    std::string header;
+    std::string footer;
+    std::vector<std::string> lines;
+};
+
+// Text pagination for print preview: page size, margins, line height,
+// repeating header/footer and page numbering.
+class PrintLayout {
+public:
+    void setPageSize(Size size);
+    [[nodiscard]] Size pageSize() const noexcept { return page_size_; }
+    void setMargins(Insets margins);
+    [[nodiscard]] Insets margins() const noexcept { return margins_; }
+    void setLineHeight(float line_height);
+    [[nodiscard]] float lineHeight() const noexcept { return line_height_; }
+    void setHeader(std::string header);
+    [[nodiscard]] const std::string& header() const noexcept { return header_; }
+    void setFooter(std::string footer);
+    [[nodiscard]] const std::string& footer() const noexcept { return footer_; }
+    void setShowPageNumbers(bool show);
+    [[nodiscard]] bool showPageNumbers() const noexcept { return show_page_numbers_; }
+
+    [[nodiscard]] int linesPerPage() const;
+    [[nodiscard]] std::vector<PrintPage> paginate(std::string_view text) const;
+    [[nodiscard]] int pageCount(std::string_view text) const;
+
+private:
+    Size page_size_{794.0f, 1123.0f};  // A4 at 96 DPI
+    Insets margins_{72.0f, 72.0f, 72.0f, 72.0f};
+    float line_height_ = 18.0f;
+    std::string header_;
+    std::string footer_;
+    bool show_page_numbers_ = true;
+};
+
 }  // namespace aurora
 }
