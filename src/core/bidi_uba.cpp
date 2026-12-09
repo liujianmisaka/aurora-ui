@@ -8,9 +8,34 @@ namespace aurora {
 
 namespace {
 
-enum class BidiType : std::uint8_t { L, R, AL, EN, AN, ES, CS, ET, ON, NSM };
+enum class BidiType : std::uint8_t {
+    L, R, AL, EN, AN, ES, CS, ET, ON, NSM,
+    LRE, RLE, PDF, LRO, RLO, LRI, RLI, FSI, PDI
+};
 
 BidiType classify(std::uint32_t codepoint) {
+    switch (codepoint) {
+        case 0x202A:
+            return BidiType::LRE;
+        case 0x202B:
+            return BidiType::RLE;
+        case 0x202C:
+            return BidiType::PDF;
+        case 0x202D:
+            return BidiType::LRO;
+        case 0x202E:
+            return BidiType::RLO;
+        case 0x2066:
+            return BidiType::LRI;
+        case 0x2067:
+            return BidiType::RLI;
+        case 0x2068:
+            return BidiType::FSI;
+        case 0x2069:
+            return BidiType::PDI;
+        default:
+            break;
+    }
     if ((codepoint >= 0x0300 && codepoint <= 0x036F) ||
         (codepoint >= 0x1AB0 && codepoint <= 0x1AFF) ||
         (codepoint >= 0x1DC0 && codepoint <= 0x1DFF) ||
@@ -62,6 +87,12 @@ bool is_neutral(BidiType type) {
     return type == BidiType::ON || type == BidiType::NSM;
 }
 
+bool is_explicit_format(BidiType type) {
+    return type == BidiType::LRE || type == BidiType::RLE || type == BidiType::PDF ||
+           type == BidiType::LRO || type == BidiType::RLO || type == BidiType::LRI ||
+           type == BidiType::RLI || type == BidiType::FSI || type == BidiType::PDI;
+}
+
 int level_for_type(BidiType type, int base_level) {
     if (base_level % 2 == 0) {
         if (type == BidiType::R) {
@@ -86,6 +117,7 @@ std::vector<int> bidiCharOrderUba(std::string_view utf8_text, TextDirection base
         std::uint32_t codepoint = 0;
         BidiType type = BidiType::ON;
         int level = 0;
+        bool removed = false;
     };
     std::vector<Character> characters;
     std::size_t index = 0;
@@ -129,6 +161,77 @@ std::vector<int> bidiCharOrderUba(std::string_view utf8_text, TextDirection base
         }
     }
     const int base_level = base_direction == TextDirection::RightToLeft ? 1 : 0;
+
+    // X1-X8: explicit embedding/override and isolate levels. This is a
+    // simplified UBA implementation: formatting characters are removed from the
+    // visual run; isolate content uses a nested embedding level.
+    {
+        struct FormatState {
+            int level = 0;
+            BidiType override_type = BidiType::ON;
+            bool isolate = false;
+        };
+        std::vector<FormatState> stack;
+        int current_level = base_level;
+        BidiType override_type = BidiType::ON;
+        const auto push_format = [&](int level, BidiType override_value, bool isolate) {
+            stack.push_back({current_level, override_type, isolate});
+            current_level = std::clamp(level, 0, 125);
+            override_type = override_value;
+        };
+        for (Character& character : characters) {
+            switch (character.type) {
+                case BidiType::LRE:
+                case BidiType::LRO: {
+                    const int next = current_level % 2 == 0 ? current_level + 2 : current_level + 1;
+                    push_format(next,
+                                character.type == BidiType::LRO ? BidiType::L : BidiType::ON,
+                                false);
+                    character.removed = true;
+                    break;
+                }
+                case BidiType::RLE:
+                case BidiType::RLO: {
+                    const int next = current_level % 2 == 0 ? current_level + 1 : current_level + 2;
+                    push_format(next,
+                                character.type == BidiType::RLO ? BidiType::L : BidiType::ON,
+                                false);
+                    character.removed = true;
+                    break;
+                }
+                case BidiType::LRI:
+                case BidiType::RLI:
+                case BidiType::FSI: {
+                    const int next = current_level % 2 == 0 ? current_level + 2 : current_level + 1;
+                    push_format(next, BidiType::ON, true);
+                    character.removed = true;
+                    break;
+                }
+                case BidiType::PDF:
+                case BidiType::PDI:
+                    if (!stack.empty()) {
+                        current_level = stack.back().level;
+                        override_type = stack.back().override_type;
+                        stack.pop_back();
+                    }
+                    character.removed = true;
+                    break;
+                default:
+                    character.level = current_level;
+                    if (override_type != BidiType::ON) {
+                        character.type = override_type;
+                    }
+                    break;
+            }
+        }
+        characters.erase(
+            std::remove_if(characters.begin(), characters.end(),
+                           [](const Character& character) { return character.removed; }),
+            characters.end());
+        if (characters.empty()) {
+            return {};
+        }
+    }
 
     // W1: NSM takes the previous type.
     for (std::size_t position = 0; position < characters.size(); ++position) {
@@ -329,9 +432,20 @@ std::vector<int> bidiCharOrderUba(std::string_view utf8_text, TextDirection base
             characters[position].type = base_level % 2 == 1 ? BidiType::R : BidiType::L;
         }
     }
-    // I1/I2: implicit levels.
+    // I1/I2: implicit levels, starting from each character's explicit level.
     for (Character& character : characters) {
-        character.level = level_for_type(character.type, base_level);
+        if (character.level % 2 == 0) {
+            if (character.type == BidiType::R) {
+                character.level += 1;
+            } else if (character.type == BidiType::EN || character.type == BidiType::AN) {
+                character.level += 2;
+            }
+        } else {
+            if (character.type == BidiType::L || character.type == BidiType::EN ||
+                character.type == BidiType::AN) {
+                character.level += 1;
+            }
+        }
     }
     std::vector<int> order(characters.size());
     for (std::size_t position = 0; position < characters.size(); ++position) {

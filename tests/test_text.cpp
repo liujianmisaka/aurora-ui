@@ -324,5 +324,24 @@ TEST_CASE("text.bidi_uba_char_order") {
     REQUIRE(cjk_brackets.size() == 5u);
     CHECK_EQ(cjk_brackets[0], 9);
     CHECK_EQ(cjk_brackets[4], 0);
+
+    // Explicit RLE/PDF embedding: "a" + RLE + Hebrew + PDF + "b".
+    const auto embedded = aurora::bidiCharOrderUba(
+        "a\xE2\x80\xAB\xD7\x90\xD7\x91\xD7\x92\xE2\x80\xAC""b",
+        aurora::TextDirection::LeftToRight);
+    REQUIRE(embedded.size() == 5u);
+    CHECK_EQ(embedded[0], 0);
+    CHECK_EQ(embedded[1], 8);
+    CHECK_EQ(embedded[2], 6);
+    CHECK_EQ(embedded[3], 4);
+    CHECK_EQ(embedded[4], 13);
+
+    // LRI/PDI isolate: same visual result without leaking direction to "b".
+    const auto isolated = aurora::bidiCharOrderUba(
+        "a\xE2\x81\xA7\xD7\x90\xD7\x91\xD7\x92\xE2\x81\xA9""b",
+        aurora::TextDirection::LeftToRight);
+    REQUIRE(isolated.size() == 5u);
+    CHECK_EQ(isolated[0], 0);
+    CHECK_EQ(isolated[4], 13);
 }
 
