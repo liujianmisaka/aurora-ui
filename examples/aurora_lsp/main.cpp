@@ -237,6 +237,51 @@ std::string referencesFor(std::string_view uri) {
     return "[" + definitionLocation(uri) + "]";
 }
 
+std::string completionPrefix(std::string_view text, int line, int character) {
+    if (line < 0 || character < 0) {
+        return {};
+    }
+    std::size_t start = 0;
+    for (int current = 0; current < line; ++current) {
+        const std::size_t next = text.find('\n', start);
+        if (next == std::string_view::npos) {
+            return {};
+        }
+        start = next + 1;
+    }
+    const std::size_t end = std::min(text.size(), start + static_cast<std::size_t>(character));
+    std::string_view line_text = text.substr(start, end - start);
+    const std::size_t split = line_text.find_last_of(" \t=");
+    if (split != std::string_view::npos) {
+        line_text.remove_prefix(split + 1);
+    }
+    return std::string(line_text);
+}
+
+int extractInt(const std::string& body, std::string_view key) {
+    const std::string needle = "\"" + std::string(key) + "\":";
+    const std::size_t position = body.find(needle);
+    if (position == std::string::npos) {
+        return 0;
+    }
+    return std::atoi(body.c_str() + position + needle.size());
+}
+std::string completionItems(const std::string& prefix) {    std::string result = "[";
+    bool first = true;
+    for (const std::string& item : aurora::UiLanguageService::completions()) {
+        if (!prefix.empty() && !item.starts_with(prefix)) {
+            continue;
+        }
+        if (!first) {
+            result += ',';
+        }
+        first = false;
+        result += "{\"label\":\"" + jsonEscape(item) + "\",\"kind\":14}";
+    }
+    result += "]";
+    return result;
+}
+
 int runSelfTest() {
     const std::string valid = "panel name=root width=400 height=200\n";
     if (!aurora::UiLanguageService::diagnostics(valid).empty()) {
@@ -331,17 +376,13 @@ int runStdio() {
             const auto found = documents.find(uri);
             sendResult(id, found == documents.end() ? "[]" : referencesFor(uri));
         } else if (method == "textDocument/completion") {
-            const auto items = aurora::UiLanguageService::completions();
-            std::string result = "[";
-            for (std::size_t index = 0; index < items.size(); ++index) {
-                if (index > 0) {
-                    result += ',';
-                }
-                result += "{\"label\":\"" + jsonEscape(items[index]) + "\",\"kind\":14}";
-            }
-            result += "]";
-            sendResult(id, result);
-        } else if (method == "shutdown") {
+            const std::string uri = extractString(body, "uri");
+            const std::string prefix =
+                documents.contains(uri)
+                    ? completionPrefix(documents[uri], extractInt(body, "line"),
+                                       extractInt(body, "character"))
+                    : std::string{};
+            sendResult(id, completionItems(prefix));        } else if (method == "shutdown") {
             sendResult(id, "null");
         } else if (method == "exit") {
             return 0;
@@ -369,3 +410,5 @@ int main(int argc, char** argv) {
         return 2;
     }
 }
+
+
