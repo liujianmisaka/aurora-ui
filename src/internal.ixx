@@ -327,6 +327,14 @@ void disconnectWindowUiaProvider(void* provider);
 void notifyUiaNameChanged(Window* window, Widget* widget);
 void notifyUiaFocusChanged(void* provider, Widget* widget);
 
+// UIA pattern provider factories live in accessibility_patterns.cpp.
+IUnknown* createInvokePatternProvider(Window& window, Widget* widget);
+IUnknown* createTogglePatternProvider(Widget* widget);
+IUnknown* createRangeValuePatternProvider(Widget* widget);
+IUnknown* createExpandCollapsePatternProvider(Widget* widget);
+IUnknown* createValuePatternProvider(Widget* widget);
+IUnknown* createScrollPatternProvider(Widget* widget);
+
 }  // namespace aurora::detail
 
 }  // export
