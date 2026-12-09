@@ -26,7 +26,7 @@ public:
         if (!resource.has_value()) {
             return false;
         }
-        auto built = aurora::UiBuilder::build(resource->root());
+        auto built = aurora::UiBuilder::build(resource->root(), bindings_);
         if (!built.has_value()) {
             return false;
         }
@@ -58,6 +58,9 @@ public:
     }
     void beginPlacement(std::string type) {
         placement_type_ = std::move(type);
+    }
+    void setBindings(aurora::UiBuilder::Bindings bindings) {
+        bindings_ = std::move(bindings);
     }
     [[nodiscard]] bool isPlacing() const noexcept { return !placement_type_.empty(); }
     void clearSelection() {
@@ -388,6 +391,7 @@ private:
     std::optional<float> guide_x_;
     std::optional<float> guide_y_;
     std::string placement_type_;
+    aurora::UiBuilder::Bindings bindings_;
 };
 
 aurora::UiResource loadOrCreate(const std::filesystem::path& path) {
@@ -442,6 +446,19 @@ int runSelfTest() {
         !designer.nodeAt(path)->attribute("text").empty()) {
         return 1;
     }
+    const auto binding_resource =
+        aurora::UiResource::parse("panel width=200 height=80\n  label text=@{title}\n");
+    if (!binding_resource.has_value()) {
+        return 1;
+    }
+    auto bound = aurora::UiBuilder::build(binding_resource->root(), {{"title", "Bound"}});
+    if (!bound.has_value()) {
+        return 1;
+    }
+    auto* bound_label = dynamic_cast<aurora::Label*>((*bound)->children()[0]);
+    if (bound_label == nullptr || bound_label->text() != "Bound") {
+        return 1;
+    }
     return 0;
 }
 
@@ -462,7 +479,7 @@ int run(int argc, char** argv) {
     aurora::Application application("Aurora UI Designer");
     aurora::WindowOptions options{
         .title = "Aurora UI Designer",
-        .size = {1040.0f, 720.0f},
+        .size = {1040.0f, 760.0f},
         .minimumSize = {760.0f, 520.0f},
         .resizable = true,
         .centered = true,
@@ -539,6 +556,11 @@ int run(int argc, char** argv) {
 
     auto& status = root.emplaceChild<aurora::Label>("Ready");
     status.setGeometry({780.0f, 650.0f, 240.0f, 28.0f});
+    auto& bindings_label = root.emplaceChild<aurora::Label>("Bindings");
+    bindings_label.setGeometry({780.0f, 690.0f, 60.0f, 28.0f});
+    auto& bindings_edit = root.emplaceChild<aurora::TextBox>();
+    bindings_edit.setPlaceholder("name=Alice;role=Admin");
+    bindings_edit.setGeometry({840.0f, 690.0f, 180.0f, 28.0f});
 
     bool syncing = false;
     bool syncing_outline = false;
@@ -631,6 +653,27 @@ int run(int argc, char** argv) {
     add_check.clicked.connect([&] { place_node("checkbox"); });
     add_panel.clicked.connect([&] { place_node("panel"); });
 
+    auto bindings = std::make_shared<aurora::UiBuilder::Bindings>();
+    const auto parse_bindings = [&] {
+        bindings->clear();
+        std::string_view text = bindings_edit.text();
+        while (!text.empty()) {
+            const std::size_t separator = text.find(';');
+            const std::string_view part = text.substr(0, separator);
+            const std::size_t equals = part.find('=');
+            if (equals != std::string_view::npos && equals > 0) {
+                (*bindings)[std::string(part.substr(0, equals))] =
+                    std::string(part.substr(equals + 1));
+            }
+            if (separator == std::string_view::npos) {
+                break;
+            }
+            text.remove_prefix(separator + 1);
+        }
+        canvas.setBindings(*bindings);
+    };
+    bindings_edit.textChanged.connect(parse_bindings);
+
     auto preview_window = std::make_shared<std::unique_ptr<aurora::Window>>();
     preview.clicked.connect([&] {
         const std::string text = aurora::UiResource::serialize(designer.resource().root());
@@ -639,7 +682,7 @@ int run(int argc, char** argv) {
             status.setText("Preview parse failed");
             return;
         }
-        auto built = aurora::UiBuilder::build(resource->root());
+        auto built = aurora::UiBuilder::build(resource->root(), *bindings);
         if (!built.has_value()) {
             status.setText("Preview build failed");
             return;
