@@ -87,6 +87,14 @@ public:
         }
         drawNode(painter, designer_.resource().root(), {0.0f, 0.0f}, {});
         drawSelectionHandles(painter);
+        if (guide_x_.has_value()) {
+            painter.fillRect({rect().x + *guide_x_, rect().y, 1.0f, rect().height},
+                             theme().palette.accent);
+        }
+        if (guide_y_.has_value()) {
+            painter.fillRect({rect().x, rect().y + *guide_y_, rect().width, 1.0f},
+                             theme().palette.accent);
+        }
     }
 
 protected:
@@ -138,10 +146,16 @@ protected:
                 update();
                 documentChanged.emit();
             }
-        } else if (designer_.moveNode(std::span<const int>(selected_), dx, dy).has_value()) {
-            drag_start_ = position;
-            update();
-            documentChanged.emit();
+        } else if (mode_ == DragMode::Move) {
+            const aurora::Rect selected = selectedBounds();
+            const auto snapped = snapMove(selected, dx, dy);
+            if (designer_.moveNode(std::span<const int>(selected_), snapped.first,
+                                   snapped.second)
+                    .has_value()) {
+                drag_start_ = position;
+                update();
+                documentChanged.emit();
+            }
         }
         event.accept();
     }
@@ -149,6 +163,9 @@ protected:
     void mouseReleaseEvent(aurora::MouseEvent& event) override {
         if (mode_ != DragMode::None) {
             mode_ = DragMode::None;
+            guide_x_.reset();
+            guide_y_.reset();
+            update();
             event.accept();
         }
     }
@@ -232,9 +249,13 @@ private:
     }
 
     aurora::Rect selectedBounds() const {
+        return boundsForPath(selected_);
+    }
+
+    aurora::Rect boundsForPath(const std::vector<int>& path) const {
         const aurora::UiNode* node = &designer_.resource().root();
         aurora::Point offset{0.0f, 0.0f};
-        for (int index : selected_) {
+        for (int index : path) {
             if (index < 0 || index >= static_cast<int>(node->children.size())) {
                 return {};
             }
@@ -244,6 +265,57 @@ private:
         }
         return {offset.x, offset.y, std::stof(node->attribute("width", "120")),
                 std::stof(node->attribute("height", "28"))};
+    }
+
+    std::pair<float, float> snapMove(const aurora::Rect& selected, float dx, float dy) {
+        guide_x_.reset();
+        guide_y_.reset();
+        constexpr float threshold = 4.0f;
+        const float own_x[3] = {selected.x + dx, selected.x + dx + selected.width / 2.0f,
+                                selected.x + dx + selected.width};
+        const float own_y[3] = {selected.y + dy, selected.y + dy + selected.height / 2.0f,
+                                selected.y + dy + selected.height};
+        std::vector<float> targets_x{rect().width / 2.0f};
+        std::vector<float> targets_y{rect().height / 2.0f};
+        const auto& root = designer_.resource().root();
+        for (std::size_t index = 0; index < root.children.size(); ++index) {
+            if (selected_.size() == 1 && selected_[0] == static_cast<int>(index)) {
+                continue;
+            }
+            const aurora::Rect child =
+                boundsForPath({static_cast<int>(index)});
+            targets_x.push_back(child.x);
+            targets_x.push_back(child.x + child.width / 2.0f);
+            targets_x.push_back(child.x + child.width);
+            targets_y.push_back(child.y);
+            targets_y.push_back(child.y + child.height / 2.0f);
+            targets_y.push_back(child.y + child.height);
+        }
+        float best_dx = 0.0f;
+        float best_diff_x = threshold;
+        for (const float target : targets_x) {
+            for (const float own : own_x) {
+                const float diff = target - own;
+                if (std::abs(diff) < best_diff_x) {
+                    best_diff_x = std::abs(diff);
+                    best_dx = diff;
+                    guide_x_ = target;
+                }
+            }
+        }
+        float best_dy = 0.0f;
+        float best_diff_y = threshold;
+        for (const float target : targets_y) {
+            for (const float own : own_y) {
+                const float diff = target - own;
+                if (std::abs(diff) < best_diff_y) {
+                    best_diff_y = std::abs(diff);
+                    best_dy = diff;
+                    guide_y_ = target;
+                }
+            }
+        }
+        return {dx + best_dx, dy + best_dy};
     }
 
     void drawSelectionHandles(aurora::Painter& painter) {
@@ -277,6 +349,8 @@ private:
     aurora::Point drag_start_{};
     float resize_start_width_ = 0.0f;
     float resize_start_height_ = 0.0f;
+    std::optional<float> guide_x_;
+    std::optional<float> guide_y_;
 };
 
 aurora::UiResource loadOrCreate(const std::filesystem::path& path) {
