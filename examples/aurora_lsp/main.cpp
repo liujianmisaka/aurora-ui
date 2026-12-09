@@ -258,6 +258,51 @@ std::string completionPrefix(std::string_view text, int line, int character) {
     return std::string(line_text);
 }
 
+bool wantsAttributeCompletion(std::string_view text, int line, int character) {
+    if (line < 0 || character < 0) {
+        return false;
+    }
+    std::size_t start = 0;
+    for (int current = 0; current < line; ++current) {
+        const std::size_t next = text.find('\n', start);
+        if (next == std::string_view::npos) {
+            return false;
+        }
+        start = next + 1;
+    }
+    const std::size_t end = std::min(text.size(), start + static_cast<std::size_t>(character));
+    const std::string_view prefix = text.substr(start, end - start);
+    const std::string_view trimmed = prefix.substr(std::min(prefix.find_first_not_of(" \t"),
+                                                           prefix.size()));
+    if (trimmed.empty()) {
+        return false;
+    }
+    if (trimmed.find('=') != std::string_view::npos) {
+        return false;
+    }
+    const std::size_t space = trimmed.find(' ');
+    return space != std::string_view::npos;
+}
+
+std::string attributeCompletionItems(const std::string& prefix) {
+    static const std::vector<std::string> attributes{
+        "name=", "text=", "x=", "y=", "width=", "height=", "title=", "font="};
+    std::string result = "[";
+    bool first = true;
+    for (const std::string& attribute : attributes) {
+        if (!prefix.empty() && !attribute.starts_with(prefix)) {
+            continue;
+        }
+        if (!first) {
+            result += ',';
+        }
+        first = false;
+        result += "{\"label\":\"" + jsonEscape(attribute) + "\",\"kind\":14}";
+    }
+    result += "]";
+    return result;
+}
+
 int extractInt(const std::string& body, std::string_view key) {
     const std::string needle = "\"" + std::string(key) + "\":";
     const std::size_t position = body.find(needle);
@@ -377,12 +422,18 @@ int runStdio() {
             sendResult(id, found == documents.end() ? "[]" : referencesFor(uri));
         } else if (method == "textDocument/completion") {
             const std::string uri = extractString(body, "uri");
+            const int cursor_line = extractInt(body, "line");
+            const int cursor_character = extractInt(body, "character");
             const std::string prefix =
                 documents.contains(uri)
-                    ? completionPrefix(documents[uri], extractInt(body, "line"),
-                                       extractInt(body, "character"))
+                    ? completionPrefix(documents[uri], cursor_line, cursor_character)
                     : std::string{};
-            sendResult(id, completionItems(prefix));        } else if (method == "shutdown") {
+            if (documents.contains(uri) &&
+                wantsAttributeCompletion(documents[uri], cursor_line, cursor_character)) {
+                sendResult(id, attributeCompletionItems(prefix));
+            } else {
+                sendResult(id, completionItems(prefix));
+            }        } else if (method == "shutdown") {
             sendResult(id, "null");
         } else if (method == "exit") {
             return 0;
@@ -410,5 +461,6 @@ int main(int argc, char** argv) {
         return 2;
     }
 }
+
 
 

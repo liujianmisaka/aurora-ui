@@ -25,7 +25,7 @@ $requests = @(
     ('{"jsonrpc":"2.0","id":3,"method":"textDocument/documentSymbol","params":{"textDocument":{"uri":"' + $uri + '"}}}'),
     ('{"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{"textDocument":{"uri":"' + $uri + '"},"options":{}}}'),
     ('{"jsonrpc":"2.0","id":5,"method":"textDocument/definition","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":0,"character":0}}}'),
-    ('{"jsonrpc":"2.0","id":6,"method":"textDocument/completion","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":1,"character":9}}}'),
+    ('{"jsonrpc":"2.0","id":6,"method":"textDocument/completion","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":1,"character":8}}}'),
     '{"jsonrpc":"2.0","id":7,"method":"shutdown","params":{}}',
     '{"jsonrpc":"2.0","method":"exit","params":{}}'
 )
@@ -50,11 +50,12 @@ if (-not $process.HasExited) {
 if ($process.ExitCode -ne 0) {
     throw "aurora_lsp exit code $($process.ExitCode)"
 }
-foreach ($needle in @("hoverProvider", "completionProvider", '"detail":"panel"', "newText", '"uri":"file:///aurora-lsp-test.aurora.ui"')) {
+foreach ($needle in @("hoverProvider", "completionProvider", "text=", '"detail":"panel"', "newText", '"uri":"file:///aurora-lsp-test.aurora.ui"')) {
     if (-not $output.Contains($needle)) {
         throw "LSP response missing '$needle'`n$output"
     }
 }
 Write-Host "aurora_lsp stdio smoke ok"
+
 
 
