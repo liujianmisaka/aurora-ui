@@ -43,6 +43,7 @@ public:
             }
         }
         drawNode(painter, designer_.resource().root(), {0.0f, 0.0f}, {});
+        drawSelectionHandles(painter);
     }
 
 protected:
@@ -54,8 +55,14 @@ protected:
         std::vector<int> path;
         if (hitTest(designer_.resource().root(), position, {}, path)) {
             selected_ = std::move(path);
-            dragging_ = true;
+            const aurora::Rect bounds = selectedBounds();
+            const bool near_handle =
+                std::abs(position.x - (rect().x + bounds.x + bounds.width)) <= 10.0f &&
+                std::abs(position.y - (rect().y + bounds.y + bounds.height)) <= 10.0f;
+            mode_ = near_handle ? DragMode::Resize : DragMode::Move;
             drag_start_ = position;
+            resize_start_width_ = bounds.width;
+            resize_start_height_ = bounds.height;
             update();
             selectionChanged.emit();
         } else {
@@ -65,7 +72,7 @@ protected:
     }
 
     void mouseMoveEvent(aurora::MouseEvent& event) override {
-        if (!dragging_ || selected_.empty()) {
+        if (mode_ == DragMode::None || selected_.empty()) {
             return;
         }
         const aurora::Point position = event.position();
@@ -74,7 +81,18 @@ protected:
         if (dx == 0.0f && dy == 0.0f) {
             return;
         }
-        if (designer_.moveNode(std::span<const int>(selected_), dx, dy).has_value()) {
+        if (mode_ == DragMode::Resize) {
+            if (designer_.resizeNode(std::span<const int>(selected_),
+                                     std::max(8.0f, resize_start_width_ + dx),
+                                     std::max(8.0f, resize_start_height_ + dy))
+                    .has_value()) {
+                drag_start_ = position;
+                resize_start_width_ = std::max(8.0f, resize_start_width_ + dx);
+                resize_start_height_ = std::max(8.0f, resize_start_height_ + dy);
+                update();
+                documentChanged.emit();
+            }
+        } else if (designer_.moveNode(std::span<const int>(selected_), dx, dy).has_value()) {
             drag_start_ = position;
             update();
             documentChanged.emit();
@@ -83,8 +101,8 @@ protected:
     }
 
     void mouseReleaseEvent(aurora::MouseEvent& event) override {
-        if (dragging_) {
-            dragging_ = false;
+        if (mode_ != DragMode::None) {
+            mode_ = DragMode::None;
             event.accept();
         }
     }
@@ -164,10 +182,50 @@ private:
         return !path.empty();
     }
 
+    aurora::Rect selectedBounds() const {
+        const aurora::UiNode* node = &designer_.resource().root();
+        aurora::Point offset{0.0f, 0.0f};
+        for (int index : selected_) {
+            if (index < 0 || index >= static_cast<int>(node->children.size())) {
+                return {};
+            }
+            node = &node->children[static_cast<std::size_t>(index)];
+            offset.x += std::stof(node->attribute("x", "0"));
+            offset.y += std::stof(node->attribute("y", "0"));
+        }
+        return {offset.x, offset.y, std::stof(node->attribute("width", "120")),
+                std::stof(node->attribute("height", "28"))};
+    }
+
+    void drawSelectionHandles(aurora::Painter& painter) {
+        if (selected_.empty()) {
+            return;
+        }
+        const aurora::Rect bounds = selectedBounds();
+        const float handle = 7.0f;
+        const aurora::Color color = theme().palette.accent;
+        const std::array<aurora::Point, 4> corners{
+            aurora::Point{bounds.x, bounds.y},
+            aurora::Point{bounds.x + bounds.width, bounds.y},
+            aurora::Point{bounds.x, bounds.y + bounds.height},
+            aurora::Point{bounds.x + bounds.width, bounds.y + bounds.height},
+        };
+        for (const aurora::Point& corner : corners) {
+            painter.fillRect(
+                {rect().x + corner.x - handle / 2.0f, rect().y + corner.y - handle / 2.0f,
+                 handle, handle},
+                color);
+        }
+    }
+
+    enum class DragMode { None, Move, Resize };
+
     aurora::UiDesigner& designer_;
     std::vector<int> selected_;
-    bool dragging_ = false;
+    DragMode mode_ = DragMode::None;
     aurora::Point drag_start_{};
+    float resize_start_width_ = 0.0f;
+    float resize_start_height_ = 0.0f;
 };
 
 aurora::UiResource loadOrCreate(const std::filesystem::path& path) {
@@ -247,12 +305,20 @@ int run(int argc, char** argv) {
     aurora::Widget& root = window.content();
 
     auto& canvas = root.emplaceChild<DesignerCanvas>(designer);
-    canvas.setGeometry({20.0f, 60.0f, 740.0f, 580.0f});
+    canvas.setGeometry({20.0f, 100.0f, 740.0f, 540.0f});
 
     auto& add_label = root.emplaceChild<aurora::Button>("Add Label");
     add_label.setGeometry({20.0f, 16.0f, 110.0f, 32.0f});
     auto& add_button = root.emplaceChild<aurora::Button>("Add Button");
     add_button.setGeometry({140.0f, 16.0f, 110.0f, 32.0f});
+    auto& add_text = root.emplaceChild<aurora::Button>("Add Text");
+    add_text.setGeometry({20.0f, 56.0f, 110.0f, 32.0f});
+    auto& add_check = root.emplaceChild<aurora::Button>("Add Check");
+    add_check.setGeometry({140.0f, 56.0f, 110.0f, 32.0f});
+    auto& add_panel = root.emplaceChild<aurora::Button>("Add Panel");
+    add_panel.setGeometry({260.0f, 56.0f, 110.0f, 32.0f});
+    auto& preview = root.emplaceChild<aurora::Button>("Preview");
+    preview.setGeometry({380.0f, 56.0f, 110.0f, 32.0f});
     auto& save = root.emplaceChild<aurora::Button>("Save");
     save.setGeometry({260.0f, 16.0f, 90.0f, 32.0f});
     auto& undo = root.emplaceChild<aurora::Button>("Undo");
@@ -339,6 +405,37 @@ int run(int argc, char** argv) {
     };
     add_label.clicked.connect([&] { add_node("label", "Label"); });
     add_button.clicked.connect([&] { add_node("button", "Button"); });
+    add_text.clicked.connect([&] { add_node("textbox", "Text"); });
+    add_check.clicked.connect([&] { add_node("checkbox", "Check"); });
+    add_panel.clicked.connect([&] { add_node("panel", "Panel"); });
+
+    auto preview_window = std::make_shared<std::unique_ptr<aurora::Window>>();
+    preview.clicked.connect([&] {
+        const std::string text = aurora::UiResource::serialize(designer.resource().root());
+        const auto resource = aurora::UiResource::parse(text);
+        if (!resource.has_value()) {
+            status.setText("Preview parse failed");
+            return;
+        }
+        auto built = aurora::UiBuilder::build(resource->root());
+        if (!built.has_value()) {
+            status.setText("Preview build failed");
+            return;
+        }
+        preview_window->reset();
+        aurora::WindowOptions options{
+            .title = resource->root().attribute("title", "Designer Preview"),
+            .size = {std::stof(resource->root().attribute("width", "640")),
+                     std::stof(resource->root().attribute("height", "420"))},
+            .minimumSize = {240.0f, 180.0f},
+            .resizable = true,
+            .centered = true,
+        };
+        *preview_window = std::make_unique<aurora::Window>(options);
+        (*preview_window)->setContent(std::move(*built));
+        (*preview_window)->show();
+        status.setText("Preview opened");
+    });
 
     text_edit.textChanged.connect([&] {
         if (syncing || canvas.selection().empty()) {
