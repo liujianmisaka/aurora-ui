@@ -16,7 +16,42 @@ public:
     }
 
     [[nodiscard]] const std::vector<int>& selection() const noexcept { return selected_; }
+    [[nodiscard]] bool isRunMode() const noexcept { return run_mode_; }
+    bool enterRunMode() {
+        if (run_mode_) {
+            return true;
+        }
+        const std::string text = aurora::UiResource::serialize(designer_.resource().root());
+        const auto resource = aurora::UiResource::parse(text);
+        if (!resource.has_value()) {
+            return false;
+        }
+        auto built = aurora::UiBuilder::build(resource->root());
+        if (!built.has_value()) {
+            return false;
+        }
+        preview_root_ = &addChild(std::move(*built));
+        preview_root_->setGeometry({0.0f, 0.0f, rect().width, rect().height});
+        run_mode_ = true;
+        clearSelection();
+        update();
+        return true;
+    }
+    void leaveRunMode() {
+        if (!run_mode_) {
+            return;
+        }
+        if (preview_root_ != nullptr) {
+            removeChild(*preview_root_);
+            preview_root_ = nullptr;
+        }
+        run_mode_ = false;
+        update();
+    }
     void selectPath(std::vector<int> path) {
+        if (run_mode_) {
+            return;
+        }
         selected_ = std::move(path);
         update();
         selectionChanged.emit();
@@ -36,6 +71,9 @@ public:
         aurora::Painter& painter = event.painter();
         painter.fillRect(rect(), theme().palette.surfaceAlt);
         painter.drawRect(rect(), theme().palette.border);
+        if (run_mode_) {
+            return;
+        }
         const float grid = designer_.gridSize();
         if (grid > 0.0f) {
             aurora::Color grid_color = theme().palette.border;
@@ -53,6 +91,9 @@ public:
 
 protected:
     void mousePressEvent(aurora::MouseEvent& event) override {
+        if (run_mode_) {
+            return;
+        }
         if (event.button() != aurora::MouseButton::Left) {
             return;
         }
@@ -113,6 +154,9 @@ protected:
     }
 
     void keyPressEvent(aurora::KeyEvent& event) override {
+        if (run_mode_) {
+            return;
+        }
         const bool control = (event.modifiers() & aurora::Modifier::Control) != aurora::Modifier::None;
         if (control && event.key() == aurora::Key::Z && designer_.undo()) {
             selected_.clear();
@@ -228,6 +272,8 @@ private:
     aurora::UiDesigner& designer_;
     std::vector<int> selected_;
     DragMode mode_ = DragMode::None;
+    bool run_mode_ = false;
+    aurora::Widget* preview_root_ = nullptr;
     aurora::Point drag_start_{};
     float resize_start_width_ = 0.0f;
     float resize_start_height_ = 0.0f;
@@ -336,6 +382,8 @@ int run(int argc, char** argv) {
     redo.setGeometry({450.0f, 16.0f, 80.0f, 32.0f});
     auto& remove = root.emplaceChild<aurora::Button>("Delete");
     remove.setGeometry({540.0f, 16.0f, 90.0f, 32.0f});
+    auto& run_toggle = root.emplaceChild<aurora::Button>("Run View");
+    run_toggle.setGeometry({640.0f, 16.0f, 100.0f, 32.0f});
 
     auto& outline = root.emplaceChild<aurora::ListBox>();
     outline.setGeometry({780.0f, 60.0f, 240.0f, 170.0f});
@@ -604,6 +652,19 @@ int run(int argc, char** argv) {
         const aurora::Status result = designer.save(form_path);
         status.setText(result ? "Saved " + form_path.string()
                               : "Save failed: " + result.error().message);
+    });
+    run_toggle.clicked.connect([&] {
+        if (canvas.isRunMode()) {
+            canvas.leaveRunMode();
+            run_toggle.setText("Run View");
+            status.setText("Design view");
+        } else if (canvas.enterRunMode()) {
+            run_toggle.setText("Design View");
+            status.setText("Run view");
+        } else {
+            status.setText("Cannot build run view");
+        }
+        canvas.update();
     });
 
     window.show();
