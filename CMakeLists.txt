@@ -227,6 +227,13 @@ else()
     set_target_properties(aurora PROPERTIES CXX_SCAN_FOR_MODULES ON OUTPUT_NAME aurora)
 
     add_library(Aurora::aurora ALIAS aurora)
+    set_target_properties(aurora_core PROPERTIES EXPORT_NAME core)
+    set_target_properties(aurora_ui PROPERTIES EXPORT_NAME ui)
+    set_target_properties(aurora_network PROPERTIES EXPORT_NAME network)
+    set_target_properties(aurora_data PROPERTIES EXPORT_NAME data)
+    set_target_properties(aurora_media PROPERTIES EXPORT_NAME media)
+    set_target_properties(aurora_com PROPERTIES EXPORT_NAME com)
+    set_target_properties(aurora_webview PROPERTIES EXPORT_NAME webview)
     add_library(Aurora::core ALIAS aurora_core)
     add_library(Aurora::ui ALIAS aurora_ui)
     add_library(Aurora::network ALIAS aurora_network)
@@ -356,7 +363,14 @@ if(AURORA_INSTALL)
     include(GNUInstallDirs)
     include(CMakePackageConfigHelpers)
 
-    install(TARGETS aurora aurora_core aurora_ui aurora_network aurora_data aurora_media aurora_com aurora_webview aurora_abi aurora_build_options
+    if(AURORA_BUILD_SHARED OR AURORA_TOOLING_ONLY)
+        set(AURORA_INSTALL_TARGETS aurora aurora_abi aurora_build_options)
+    else()
+        set(AURORA_INSTALL_TARGETS aurora aurora_core aurora_ui aurora_network
+            aurora_data aurora_media aurora_com aurora_webview aurora_abi
+            aurora_build_options)
+    endif()
+    install(TARGETS ${AURORA_INSTALL_TARGETS}
         EXPORT AuroraTargets
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
@@ -400,6 +414,7 @@ set(CPACK_PACKAGE_FILE_NAME "aurora-ui-${PROJECT_VERSION}-win64")
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/package")
 include(CPack)
+
 
 
 

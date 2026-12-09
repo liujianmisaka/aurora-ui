@@ -37,6 +37,15 @@ if (-not $SkipInstall) {
     if ($null -eq $zip) {
         throw "package zip not found"
     }
+    Run-Step "consumer components" {
+        $consumerPrefix = Join-Path $root "build/install-consumers"
+        if (Test-Path $consumerPrefix) { Remove-Item -Recurse -Force $consumerPrefix }
+        & (Join-Path $root "scripts/install.ps1") -ZipPath $zip.FullName -InstallDir $consumerPrefix -Force
+        & (Join-Path $root "scripts/consumer-components.ps1") `
+            -InstallDir $consumerPrefix `
+            -BuildRoot (Join-Path $root "build/consumer-components-gate") `
+            -Config "Release"
+    }
     Run-Step "install" { & (Join-Path $root "scripts/test-install.ps1") -ZipPath $zip.FullName }
 }
 Run-Step "security" { & (Join-Path $root "scripts/security-audit.ps1") -Output "build/security-audit-p8.md" }
