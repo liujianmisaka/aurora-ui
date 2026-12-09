@@ -641,6 +641,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [`scripts/package-app-exe.ps1`](scripts/package-app-exe.ps1) | 将应用打包为便携 EXE 文件夹/ZIP，自动收集 VC Runtime 与 WebView2Loader |
 | [`scripts/i18n-tool.ps1`](scripts/i18n-tool.ps1) | 提取/合并 `tr("...")` 翻译键，支持 `-SelfTest` |
 | [`scripts/test-lsp.ps1`](scripts/test-lsp.ps1) | 通过 stdio JSON-RPC 验证 aurora_lsp hover/symbol/formatting/definition |
+| [`scripts/visual-baseline.ps1`](scripts/visual-baseline.ps1) | 生成/校验 gallery 截图视觉基线（SHA256） |
 | [`scripts/security-audit.ps1`](scripts/security-audit.ps1) | 无 `.hpp`、禁用 C 字符串 API、源文件扫描 |
 | [`scripts/sbom.ps1`](scripts/sbom.ps1) | 生成轻量 SBOM |
 | [`scripts/package-msix.ps1`](scripts/package-msix.ps1) | 生成 full-trust MSIX，可选签名证书 |

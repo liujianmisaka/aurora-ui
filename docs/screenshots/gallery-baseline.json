@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-12-09T15:24:17.1951892-04:00",
+  "preset": "msvc-release",
+  "images": [
+    {
+      "name": "gallery-dark-hover.png",
+      "size": 70170,
+      "sha256": "370CB65E214C41B846F8D46493B4808F43F6D885102421A2031DE4819B293E79"
+    },
+    {
+      "name": "gallery-dark.png",
+      "size": 70002,
+      "sha256": "FCA110E7DA9491578B2245753EAD397DECF278EC46FD2509FCBC5B01F48FFB85"
+    },
+    {
+      "name": "gallery-dark@1.5x.png",
+      "size": 115919,
+      "sha256": "B1AD4C0120886D00989E9258DC93A49CFC13618BF254B153EB343EE8549E0417"
+    },
+    {
+      "name": "gallery-dialog.png",
+      "size": 10524,
+      "sha256": "253524DEA61D9CB362D1ABD711667663A96899B23B7E767D18DB7900A39CC8A3"
+    },
+    {
+      "name": "gallery-light-focus.png",
+      "size": 68858,
+      "sha256": "1F33EE292708827C6594D819A16153D1BC18176BA555E25B61DA5A62510BBA00"
+    },
+    {
+      "name": "gallery-light-hover.png",
+      "size": 68641,
+      "sha256": "76BB6DAC1E680FE378EBB942E456585DE8395BBE5E7413E91B881E0CBB9F08B7"
+    },
+    {
+      "name": "gallery-light.png",
+      "size": 69055,
+      "sha256": "B0F5164E958C11631090D1948CA6A760E2D246F9F046CB9EF13E96C8B130CBED"
+    },
+    {
+      "name": "gallery-light@1.5x.png",
+      "size": 115921,
+      "sha256": "988C7506477F50D62653BA0804C2B4145DF6F913FC07A758CE5C2959CD18B155"
+    }
+  ]
+}
