@@ -87,11 +87,11 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 插件边界 | ✅ 已实现（基础） | `Plugin` LoadLibrary/GetProcAddress 封装、move-only 生命周期、`aurora_plugin_init` ABI 校验 |
 | 打印预览 | ✅ 已实现（多页） | `PrintPreviewDialog` + `ImageView`、上一页/下一页、`printRequested` |
 | 无障碍工具 | ✅ 已实现（基础） | `uia_audit.exe`：UIA Pattern 审计；`--interactive` 供 Narrator/NVDA 遍历 |
-| 测试套件 | ✅ 已建立 | 自研框架 + **278 用例 / 2217 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **279 用例 / 2222 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，单元测试 278 用例 / 2217 checks、CTest 18/18 全绿，gallery 截图人工审查通过。版本：`v0.5.0`。
+> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，单元测试 279 用例 / 2222 checks、CTest 18/18 全绿，gallery 截图人工审查通过。版本：`v0.5.0`。
 
 ## 环境要求
 
@@ -480,7 +480,7 @@ aurora-ui/
 ├─ tests/
 │  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
-│  └─ *.cpp                            # 278 用例 / 2217 checks
+│  └─ *.cpp                            # 279 用例 / 2222 checks
 ├─ examples/hello, gallery, sticky_notes, module_demo
 ├─ benchmarks/                         # aurora_benchmarks
 ├─ docs/（01 架构 / 02 快速上手 / 03 控件 / 04 审查 / 05 性能与模块化 / 06 MSVC 工具链与模块）
@@ -626,6 +626,12 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [`scripts/test.ps1`](scripts/test.ps1) | 构建（可 `-NoBuild` 跳过）后运行 `ctest --preset <preset> --output-on-failure`；支持 `-TestFilter` |
 | [`scripts/screenshot.ps1`](scripts/screenshot.ps1) | 调用 `gallery --screenshot <dir>` 输出离线截图；默认输出到 `docs/screenshots/`，支持 `-Preset` / `-OutDir` / `-FailIfMissing` |
 | [`scripts/bench.ps1`](scripts/bench.ps1) | 构建并运行 `aurora_benchmarks`；默认 msvc-release，支持 `-Preset msvc/msvc-release` / `-NoBuild` |
+| [`scripts/qa-matrix.ps1`](scripts/qa-matrix.ps1) | UIA 三主题审计 + gallery 截图矩阵，输出 `build/qa-matrix.md` |
+| [`scripts/release-gate.ps1`](scripts/release-gate.ps1) | 构建/测试/CTest/打包/安装/安全/SBOM 门禁，生成 release-gate/manifest |
+| [`scripts/security-audit.ps1`](scripts/security-audit.ps1) | 无 `.hpp`、禁用 C 字符串 API、源文件扫描 |
+| [`scripts/sbom.ps1`](scripts/sbom.ps1) | 生成轻量 SBOM |
+| [`scripts/package-msix.ps1`](scripts/package-msix.ps1) | 生成 full-trust MSIX，可选签名证书 |
+| [`scripts/test-sign-msix.ps1`](scripts/test-sign-msix.ps1) | 自签名证书签名 MSIX 并校验 signer（需运行 signtool） |
 | [`scripts/capture-window.ps1`](scripts/capture-window.ps1) | 开发期内用 `PrintWindow` 抓取 `hello.exe` 窗口的辅助脚本 |
 
 脚本均用 Windows PowerShell 5.1 / PowerShell 7 兼容语法编写，自动定位项目根，无硬编码绝对路径。截图模式：`gallery --screenshot <dir>` 在目录下生成 `gallery-light.png`、`gallery-light@1.5x.png`、`gallery-dark.png`、`gallery-dark@1.5x.png`，以及与交互态/对话框相关的 `gallery-light-hover.png`、`gallery-light-focus.png`、`gallery-dark-hover.png`、`gallery-dialog.png`；脚本会校验目录内确实产生了 PNG。
@@ -647,6 +653,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 

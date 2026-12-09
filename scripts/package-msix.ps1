@@ -7,6 +7,7 @@ param(
     [string]$Output = "",
     [string]$Version = "0.5.0.0",
     [string]$CertificatePath = "",
+    [string]$CertificatePassword = "",
     [string]$TimestampUrl = "http://timestamp.digicert.com"
 )
 
@@ -95,10 +96,19 @@ if (-not [string]::IsNullOrWhiteSpace($CertificatePath)) {
     if ($null -eq $signtool) {
         throw "signtool.exe not found in the Windows SDK"
     }
-    & $signtool.FullName sign /fd SHA256 /a /f $CertificatePath /tr $TimestampUrl /td SHA256 $Output
+    $signArgs = @("sign", "/fd", "SHA256", "/a", "/f", $CertificatePath)
+    if (-not [string]::IsNullOrWhiteSpace($TimestampUrl)) {
+        $signArgs += @("/tr", $TimestampUrl, "/td", "SHA256")
+    }
+    if (-not [string]::IsNullOrWhiteSpace($CertificatePassword)) {
+        $signArgs += @("/p", $CertificatePassword)
+    }
+    $signArgs += $Output
+    & $signtool.FullName @signArgs
     if ($LASTEXITCODE -ne 0) {
         throw "signtool failed with exit code $LASTEXITCODE"
     }
     Write-Host "MSIX signed: $Output"
 }
 Write-Host "MSIX written: $Output"
+

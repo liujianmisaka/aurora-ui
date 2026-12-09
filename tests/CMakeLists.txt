@@ -7,7 +7,7 @@ file(GLOB AURORA_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.c
 list(FILTER AURORA_TEST_SOURCES EXCLUDE REGEX "/ole_clipboard_test\\.cpp$")
 
 add_executable(aurora_tests ${AURORA_TEST_SOURCES})
-target_link_libraries(aurora_tests PRIVATE Aurora::aurora)
+target_link_libraries(aurora_tests PRIVATE Aurora::aurora Aurora::aurora_abi)
 if(TARGET aurora_sample_plugin)
     add_dependencies(aurora_tests aurora_sample_plugin)
 endif()

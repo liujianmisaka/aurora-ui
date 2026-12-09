@@ -2,11 +2,20 @@
 
 import std;
 import aurora;
+import aurora.abi;
 
 #include "aurora_test.inc"
 
 namespace {
 namespace ui = aurora;
+}
+
+TEST_CASE("settings.api_abi_freeze") {
+    CHECK_EQ(aurora::abi::aurora_abi_version(), 2u);
+    CHECK_EQ(aurora::abi::aurora_plugin_abi_version(), 1u);
+    CHECK(aurora::abi::aurora_abi_compatible(2));
+    CHECK(!aurora::abi::aurora_abi_compatible(3));
+    CHECK_EQ(std::string(aurora::abi::aurora_abi_version_string()), std::string("0.5.0"));
 }
 
 TEST_CASE("settings.ini_roundtrip") {
