@@ -8,6 +8,53 @@ import aurora;
 
 namespace {
 
+class PaletteButton final : public aurora::Button {
+public:
+    PaletteButton(std::string text, std::string type)
+        : Button(std::move(text)), type_(std::move(type)) {}
+
+    std::function<void(std::string, aurora::Point)> dropped;
+
+protected:
+    void mousePressEvent(aurora::MouseEvent& event) override {
+        Button::mousePressEvent(event);
+        press_global_ = event.globalPosition();
+        dragging_ = false;
+    }
+
+    void mouseMoveEvent(aurora::MouseEvent& event) override {
+        if (!dragging_) {
+            const aurora::Point current = event.globalPosition();
+            if (std::abs(current.x - press_global_.x) > 4.0f ||
+                std::abs(current.y - press_global_.y) > 4.0f) {
+                dragging_ = true;
+                setPressed(true);
+            }
+        }
+        if (dragging_) {
+            event.accept();
+        }
+    }
+
+    void mouseReleaseEvent(aurora::MouseEvent& event) override {
+        if (dragging_) {
+            dragging_ = false;
+            setPressed(false);
+            if (dropped) {
+                dropped(type_, event.globalPosition());
+            }
+            event.accept();
+            return;
+        }
+        Button::mouseReleaseEvent(event);
+    }
+
+private:
+    std::string type_;
+    aurora::Point press_global_{};
+    bool dragging_ = false;
+};
+
 class DesignerCanvas final : public aurora::Widget {
 public:
     explicit DesignerCanvas(aurora::UiDesigner& designer) : Widget("DesignerCanvas"), designer_(designer) {
@@ -58,6 +105,14 @@ public:
     }
     void beginPlacement(std::string type) {
         placement_type_ = std::move(type);
+    }
+    void placeAtWindow(aurora::Point window_position, std::string type) {
+        const aurora::Point local = mapFromWindow(window_position);
+        if (local.x < 0.0f || local.y < 0.0f || local.x > rect().width ||
+            local.y > rect().height) {
+            return;
+        }
+        placeNode(local, type);
     }
     void setBindings(aurora::UiBuilder::Bindings bindings) {
         bindings_ = std::move(bindings);
@@ -134,21 +189,7 @@ protected:
             update();
             selectionChanged.emit();
         } else if (!placement_type_.empty()) {
-            aurora::UiNode node;
-            node.type = placement_type_;
-            node.attributes["text"] = defaultTextFor(placement_type_);
-            node.attributes["x"] = std::format("{:.0f}", position.x - rect().x);
-            node.attributes["y"] = std::format("{:.0f}", position.y - rect().y);
-            node.attributes["width"] = placement_type_ == "panel" ? "180" : "140";
-            node.attributes["height"] = placement_type_ == "panel" ? "100" : "32";
-            const int child_index = static_cast<int>(designer_.resource().root().children.size());
-            if (designer_.addChild({}, std::move(node)).has_value()) {
-                selected_ = {child_index};
-                placement_type_.clear();
-                update();
-                selectionChanged.emit();
-                documentChanged.emit();
-            }
+            placeNode({position.x - rect().x, position.y - rect().y}, placement_type_);
         } else {
             clearSelection();
         }
@@ -348,8 +389,25 @@ private:
         return {dx + best_dx, dy + best_dy};
     }
 
-    void drawSelectionHandles(aurora::Painter& painter) {
-        if (selected_.empty()) {
+    void placeNode(aurora::Point local, const std::string& type) {
+        aurora::UiNode node;
+        node.type = type;
+        node.attributes["text"] = defaultTextFor(type);
+        node.attributes["x"] = std::format("{:.0f}", local.x);
+        node.attributes["y"] = std::format("{:.0f}", local.y);
+        node.attributes["width"] = type == "panel" ? "180" : "140";
+        node.attributes["height"] = type == "panel" ? "100" : "32";
+        const int child_index = static_cast<int>(designer_.resource().root().children.size());
+        if (designer_.addChild({}, std::move(node)).has_value()) {
+            selected_ = {child_index};
+            placement_type_.clear();
+            update();
+            selectionChanged.emit();
+            documentChanged.emit();
+        }
+    }
+
+    void drawSelectionHandles(aurora::Painter& painter) {        if (selected_.empty()) {
             return;
         }
         const aurora::Rect bounds = selectedBounds();
@@ -497,15 +555,15 @@ int run(int argc, char** argv) {
     auto& canvas = root.emplaceChild<DesignerCanvas>(designer);
     canvas.setGeometry({20.0f, 100.0f, 740.0f, 540.0f});
 
-    auto& add_label = root.emplaceChild<aurora::Button>("Add Label");
+    auto& add_label = root.emplaceChild<PaletteButton>("Add Label", "label");
     add_label.setGeometry({20.0f, 16.0f, 110.0f, 32.0f});
-    auto& add_button = root.emplaceChild<aurora::Button>("Add Button");
+    auto& add_button = root.emplaceChild<PaletteButton>("Add Button", "button");
     add_button.setGeometry({140.0f, 16.0f, 110.0f, 32.0f});
-    auto& add_text = root.emplaceChild<aurora::Button>("Add Text");
+    auto& add_text = root.emplaceChild<PaletteButton>("Add Text", "textbox");
     add_text.setGeometry({20.0f, 56.0f, 110.0f, 32.0f});
-    auto& add_check = root.emplaceChild<aurora::Button>("Add Check");
+    auto& add_check = root.emplaceChild<PaletteButton>("Add Check", "checkbox");
     add_check.setGeometry({140.0f, 56.0f, 110.0f, 32.0f});
-    auto& add_panel = root.emplaceChild<aurora::Button>("Add Panel");
+    auto& add_panel = root.emplaceChild<PaletteButton>("Add Panel", "panel");
     add_panel.setGeometry({260.0f, 56.0f, 110.0f, 32.0f});
     auto& preview = root.emplaceChild<aurora::Button>("Preview");
     preview.setGeometry({380.0f, 56.0f, 110.0f, 32.0f});
@@ -654,7 +712,18 @@ int run(int argc, char** argv) {
         canvas.beginPlacement(type);
         status.setText("Click canvas to place " + type);
     };
-    add_label.clicked.connect([&] { place_node("label"); });
+        const auto wire_drop = [&](PaletteButton& button) {
+        button.dropped = [&](std::string type, aurora::Point position) {
+            canvas.placeAtWindow(position, type);
+            status.setText("Placed " + type);
+        };
+    };
+    wire_drop(add_label);
+    wire_drop(add_button);
+    wire_drop(add_text);
+    wire_drop(add_check);
+    wire_drop(add_panel);
+add_label.clicked.connect([&] { place_node("label"); });
     add_button.clicked.connect([&] { place_node("button"); });
     add_text.clicked.connect([&] { place_node("textbox"); });
     add_check.clicked.connect([&] { place_node("checkbox"); });
@@ -832,3 +901,5 @@ int main(int argc, char** argv) {
         return 2;
     }
 }
+
+
