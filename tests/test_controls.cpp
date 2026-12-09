@@ -1026,6 +1026,13 @@ TEST_CASE("controls.chart") {
         }
     }
     CHECK(dark > 0);
+    chart.setValues({});
+    CHECK_EQ(chart.values().size(), 0u);
+    CHECK(chart.maximum() == 0.0);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    chart.setValues({-3.0, -1.0});
+    CHECK(chart.maximum() == 0.0);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
     chart.setChartType(ui::ChartType::Line);
     REQUIRE(!window.renderToImage(1.0f).isNull());
     (void)connection;
@@ -1075,6 +1082,10 @@ TEST_CASE("controls.property_grid") {
     CHECK_EQ(grid.selectedIndex(), 1);
     window.dispatchKeyPress(ui::Key::End);
     CHECK_EQ(grid.selectedIndex(), 2);
+    grid.setSelectedIndex(99);
+    CHECK_EQ(grid.selectedIndex(), 2);
+    grid.setSelectedIndex(-1);
+    CHECK_EQ(grid.selectedIndex(), 0);
     REQUIRE(!window.renderToImage(1.0f).isNull());
     (void)connection;
 }
