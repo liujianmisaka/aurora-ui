@@ -6,10 +6,9 @@ module;
 #include <shlobj.h>
 #include <shobjidl.h>
 
-module aurora;
+module aurora.core;
 
 import std;
-import :internal;
 
 namespace aurora {
 

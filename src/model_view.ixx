@@ -1,9 +1,11 @@
 // Aurora UI public module partition: Table/Model and Tree view.
-export module aurora:model_view;
+export module aurora.ui:model_view;
 
 import std;
-import :core;
 import :events;
+import aurora.core;
+import :events;
+import aurora.core;
 import :paint;
 import :theme;
 import :widget;
@@ -713,6 +715,7 @@ private:
 
 
 }  // export
+
 
 
 

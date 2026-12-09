@@ -1,5 +1,5 @@
 // Aurora UI: plugin ownership and hot-reload manager.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

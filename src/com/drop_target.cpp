@@ -5,10 +5,11 @@ module;
 #include <ole2.h>
 #include <shellapi.h>
 
-module aurora;
+module aurora.com;
 
 import std;
-import :internal;
+import aurora.core;
+import aurora.ui;
 
 namespace aurora {
 

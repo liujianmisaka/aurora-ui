@@ -1,9 +1,9 @@
 // Aurora UI module partition: COM ownership helpers.
-export module aurora:com;
+export module aurora.com;
 
 import std;
-import :core;
-import :widget;
+import aurora.core;
+import aurora.ui;
 
 export {
 namespace aurora {
@@ -153,4 +153,5 @@ private:
 
 }  // namespace aurora
 }
+
 

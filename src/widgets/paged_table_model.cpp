@@ -1,5 +1,5 @@
 // Aurora UI: page window proxy model.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

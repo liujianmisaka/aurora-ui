@@ -1,13 +1,16 @@
 // Aurora UI public module partition: standard controls.
-export module aurora:controls;
+export module aurora.ui:controls;
 
 import std;
-import :core;
 import :events;
+import aurora.core;
+import :events;
+import aurora.core;
 import :paint;
 import :theme;
 import :widget;
-import :system;
+import :events;
+import aurora.core;
 
 export {
 // ===== widgets/panel.hpp =====
@@ -1576,6 +1579,7 @@ private:
 
 
 }  // export
+
 
 
 

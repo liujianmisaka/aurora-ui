@@ -15,7 +15,7 @@ module;
 #include <wincodec.h>
 #include <cstring>
 
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

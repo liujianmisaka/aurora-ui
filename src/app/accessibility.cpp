@@ -14,7 +14,7 @@ module;
 #include <uiautomationclient.h>
 #pragma warning(pop)
 
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

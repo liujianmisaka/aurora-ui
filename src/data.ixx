@@ -1,8 +1,8 @@
 // Aurora UI module partition: SQL/data layer.
-export module aurora:data;
+export module aurora.data;
 
 import std;
-import :core;
+import aurora.core;
 
 export {
 namespace aurora {
@@ -36,3 +36,4 @@ private:
 
 }  // namespace aurora
 }
+

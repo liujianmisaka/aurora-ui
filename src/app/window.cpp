@@ -16,7 +16,7 @@ module;
 #include <dxgi1_2.h>
 #include <d2d1.h>
 
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

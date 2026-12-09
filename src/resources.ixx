@@ -1,8 +1,8 @@
 // Aurora UI module partition: declarative UI resources.
-export module aurora:resources;
+export module aurora.ui:resources;
 
 import std;
-import :core;
+import aurora.core;
 import :widget;
 import :controls;
 
@@ -145,3 +145,4 @@ public:
 
 }  // namespace aurora
 }
+

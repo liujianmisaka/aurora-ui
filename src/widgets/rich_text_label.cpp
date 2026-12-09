@@ -1,5 +1,5 @@
 // Aurora UI: inline rich-text label.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

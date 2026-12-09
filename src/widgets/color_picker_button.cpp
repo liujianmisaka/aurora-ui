@@ -3,7 +3,7 @@ module;
 
 #include <windows.h>
 
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

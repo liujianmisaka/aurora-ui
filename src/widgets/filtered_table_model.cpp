@@ -1,5 +1,5 @@
 // Aurora UI: filtering proxy model for TableView.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

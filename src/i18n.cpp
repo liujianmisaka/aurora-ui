@@ -1,8 +1,7 @@
 // Aurora UI: runtime translation catalog.
-module aurora;
+module aurora.core;
 
 import std;
-import :internal;
 
 namespace aurora {
 

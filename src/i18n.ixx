@@ -1,5 +1,5 @@
 // Aurora UI public partition: lightweight runtime translation.
-export module aurora:i18n;
+export module aurora.core:i18n;
 
 import std;
 import :core;
@@ -36,3 +36,4 @@ private:
 
 }  // namespace aurora
 }  // export
+

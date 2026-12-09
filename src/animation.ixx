@@ -1,5 +1,5 @@
 // Aurora UI public partition: deterministic value animation.
-export module aurora:animation;
+export module aurora.core:animation;
 
 import std;
 import :core;
@@ -92,3 +92,4 @@ private:
 
 }  // namespace aurora
 }  // export
+

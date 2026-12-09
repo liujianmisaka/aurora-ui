@@ -1,5 +1,5 @@
 // Aurora UI public module partition: core value types, errors, signals and constraints.
-export module aurora:core;
+export module aurora.core:core;
 
 import std;
 
@@ -1416,5 +1416,6 @@ struct Constraints {
 
 
 }  // export
+
 
 

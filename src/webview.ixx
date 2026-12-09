@@ -1,9 +1,9 @@
 // Aurora UI module partition: embedded WebView2.
-export module aurora:webview;
+export module aurora.webview;
 
 import std;
-import :core;
-import :widget;
+import aurora.core;
+import aurora.ui;
 
 export {
 namespace aurora {
@@ -40,3 +40,4 @@ private:
 
 }  // namespace aurora
 }
+

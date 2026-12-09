@@ -2,7 +2,7 @@
 //
 // This partition is imported by module implementation units as
 // `import :internal;`. It is NOT imported/exported by the primary module
-// interface, so consumers of `import aurora;` never see these entities.
+// interface, so consumers of `import aurora.core;` never see these entities.
 module;
 
 #include <windows.h>
@@ -15,10 +15,17 @@ module;
 #include <imm.h>
 #include <objbase.h>
 
-export module aurora:internal;
+export module aurora.ui:internal;
 
 import std;
-import aurora;
+import aurora.core;
+import :paint;
+import :theme;
+import :layout;
+import :widget;
+import :controls;
+import :model_view;
+import :app;
 
 export {
 // ===== native.hpp (migrated to private partition) =====
@@ -354,6 +361,8 @@ IUnknown* createTreeSelectionProvider(Window& window, UiaProviderHost& root, Tre
 }  // namespace aurora::detail
 
 }  // export
+
+
 
 
 

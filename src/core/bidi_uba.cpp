@@ -1,9 +1,8 @@
 // Aurora UI: UBA-style character-level bidi ordering (weak/neutral/implicit
 // rules; bracket-pair rule N0 is not implemented yet).
-module aurora;
+module aurora.core;
 
 import std;
-import :internal;
 
 namespace aurora {
 

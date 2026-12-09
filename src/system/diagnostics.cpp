@@ -5,10 +5,9 @@ module;
 #include <dbghelp.h>
 #include <time.h>
 
-module aurora;
+module aurora.core;
 
 import std;
-import :internal;
 
 namespace aurora {
 

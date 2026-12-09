@@ -4,10 +4,11 @@ module;
 #include <windows.h>
 #include <mmsystem.h>
 
-module aurora;
+module aurora.media;
 
 import std;
-import :internal;
+import aurora.core;
+import aurora.ui;
 
 namespace aurora {
 

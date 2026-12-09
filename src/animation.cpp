@@ -1,8 +1,7 @@
 // Aurora UI: value animation implementation.
-module aurora;
+module aurora.core;
 
 import std;
-import :internal;
 
 namespace aurora {
 

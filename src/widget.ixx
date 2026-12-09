@@ -1,11 +1,15 @@
 // Aurora UI public module partition: Widget base class.
-export module aurora:widget;
+export module aurora.ui:widget;
 
 import std;
-import :core;
-import :animation;
 import :events;
-import :i18n;
+import aurora.core;
+import :events;
+import aurora.core;
+import :events;
+import aurora.core;
+import :events;
+import aurora.core;
 import :paint;
 import :theme;
 import :layout;
@@ -600,6 +604,7 @@ concept WidgetT = std::derived_from<T, Widget>;
 
 
 }  // export
+
 
 
 

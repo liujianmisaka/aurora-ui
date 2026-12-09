@@ -4,10 +4,10 @@ module;
 #include <windows.h>
 #include <winhttp.h>
 
-module aurora;
+module aurora.network;
 
 import std;
-import :internal;
+import aurora.core;
 
 namespace aurora {
 

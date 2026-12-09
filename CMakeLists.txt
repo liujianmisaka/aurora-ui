@@ -76,14 +76,75 @@ target_compile_definitions(aurora_build_options INTERFACE
 #   core, events, system, paint, theme, layout, widget, controls, model_view,
 #   app, dialog; `aurora.ixx` re-exports them so consumers keep `import aurora`.
 # ---------------------------------------------------------------------------
-file(GLOB_RECURSE AURORA_MODULE_FILES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.ixx")
-list(FILTER AURORA_MODULE_FILES EXCLUDE REGEX "/src/abi/")
-list(LENGTH AURORA_MODULE_FILES AURORA_MODULE_FILE_COUNT)
-if(AURORA_MODULE_FILE_COUNT EQUAL 0)
-    message(FATAL_ERROR "No module interface (.ixx) found under src/.")
-endif()
+# ---------------------------------------------------------------------------
+# C++ module components (P10)
+#
+#   aurora_core     core/events moved to ui? core, i18n, system, animation
+#   aurora_ui       paint/theme/layout/widget/controls/model_view/app/dialog/
+#                   document/resources + private :internal
+#   aurora_network  HTTP/WebSocket
+#   aurora_data     SQLite
+#   aurora_media    audio/video
+#   aurora_com      OLE/COM/ActiveX
+#   aurora_webview  WebView2
+#   aurora          compatibility facade: import aurora;
+#
+# Static builds get independent component libraries. Shared builds keep the
+# single aurora.dll for C++ module ABI safety; component split is static-only
+# in P10 phase 1.
+# ---------------------------------------------------------------------------
+set(AURORA_CORE_MODULES
+    src/aurora.core.ixx
+    src/core.ixx
+    src/i18n.ixx
+    src/system.ixx
+    src/animation.ixx)
+file(GLOB_RECURSE AURORA_CORE_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/system/*.cpp")
+list(APPEND AURORA_CORE_SOURCES src/animation.cpp src/i18n.cpp)
 
+set(AURORA_UI_MODULES
+    src/aurora.ui.ixx
+    src/events.ixx
+    src/internal.ixx
+    src/paint.ixx
+    src/theme.ixx
+    src/layout.ixx
+    src/widget.ixx
+    src/controls.ixx
+    src/model_view.ixx
+    src/app.ixx
+    src/dialog.ixx
+    src/document.ixx
+    src/resources.ixx)
+file(GLOB_RECURSE AURORA_UI_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/paint/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/theme/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/layout/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/widgets/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/model_view/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/app/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/document/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/resources/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/detail/*.cpp")
+
+set(AURORA_NETWORK_MODULES src/network.ixx)
+file(GLOB_RECURSE AURORA_NETWORK_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/network/*.cpp")
+set(AURORA_DATA_MODULES src/data.ixx)
+file(GLOB_RECURSE AURORA_DATA_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/data/*.cpp")
+set(AURORA_MEDIA_MODULES src/media.ixx)
+file(GLOB_RECURSE AURORA_MEDIA_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/media/*.cpp")
+set(AURORA_COM_MODULES src/com.ixx)
+file(GLOB_RECURSE AURORA_COM_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/com/*.cpp")
+set(AURORA_WEBVIEW_MODULES src/webview.ixx)
+file(GLOB_RECURSE AURORA_WEBVIEW_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/webview/*.cpp")
+
+set(AURORA_ALL_MODULE_FILES
+    ${AURORA_CORE_MODULES} ${AURORA_UI_MODULES}
+    ${AURORA_NETWORK_MODULES} ${AURORA_DATA_MODULES} ${AURORA_MEDIA_MODULES}
+    ${AURORA_COM_MODULES} ${AURORA_WEBVIEW_MODULES}
+    src/aurora.ixx)
 file(GLOB_RECURSE AURORA_IMPLEMENTATION_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
 list(LENGTH AURORA_IMPLEMENTATION_SOURCES AURORA_IMPLEMENTATION_COUNT)
@@ -91,13 +152,90 @@ if(AURORA_IMPLEMENTATION_COUNT EQUAL 0)
     message(FATAL_ERROR "No module implementation units (.cpp) found under src/.")
 endif()
 
-if(AURORA_BUILD_SHARED)
-    add_library(aurora SHARED ${AURORA_IMPLEMENTATION_SOURCES})
-    set_target_properties(aurora PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+if(AURORA_BUILD_SHARED OR AURORA_TOOLING_ONLY)
+    # Monolithic target: shared DLL / clang tooling path.
+    if(AURORA_BUILD_SHARED)
+        add_library(aurora SHARED ${AURORA_IMPLEMENTATION_SOURCES})
+        set_target_properties(aurora PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+    else()
+        add_library(aurora STATIC ${AURORA_IMPLEMENTATION_SOURCES})
+    endif()
+    add_library(Aurora::aurora ALIAS aurora)
+    if(NOT AURORA_TOOLING_ONLY)
+        target_sources(aurora PUBLIC FILE_SET CXX_MODULES FILES ${AURORA_ALL_MODULE_FILES})
+    endif()
+    target_link_libraries(aurora PUBLIC aurora_build_options)
+    target_compile_features(aurora PUBLIC cxx_std_23)
+    aurora_apply_default_flags(aurora)
+    target_link_libraries(aurora PUBLIC
+        gdiplus user32 gdi32 ole32 oleaut32 uuid shell32 comdlg32 comctl32
+        uxtheme dwmapi imm32 dwrite d2d1 d3d11 dxgi uiautomationcore
+        windowscodecs winhttp ws2_32 winspool winmm vfw32 dbghelp msimg32)
+    set(AURORA_WEBVIEW_TARGET aurora)
 else()
-    add_library(aurora STATIC ${AURORA_IMPLEMENTATION_SOURCES})
+    function(aurora_component target)
+        cmake_parse_arguments(ARG "" "" "MODULES;SOURCES;LINKS" ${ARGN})
+        add_library(${target} STATIC ${ARG_SOURCES})
+        target_sources(${target} PUBLIC FILE_SET CXX_MODULES FILES ${ARG_MODULES})
+        target_link_libraries(${target} PUBLIC aurora_build_options ${ARG_LINKS})
+        target_compile_features(${target} PUBLIC cxx_std_23)
+        aurora_apply_default_flags(${target})
+        set_target_properties(${target} PROPERTIES
+            CXX_SCAN_FOR_MODULES ON
+            OUTPUT_NAME ${target})
+    endfunction()
+
+    aurora_component(aurora_core
+        MODULES ${AURORA_CORE_MODULES}
+        SOURCES ${AURORA_CORE_SOURCES}
+        LINKS user32 gdi32 ole32 oleaut32 uuid shell32 comdlg32 comctl32
+              uxtheme dwmapi imm32 winspool dbghelp)
+    aurora_component(aurora_ui
+        MODULES ${AURORA_UI_MODULES}
+        SOURCES ${AURORA_UI_SOURCES}
+        LINKS aurora_core gdiplus user32 gdi32 ole32 oleaut32 uuid shell32
+              comdlg32 comctl32 uxtheme dwmapi imm32 dwrite d2d1 d3d11 dxgi
+              uiautomationcore windowscodecs winspool msimg32)
+    aurora_component(aurora_network
+        MODULES ${AURORA_NETWORK_MODULES}
+        SOURCES ${AURORA_NETWORK_SOURCES}
+        LINKS aurora_core winhttp ws2_32)
+    aurora_component(aurora_data
+        MODULES ${AURORA_DATA_MODULES}
+        SOURCES ${AURORA_DATA_SOURCES}
+        LINKS aurora_core)
+    aurora_component(aurora_media
+        MODULES ${AURORA_MEDIA_MODULES}
+        SOURCES ${AURORA_MEDIA_SOURCES}
+        LINKS aurora_ui winmm vfw32)
+    aurora_component(aurora_com
+        MODULES ${AURORA_COM_MODULES}
+        SOURCES ${AURORA_COM_SOURCES}
+        LINKS aurora_ui ole32 oleaut32 uuid shell32)
+    aurora_component(aurora_webview
+        MODULES ${AURORA_WEBVIEW_MODULES}
+        SOURCES ${AURORA_WEBVIEW_SOURCES}
+        LINKS aurora_ui ole32 oleaut32 uuid shell32)
+
+    add_library(aurora STATIC)
+    target_sources(aurora PUBLIC FILE_SET CXX_MODULES FILES src/aurora.ixx)
+    target_link_libraries(aurora PUBLIC aurora_build_options
+        aurora_core aurora_ui aurora_network aurora_data
+        aurora_media aurora_com aurora_webview)
+    target_compile_features(aurora PUBLIC cxx_std_23)
+    aurora_apply_default_flags(aurora)
+    set_target_properties(aurora PROPERTIES CXX_SCAN_FOR_MODULES ON OUTPUT_NAME aurora)
+
+    add_library(Aurora::aurora ALIAS aurora)
+    add_library(Aurora::core ALIAS aurora_core)
+    add_library(Aurora::ui ALIAS aurora_ui)
+    add_library(Aurora::network ALIAS aurora_network)
+    add_library(Aurora::data ALIAS aurora_data)
+    add_library(Aurora::media ALIAS aurora_media)
+    add_library(Aurora::com ALIAS aurora_com)
+    add_library(Aurora::webview ALIAS aurora_webview)
+    set(AURORA_WEBVIEW_TARGET aurora_webview)
 endif()
-add_library(Aurora::aurora ALIAS aurora)
 
 # Optional feature DLLs are delay-loaded in shared builds so aurora.dll can be
 # loaded on machines without media/HTTP/diagnostics/WebView2 components.
@@ -112,51 +250,15 @@ if(AURORA_BUILD_SHARED)
     target_link_libraries(aurora PRIVATE delayimp)
 endif()
 
-if(NOT AURORA_TOOLING_ONLY)
-    target_sources(aurora PUBLIC FILE_SET CXX_MODULES FILES ${AURORA_MODULE_FILES})
-endif()
-
-target_link_libraries(aurora PUBLIC aurora_build_options)
-target_compile_features(aurora PUBLIC cxx_std_23)
-aurora_apply_default_flags(aurora)
-
-# Windows SDK feature level used by the implementation (per-monitor DPI v2,
-# dark title bars). PUBLIC so apps/tests share the same ABI definitions.
-target_compile_definitions(aurora PUBLIC
-    WIN32_LEAN_AND_MEAN
-    UNICODE
-    _UNICODE
-    NOMINMAX
-    _WIN32_WINNT=0x0A00
-    WINVER=0x0A00)
-
-target_link_libraries(aurora PUBLIC
-    gdiplus
-    user32
-    gdi32
-    ole32
-    oleaut32
-    uuid
-    shell32
-    comdlg32
-    comctl32
-    uxtheme
-    dwmapi
-    imm32
-    dwrite
-    d2d1
-    d3d11
-    dxgi
-    uiautomationcore
-    windowscodecs
-    winhttp
-    ws2_32
-    winspool
-    winmm
-    vfw32
-    dbghelp
-    msimg32)
-
+foreach(_target aurora aurora_core aurora_ui aurora_network aurora_data
+                 aurora_media aurora_com aurora_webview)
+    if(TARGET ${_target})
+        foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+            set_target_properties(${_target} PROPERTIES
+                ARCHIVE_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/lib")
+        endforeach()
+    endif()
+endforeach()
 # Optional WebView2 SDK. The SDK is not vendored; point AURORA_WEBVIEW2_ROOT at
 # a WebView2 NuGet/vcpkg native SDK directory (containing include/WebView2.h and
 # x64/WebView2Loader.dll.lib). Auto-detects the NuGet cache when available.
@@ -177,10 +279,10 @@ if(AURORA_WEBVIEW2_ROOT)
     find_file(AURORA_WEBVIEW2_LOADER_DLL WebView2Loader.dll
         PATHS "${AURORA_WEBVIEW2_ROOT}/x64" NO_DEFAULT_PATH)
     if(AURORA_WEBVIEW2_INCLUDE_DIR AND AURORA_WEBVIEW2_LOADER_LIB AND AURORA_WEBVIEW2_LOADER_DLL)
-        target_include_directories(aurora PRIVATE "${AURORA_WEBVIEW2_INCLUDE_DIR}")
-        target_link_libraries(aurora PUBLIC "${AURORA_WEBVIEW2_LOADER_LIB}")
-        target_compile_definitions(aurora PRIVATE AURORA_HAS_WEBVIEW2=1)
-        add_custom_command(TARGET aurora POST_BUILD
+        target_include_directories(${AURORA_WEBVIEW_TARGET} PRIVATE "${AURORA_WEBVIEW2_INCLUDE_DIR}")
+        target_link_libraries(${AURORA_WEBVIEW_TARGET} PUBLIC "${AURORA_WEBVIEW2_LOADER_LIB}")
+        target_compile_definitions(${AURORA_WEBVIEW_TARGET} PRIVATE AURORA_HAS_WEBVIEW2=1)
+        add_custom_command(TARGET ${AURORA_WEBVIEW_TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${AURORA_WEBVIEW2_LOADER_DLL}" "${CMAKE_BINARY_DIR}/bin/WebView2Loader.dll")
         install(FILES "${AURORA_WEBVIEW2_LOADER_DLL}" DESTINATION bin)
@@ -189,16 +291,6 @@ if(AURORA_WEBVIEW2_ROOT)
         message(STATUS "WebView2 SDK root set but incomplete: ${AURORA_WEBVIEW2_ROOT}")
     endif()
 endif()
-
-set_target_properties(aurora PROPERTIES OUTPUT_NAME aurora)
-if(AURORA_TOOLING_ONLY)
-    set_target_properties(aurora PROPERTIES CXX_SCAN_FOR_MODULES OFF)
-else()
-    set_target_properties(aurora PROPERTIES CXX_SCAN_FOR_MODULES ON)
-endif()
-foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
-    set_target_properties(aurora PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/lib")
-endforeach()
 
 # ---------------------------------------------------------------------------
 # Stable C ABI module. This is a separate module/target so its surface stays
@@ -264,7 +356,7 @@ if(AURORA_INSTALL)
     include(GNUInstallDirs)
     include(CMakePackageConfigHelpers)
 
-    install(TARGETS aurora aurora_abi aurora_build_options
+    install(TARGETS aurora aurora_core aurora_ui aurora_network aurora_data aurora_media aurora_com aurora_webview aurora_abi aurora_build_options
         EXPORT AuroraTargets
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
@@ -293,7 +385,7 @@ message(STATUS "Aurora UI ${PROJECT_VERSION} (C++ modules)")
 message(STATUS "  compiler  : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
 message(STATUS "  generator : ${CMAKE_GENERATOR}")
 message(STATUS "  build     : ${CMAKE_BUILD_TYPE}")
-message(STATUS "  modules   : ${AURORA_MODULE_FILES}")
+message(STATUS "  modules   : ${AURORA_ALL_MODULE_FILES}")
 
 # ---------------------------------------------------------------------------
 # Versioned, installable binary package (P0 deployment baseline).
@@ -308,6 +400,8 @@ set(CPACK_PACKAGE_FILE_NAME "aurora-ui-${PROJECT_VERSION}-win64")
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/package")
 include(CPack)
+
+
 
 
 

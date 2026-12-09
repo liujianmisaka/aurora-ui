@@ -1,5 +1,5 @@
 // Aurora UI: date picker with a month-grid popup.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

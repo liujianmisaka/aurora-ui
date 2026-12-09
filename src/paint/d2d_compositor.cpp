@@ -9,7 +9,7 @@ module;
 #include <dxgi.h>
 #include <gdiplus.h>
 
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

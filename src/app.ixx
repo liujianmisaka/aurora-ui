@@ -1,12 +1,17 @@
 // Aurora UI public module partition: Application and Window.
-export module aurora:app;
+export module aurora.ui:app;
 
 import std;
-import :core;
 import :events;
-import :i18n;
-import :system;
-import :animation;
+import aurora.core;
+import :events;
+import aurora.core;
+import :events;
+import aurora.core;
+import :events;
+import aurora.core;
+import :events;
+import aurora.core;
 import :paint;
 import :theme;
 import :widget;
@@ -823,6 +828,7 @@ private:
 
 
 }  // export
+
 
 
 

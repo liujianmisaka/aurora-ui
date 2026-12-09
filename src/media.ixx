@@ -1,9 +1,9 @@
 // Aurora UI module partition: media services.
-export module aurora:media;
+export module aurora.media;
 
 import std;
-import :core;
-import :widget;
+import aurora.core;
+import aurora.ui;
 
 export {
 namespace aurora {
@@ -66,3 +66,4 @@ private:
 
 }  // namespace aurora
 }
+

@@ -15,7 +15,7 @@ module;
 #include <d2d1.h>
 #include <d2d1helper.h>
 
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

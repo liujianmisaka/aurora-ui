@@ -4,10 +4,9 @@ module;
 #include <windows.h>
 #include <shellapi.h>
 
-module aurora;
+module aurora.core;
 
 import std;
-import :internal;
 
 namespace aurora {
 

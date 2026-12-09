@@ -1,5 +1,5 @@
 // Aurora UI: plugin service registry.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

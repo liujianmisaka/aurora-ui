@@ -1,8 +1,8 @@
 // Aurora UI module partition: events.
-export module aurora:events;
+export module aurora.ui:events;
 
 import std;
-import :core;
+import aurora.core;
 
 export {
 // ===== core/event.hpp =====
@@ -400,4 +400,7 @@ private:
 
 
 }  // export
+
+
+
 

@@ -4,10 +4,11 @@ module;
 #include <windows.h>
 #include <ole2.h>
 
-module aurora;
+module aurora.com;
 
 import std;
-import :internal;
+import aurora.core;
+import aurora.ui;
 
 namespace aurora {
 

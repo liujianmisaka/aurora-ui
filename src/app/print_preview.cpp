@@ -1,5 +1,5 @@
 // Aurora UI: print preview dialog.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

@@ -1,5 +1,5 @@
 // Aurora UI: image display widget.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

@@ -1,9 +1,11 @@
 // Aurora UI public module partition: Dialog and MessageDialog.
-export module aurora:dialog;
+export module aurora.ui:dialog;
 
 import std;
-import :core;
 import :events;
+import aurora.core;
+import :events;
+import aurora.core;
 import :paint;
 import :theme;
 import :widget;
@@ -194,6 +196,7 @@ public:
 
 
 }  // export
+
 
 
 

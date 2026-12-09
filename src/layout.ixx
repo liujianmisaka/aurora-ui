@@ -1,8 +1,8 @@
 // Aurora UI public module partition: Layout managers.
-export module aurora:layout;
+export module aurora.ui:layout;
 
 import std;
-import :core;
+import aurora.core;
 
 export {
 // ===== layout/layout.hpp =====
@@ -288,4 +288,5 @@ private:
 
 
 }  // export
+
 

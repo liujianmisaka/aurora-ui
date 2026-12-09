@@ -4,7 +4,7 @@ module;
 #include <windows.h>
 #include <dxgi1_2.h>
 
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

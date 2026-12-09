@@ -4,10 +4,9 @@ module;
 #include <windows.h>
 #include <objbase.h>
 
-module aurora;
+module aurora.core;
 
 import std;
-import :internal;
 
 namespace aurora {
 

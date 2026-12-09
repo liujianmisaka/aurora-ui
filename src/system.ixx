@@ -1,5 +1,5 @@
 // Aurora UI module partition: system services (timers/clipboard).
-export module aurora:system;
+export module aurora.core:system;
 
 import std;
 import :core;
@@ -174,5 +174,6 @@ public:
 
 
 }  // export
+
 
 

@@ -4,7 +4,7 @@ module;
 #include <windows.h>
 #include <commdlg.h>
 
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

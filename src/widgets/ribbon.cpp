@@ -1,5 +1,5 @@
 // Aurora UI: tabbed command ribbon.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

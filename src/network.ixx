@@ -1,8 +1,8 @@
 // Aurora UI module partition: HTTP client (WinHTTP).
-export module aurora:network;
+export module aurora.network;
 
 import std;
-import :core;
+import aurora.core;
 
 export {
 namespace aurora {
@@ -90,3 +90,4 @@ private:
 
 }  // namespace aurora
 }
+

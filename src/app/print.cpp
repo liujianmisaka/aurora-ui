@@ -7,7 +7,7 @@ module;
 #include <gdiplus.h>
 #include <winspool.h>
 
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

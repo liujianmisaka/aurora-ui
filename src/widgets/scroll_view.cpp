@@ -11,7 +11,7 @@ module;
 #include <imm.h>
 #include <objbase.h>
 
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

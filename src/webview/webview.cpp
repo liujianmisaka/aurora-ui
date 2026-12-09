@@ -13,10 +13,11 @@ module;
 #include <WebView2.h>
 #endif
 
-module aurora;
+module aurora.webview;
 
 import std;
-import :internal;
+import aurora.core;
+import aurora.ui;
 
 namespace aurora {
 

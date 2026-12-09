@@ -1,8 +1,7 @@
 // Aurora UI: INI-backed settings persistence.
-module aurora;
+module aurora.core;
 
 import std;
-import :internal;
 
 namespace aurora {
 

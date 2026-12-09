@@ -1,5 +1,5 @@
 // Aurora UI: minimal editable rich-text field.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

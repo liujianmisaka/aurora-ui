@@ -1,56 +1,21 @@
-// Aurora UI public module interface (source of truth for the public API).
+// Aurora UI compatibility facade: `import aurora;` keeps the pre-P10 API.
 //
-// The public API is split into layered module partitions:
-//   aurora:core       value types, errors, signals, constraints
-//   aurora:events     event types and event payloads
-//   aurora:i18n       translation catalogs
-//   aurora:system     Timer/clipboard/diagnostics/shell services
-//   aurora:animation  easing and value animations
-//   aurora:paint      Font/Image/Path/Painter
-//   aurora:theme      Theme and color roles
-//   aurora:layout     Layout managers
-//   aurora:widget     Widget base class
-//   aurora:controls   standard controls
-//   aurora:model_view TableView/TreeView + ItemModel
-//   aurora:app        Application/Window/plugins/documents/printing
-//   aurora:dialog     Dialog/MessageDialog
-//   aurora:network    HTTP/WebSocket
-//   aurora:data       SQLite database
-//   aurora:document   Document/DocumentManager/PrintLayout
-//   aurora:resources  declarative UI resources/language service
-//   aurora:media      audio/video players
-//   aurora:com        OLE/COM/automation/ActiveX
-//   aurora:webview    WebView2 widget
-//
-// Consumers keep using `import aurora;` for the UI aggregate. A minimal
-// dependency path is `import aurora.abi;` (C ABI only, no UI link).
-// Implementation units stay in src/**/*.cpp as `module aurora;` units.
+// P10 module layers:
+//   aurora.core     core/events/i18n/system/animation
+//   aurora.ui       paint/theme/layout/widget/controls/model_view/app/dialog/document/resources
+//   aurora.network  HTTP/WebSocket
+//   aurora.data     SQLite
+//   aurora.media    audio/video
+//   aurora.com      OLE/COM/ActiveX
+//   aurora.webview  WebView2
 export module aurora;
 
 import std;
 
-export import :core;
-export import :events;
-export import :i18n;
-export import :system;
-export import :animation;
-export import :paint;
-export import :theme;
-export import :layout;
-export import :widget;
-export import :controls;
-export import :model_view;
-export import :app;
-export import :network;
-export import :data;
-export import :document;
-export import :resources;
-export import :media;
-export import :com;
-export import :webview;
-export import :dialog;
-
-
-
-
-
+export import aurora.ui;
+export import aurora.core;
+export import aurora.network;
+export import aurora.data;
+export import aurora.media;
+export import aurora.com;
+export import aurora.webview;

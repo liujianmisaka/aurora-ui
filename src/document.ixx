@@ -1,8 +1,8 @@
 // Aurora UI module partition: document model/view.
-export module aurora:document;
+export module aurora.ui:document;
 
 import std;
-import :core;
+import aurora.core;
 import :widget;
 import :controls;
 
@@ -190,3 +190,4 @@ private:
 
 }  // namespace aurora
 }
+

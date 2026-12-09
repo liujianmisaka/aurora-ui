@@ -1,8 +1,8 @@
 // Aurora UI public module partition: Font/Image/Path/Painter.
-export module aurora:paint;
+export module aurora.ui:paint;
 
 import std;
-import :core;
+import aurora.core;
 
 export {
 // ===== paint/font.hpp =====
@@ -440,6 +440,7 @@ private:
 
 
 }  // export
+
 
 
 

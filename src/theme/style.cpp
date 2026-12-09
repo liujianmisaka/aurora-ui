@@ -1,5 +1,5 @@
 // Aurora UI: strongly typed style sheet.
-module aurora;
+module aurora.ui;
 
 import std;
 import :internal;

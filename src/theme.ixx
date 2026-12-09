@@ -1,8 +1,8 @@
 // Aurora UI public module partition: Theme and color roles.
-export module aurora:theme;
+export module aurora.ui:theme;
 
 import std;
-import :core;
+import aurora.core;
 import :paint;
 
 export {
@@ -281,6 +281,7 @@ void clearGlobalStyleSheet();
 
 
 }  // export
+
 
 
 

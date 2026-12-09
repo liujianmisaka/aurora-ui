@@ -3,10 +3,10 @@ module;
 
 #include <windows.h>
 
-module aurora;
+module aurora.data;
 
 import std;
-import :internal;
+import aurora.core;
 
 namespace aurora {
 
