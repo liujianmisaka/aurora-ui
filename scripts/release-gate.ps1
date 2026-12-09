@@ -47,6 +47,9 @@ Run-Step "portable apps" {
         -SkipBuild `
         -SmokeArgs "--self-test"
 }
+Run-Step "lsp smoke" {
+    & (Join-Path $root "scripts/test-lsp.ps1") -Exe (Join-Path $buildDir "bin/aurora_lsp.exe")
+}
 if (-not $SkipInstall) {
     $zip = Get-ChildItem (Join-Path $buildDir "package") -Filter "aurora-ui-*-win64.zip" |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1

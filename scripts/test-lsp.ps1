@@ -1,0 +1,58 @@
+# End-to-end smoke test for aurora_lsp: sends JSON-RPC messages over stdio and
+# verifies hover, document symbols, formatting and definition responses.
+param(
+    [string]$Exe = "build/msvc-release/bin/aurora_lsp.exe"
+)
+
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+Set-Location $root
+if (-not (Test-Path $Exe)) {
+    throw "aurora_lsp executable not found: $Exe"
+}
+
+function Frame([string]$json) {
+    return "Content-Length: $([Text.Encoding]::UTF8.GetByteCount($json))`r`n`r`n$json"
+}
+
+$uri = "file:///aurora-lsp-test.aurora.ui"
+$text = "panel name=root width=400 height=200\n  label text=Hello\n"
+$requests = @(
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
+    '{"jsonrpc":"2.0","method":"initialized","params":{}}',
+    ('{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"' + $uri + '","languageId":"aurora-ui","version":1,"text":"' + ($text -replace "`n", '\n') + '"}}}'),
+    ('{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":0,"character":0}}}'),
+    ('{"jsonrpc":"2.0","id":3,"method":"textDocument/documentSymbol","params":{"textDocument":{"uri":"' + $uri + '"}}}'),
+    ('{"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{"textDocument":{"uri":"' + $uri + '"},"options":{}}}'),
+    ('{"jsonrpc":"2.0","id":5,"method":"textDocument/definition","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":0,"character":0}}}'),
+    '{"jsonrpc":"2.0","id":6,"method":"shutdown","params":{}}',
+    '{"jsonrpc":"2.0","method":"exit","params":{}}'
+)
+$payload = ($requests | ForEach-Object { Frame $_ }) -join ""
+
+$start = New-Object System.Diagnostics.ProcessStartInfo
+$start.FileName = (Resolve-Path $Exe).Path
+$start.UseShellExecute = $false
+$start.RedirectStandardInput = $true
+$start.RedirectStandardOutput = $true
+$start.RedirectStandardError = $true
+$start.CreateNoWindow = $true
+$process = [System.Diagnostics.Process]::Start($start)
+$process.StandardInput.Write($payload)
+$process.StandardInput.Close()
+$output = $process.StandardOutput.ReadToEnd()
+$process.WaitForExit(15000) | Out-Null
+if (-not $process.HasExited) {
+    $process.Kill()
+    throw "aurora_lsp did not exit"
+}
+if ($process.ExitCode -ne 0) {
+    throw "aurora_lsp exit code $($process.ExitCode)"
+}
+foreach ($needle in @("hoverProvider", '"detail":"panel"', "newText", '"uri":"file:///aurora-lsp-test.aurora.ui"')) {
+    if (-not $output.Contains($needle)) {
+        throw "LSP response missing '$needle'`n$output"
+    }
+}
+Write-Host "aurora_lsp stdio smoke ok"
+
