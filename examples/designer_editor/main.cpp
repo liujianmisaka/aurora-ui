@@ -56,6 +56,10 @@ public:
         update();
         selectionChanged.emit();
     }
+    void beginPlacement(std::string type) {
+        placement_type_ = std::move(type);
+    }
+    [[nodiscard]] bool isPlacing() const noexcept { return !placement_type_.empty(); }
     void clearSelection() {
         selected_.clear();
         update();
@@ -119,6 +123,22 @@ protected:
             resize_start_height_ = bounds.height;
             update();
             selectionChanged.emit();
+        } else if (!placement_type_.empty()) {
+            aurora::UiNode node;
+            node.type = placement_type_;
+            node.attributes["text"] = defaultTextFor(placement_type_);
+            node.attributes["x"] = std::format("{:.0f}", position.x - rect().x);
+            node.attributes["y"] = std::format("{:.0f}", position.y - rect().y);
+            node.attributes["width"] = placement_type_ == "panel" ? "180" : "140";
+            node.attributes["height"] = placement_type_ == "panel" ? "100" : "32";
+            const int child_index = static_cast<int>(designer_.resource().root().children.size());
+            if (designer_.addChild({}, std::move(node)).has_value()) {
+                selected_ = {child_index};
+                placement_type_.clear();
+                update();
+                selectionChanged.emit();
+                documentChanged.emit();
+            }
         } else {
             clearSelection();
         }
@@ -341,6 +361,22 @@ private:
 
     enum class DragMode { None, Move, Resize };
 
+    static std::string defaultTextFor(const std::string& type) {
+        if (type == "button") {
+            return "Button";
+        }
+        if (type == "textbox") {
+            return "Text";
+        }
+        if (type == "checkbox") {
+            return "Check";
+        }
+        if (type == "panel") {
+            return "Panel";
+        }
+        return "Label";
+    }
+
     aurora::UiDesigner& designer_;
     std::vector<int> selected_;
     DragMode mode_ = DragMode::None;
@@ -351,6 +387,7 @@ private:
     float resize_start_height_ = 0.0f;
     std::optional<float> guide_x_;
     std::optional<float> guide_y_;
+    std::string placement_type_;
 };
 
 aurora::UiResource loadOrCreate(const std::filesystem::path& path) {
@@ -584,26 +621,15 @@ int run(int argc, char** argv) {
     });
     rebuild_outline();
 
-    const auto add_node = [&](std::string type, std::string text) {
-        aurora::UiNode node;
-        node.type = type;
-        node.attributes["text"] = text;
-        node.attributes["x"] = "40";
-        node.attributes["y"] = "40";
-        node.attributes["width"] = "140";
-        node.attributes["height"] = "32";
-        if (!designer.addChild({}, std::move(node)).has_value()) {
-            return;
-        }
-        canvas.clearSelection();
-        status.setText("Added " + type);
-        rebuild_outline();
+    const auto place_node = [&](std::string type) {
+        canvas.beginPlacement(type);
+        status.setText("Click canvas to place " + type);
     };
-    add_label.clicked.connect([&] { add_node("label", "Label"); });
-    add_button.clicked.connect([&] { add_node("button", "Button"); });
-    add_text.clicked.connect([&] { add_node("textbox", "Text"); });
-    add_check.clicked.connect([&] { add_node("checkbox", "Check"); });
-    add_panel.clicked.connect([&] { add_node("panel", "Panel"); });
+    add_label.clicked.connect([&] { place_node("label"); });
+    add_button.clicked.connect([&] { place_node("button"); });
+    add_text.clicked.connect([&] { place_node("textbox"); });
+    add_check.clicked.connect([&] { place_node("checkbox"); });
+    add_panel.clicked.connect([&] { place_node("panel"); });
 
     auto preview_window = std::make_shared<std::unique_ptr<aurora::Window>>();
     preview.clicked.connect([&] {
