@@ -1,4 +1,6 @@
 // Aurora UI public module partition: Application and Window.
+module;
+#include <cstddef>
 export module aurora.ui:app;
 
 import std;
@@ -310,6 +312,12 @@ struct PluginDescriptor {
     const char* name = nullptr;
     const char* version = nullptr;
 };
+
+static_assert(std::is_standard_layout_v<PluginDescriptor>);
+static_assert(std::is_trivially_copyable_v<PluginDescriptor>);
+static_assert(offsetof(PluginDescriptor, abi_version) == 0);
+static_assert(offsetof(PluginDescriptor, name) == 8);
+static_assert(offsetof(PluginDescriptor, version) == 16);
 
 // C entry point a plugin DLL may export:
 //   extern "C" AURORA_PLUGIN_API const PluginDescriptor*

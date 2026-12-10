@@ -4,6 +4,8 @@
 // dependency on the C++ implementation module. The exported functions use C
 // linkage and a versioned integer/string contract, so a consumer can probe a
 // DLL before using the (still experimental) C++ module ABI.
+module;
+#include <cstddef>
 export module aurora.abi;
 
 import std;
@@ -33,6 +35,18 @@ struct AuroraAbiVersion {
     std::uint32_t patch;
     std::uint32_t abi_version;
 };
+
+static_assert(std::is_standard_layout_v<AuroraAbiInfo>);
+static_assert(std::is_trivially_copyable_v<AuroraAbiInfo>);
+static_assert(offsetof(AuroraAbiInfo, abi_version) == 0);
+static_assert(offsetof(AuroraAbiInfo, shared_build) == 4);
+static_assert(offsetof(AuroraAbiInfo, product_version) == 8);
+
+static_assert(std::is_standard_layout_v<AuroraAbiVersion>);
+static_assert(std::is_trivially_copyable_v<AuroraAbiVersion>);
+static_assert(sizeof(AuroraAbiVersion) == 16);
+static_assert(offsetof(AuroraAbiVersion, major) == 0);
+static_assert(offsetof(AuroraAbiVersion, abi_version) == 12);
 
 [[nodiscard]] AURORA_ABI_API std::uint32_t aurora_abi_version() noexcept;
 [[nodiscard]] AURORA_ABI_API std::uint32_t aurora_abi_is_shared() noexcept;
