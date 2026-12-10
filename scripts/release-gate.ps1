@@ -31,6 +31,7 @@ if (-not $SkipBuild) {
 Run-Step "tests" { & (Join-Path $buildDir "bin/aurora_tests.exe") }
 Run-Step "ctest" { ctest --preset $Preset --output-on-failure }
 Run-Step "package" { cmake --build $buildDir --target package }
+Run-Step "p14 gate" { & (Join-Path $root "scripts/p14-gate.ps1") }
 Run-Step "portable apps" {
     $portableDir = Join-Path $root "build/portable-apps"
     & (Join-Path $root "scripts/package-app-exe.ps1") `

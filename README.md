@@ -630,6 +630,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/46-P13-VSCode与P12签名.md](docs/46-P13-VSCode与P12签名.md) | P13 VS Code 扩展与 P12 代码签名工具说明 |
 | [docs/47-P14-进度.md](docs/47-P14-进度.md) | P14 网络 HTTP2/代理与打印分页进度 |
 | [docs/48-P14-Benchmark基线.md](docs/48-P14-Benchmark基线.md) | P14 渲染/打印/D2D benchmark 参考值与回归约定 |
+| [docs/49-P14-验收报告.md](docs/49-P14-验收报告.md) | P14 网络/打印/SQL/shared/ABI/benchmark 验收证据 |
 
 ## 脚本
 
