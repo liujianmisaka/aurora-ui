@@ -1196,6 +1196,17 @@ TEST_CASE("controls.sqlite_database") {
     CHECK(!invalid.has_value());
     database.close();
     CHECK(!database.isOpen());
+
+    std::unique_ptr<ui::SqlDatabase> driver = std::make_unique<ui::SqliteDatabase>();
+    CHECK_EQ(driver->driver(), std::string_view("sqlite"));
+    REQUIRE(driver->open(":memory:"));
+    CHECK(driver->isOpen());
+    const auto driver_rows = driver->query("SELECT 7 AS value");
+    REQUIRE(driver_rows.has_value());
+    REQUIRE(driver_rows->size() == 1u);
+    CHECK_EQ(driver_rows->front()[0], std::string("7"));
+    driver->close();
+    CHECK(!driver->isOpen());
 }
 
 
