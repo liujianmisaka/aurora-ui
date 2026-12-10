@@ -27,6 +27,14 @@ struct HttpRequest {
     bool http2 = false;
     std::string proxy;
     bool follow_redirects = true;
+
+    // Development-only opt-in. When true, TLS certificate validation failures
+    // are ignored. Never enable this for production traffic.
+    bool ignore_certificate_errors = false;
+
+    // Optional proxy credentials; only used when proxy is an explicit host:port.
+    std::string proxy_username;
+    std::string proxy_password;
 };
 
 struct HttpResponse {

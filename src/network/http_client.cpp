@@ -75,6 +75,14 @@ Result<HttpResponse> HttpClient::send(const HttpRequest& request) {
                                sizeof(proxy)) == FALSE) {
             return std::unexpected(Error::fromWin32("WinHttpSetOption(proxy)"));
         }
+        if (request.proxy != "direct" &&
+            (!request.proxy_username.empty() || !request.proxy_password.empty())) {
+            const std::wstring user = utf8ToWide(request.proxy_username);
+            const std::wstring password = utf8ToWide(request.proxy_password);
+            (void)::WinHttpSetCredentials(session.get(), WINHTTP_AUTH_TARGET_PROXY,
+                                          WINHTTP_AUTH_SCHEME_BASIC, user.c_str(),
+                                          password.c_str(), nullptr);
+        }
     }
     const int timeout = std::max(100, request.timeout_ms);
     (void)::WinHttpSetTimeouts(session.get(), timeout, timeout, timeout, timeout);
@@ -108,6 +116,14 @@ Result<HttpResponse> HttpClient::send(const HttpRequest& request) {
         DWORD protocols = WINHTTP_PROTOCOL_FLAG_HTTP2;
         (void)::WinHttpSetOption(http_request.get(), WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL,
                                  &protocols, sizeof(protocols));
+    }
+    if (request.ignore_certificate_errors && secure) {
+        DWORD security_flags = SECURITY_FLAG_IGNORE_UNKNOWN_CA |
+                               SECURITY_FLAG_IGNORE_CERT_CN_INVALID |
+                               SECURITY_FLAG_IGNORE_CERT_DATE_INVALID |
+                               SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
+        (void)::WinHttpSetOption(http_request.get(), WINHTTP_OPTION_SECURITY_FLAGS,
+                                 &security_flags, sizeof(security_flags));
     }
     if (!request.follow_redirects) {
         DWORD disabled = WINHTTP_DISABLE_REDIRECTS;

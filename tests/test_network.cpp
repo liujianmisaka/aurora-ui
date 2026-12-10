@@ -111,6 +111,9 @@ TEST_CASE("network.http_defaults") {
     CHECK(!request.http2);
     CHECK(request.proxy.empty());
     CHECK(request.follow_redirects);
+    CHECK(!request.ignore_certificate_errors);
+    CHECK(request.proxy_username.empty());
+    CHECK(request.proxy_password.empty());
     CHECK_EQ(request.timeout_ms, 10000);
 }
 
