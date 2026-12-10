@@ -31,6 +31,7 @@ struct HttpRequest {
 
 struct HttpResponse {
     int status_code = 0;
+    std::string http_version;
     std::string body;
     std::vector<HttpHeader> headers;
 

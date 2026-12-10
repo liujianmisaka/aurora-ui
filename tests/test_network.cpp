@@ -131,6 +131,7 @@ TEST_CASE("network.http_async_loopback") {
     REQUIRE(response.has_value());
     CHECK_EQ(response->status_code, 200);
     CHECK_EQ(response->body, std::string("ok"));
+    CHECK(!response->http_version.empty());
     CHECK(handle->isFinished());
     CHECK(!handle->isCancelled());
 }

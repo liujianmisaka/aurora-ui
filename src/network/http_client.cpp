@@ -139,6 +139,13 @@ Result<HttpResponse> HttpClient::send(const HttpRequest& request) {
                               WINHTTP_NO_HEADER_INDEX) != FALSE) {
         response.status_code = static_cast<int>(status_code);
     }
+    wchar_t version_buffer[64]{};
+    DWORD version_size = sizeof(version_buffer);
+    if (::WinHttpQueryHeaders(http_request.get(), WINHTTP_QUERY_VERSION,
+                              WINHTTP_HEADER_NAME_BY_INDEX, version_buffer, &version_size,
+                              WINHTTP_NO_HEADER_INDEX) != FALSE) {
+        response.http_version = wideToUtf8(version_buffer);
+    }
     while (true) {
         DWORD available = 0;
         if (::WinHttpQueryDataAvailable(http_request.get(), &available) == FALSE) {
