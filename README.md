@@ -647,6 +647,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [`scripts/visual-baseline.ps1`](scripts/visual-baseline.ps1) | 生成/校验 gallery 截图视觉基线（SHA256） |
 | [`scripts/sign-artifacts.ps1`](scripts/sign-artifacts.ps1) | 用 PFX/thumbprint + 时间戳签名发布物并验证 |
 | [`scripts/test-vscode-extension.ps1`](scripts/test-vscode-extension.ps1) | 校验 VS Code 扩展语法与 package 贡献 |
+| [`scripts/test-shared-consumer.ps1`](scripts/test-shared-consumer.ps1) | 验证 shared DLL 的 facade/ABI consumer |
 | [`scripts/security-audit.ps1`](scripts/security-audit.ps1) | 无 `.hpp`、禁用 C 字符串 API、源文件扫描 |
 | [`scripts/sbom.ps1`](scripts/sbom.ps1) | 生成轻量 SBOM |
 | [`scripts/package-msix.ps1`](scripts/package-msix.ps1) | 生成 full-trust MSIX，可选签名证书 |
