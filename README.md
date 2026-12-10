@@ -627,6 +627,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/43-P13-工具链与设计器.md](docs/43-P13-工具链与设计器.md) | P13 设计器网格/缩放/复制/撤销与 i18n 工具 |
 | [docs/44-P13-控件契约矩阵.md](docs/44-P13-控件契约矩阵.md) | P13 控件行为契约、测试覆盖与统一视觉/API 约定 |
 | [docs/45-P13-验收报告.md](docs/45-P13-验收报告.md) | P13 设计器/ModelView/BiDi/LSP/控件契约验收证据 |
+| [docs/46-P13-VSCode与P12签名.md](docs/46-P13-VSCode与P12签名.md) | P13 VS Code 扩展与 P12 代码签名工具说明 |
 
 ## 脚本
 
@@ -643,6 +644,8 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [`scripts/i18n-tool.ps1`](scripts/i18n-tool.ps1) | 提取/合并 `tr("...")` 翻译键，支持 `-SelfTest` |
 | [`scripts/test-lsp.ps1`](scripts/test-lsp.ps1) | 通过 stdio JSON-RPC 验证 aurora_lsp hover/symbol/formatting/definition |
 | [`scripts/visual-baseline.ps1`](scripts/visual-baseline.ps1) | 生成/校验 gallery 截图视觉基线（SHA256） |
+| [`scripts/sign-artifacts.ps1`](scripts/sign-artifacts.ps1) | 用 PFX/thumbprint + 时间戳签名发布物并验证 |
+| [`scripts/test-vscode-extension.ps1`](scripts/test-vscode-extension.ps1) | 校验 VS Code 扩展语法与 package 贡献 |
 | [`scripts/security-audit.ps1`](scripts/security-audit.ps1) | 无 `.hpp`、禁用 C 字符串 API、源文件扫描 |
 | [`scripts/sbom.ps1`](scripts/sbom.ps1) | 生成轻量 SBOM |
 | [`scripts/package-msix.ps1`](scripts/package-msix.ps1) | 生成 full-trust MSIX，可选签名证书 |

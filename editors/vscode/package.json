@@ -1,0 +1,68 @@
+{
+  "name": "aurora-ui",
+  "displayName": "Aurora UI",
+  "description": "Language support and tools for Aurora UI .aurora.ui resources",
+  "version": "0.1.0",
+  "publisher": "aurora-ui",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "onLanguage:aurora-ui",
+    "workspaceContains:**/*.aurora.ui"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "aurora-ui",
+        "aliases": [
+          "Aurora UI",
+          "aurora-ui"
+        ],
+        "extensions": [
+          ".aurora.ui"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "aurora.preview",
+        "title": "Aurora: Preview Current Form"
+      },
+      {
+        "command": "aurora.compile",
+        "title": "Aurora: Compile Current Form"
+      }
+    ],
+    "configuration": {
+      "title": "Aurora UI",
+      "properties": {
+        "aurora.lsp.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to aurora_lsp.exe. Empty searches the workspace build directory and PATH."
+        },
+        "aurora.designerPreview.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to designer_preview.exe. Empty searches the workspace build directory and PATH."
+        },
+        "aurora.resourceCompiler.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to resource_compiler.exe. Empty searches the workspace build directory and PATH."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check": "node --check extension.js"
+  },
+  "license": "MIT"
+}
