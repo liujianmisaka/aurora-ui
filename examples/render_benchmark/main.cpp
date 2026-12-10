@@ -86,6 +86,16 @@ int run() {
         }
     }
     std::printf("large_table_rows=100000 render_ms=%.2f\n", large_table_ms);
+
+    aurora::PrintPageSettings print_settings;
+    print_settings.page_size = {400.0f, 400.0f};
+    print_settings.margins = {20.0f, 20.0f, 20.0f, 20.0f};
+    const auto print_start = std::chrono::steady_clock::now();
+    const std::vector<aurora::Image> print_pages = window.renderPrintPages(print_settings);
+    const auto print_end = std::chrono::steady_clock::now();
+    const double print_ms =
+        std::chrono::duration<double, std::milli>(print_end - print_start).count();
+    std::printf("print_pages=%zu print_render_ms=%.2f\n", print_pages.size(), print_ms);
     return 0;
 }
 
