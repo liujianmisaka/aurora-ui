@@ -7,8 +7,7 @@ import aurora;
 
 namespace {
 
-class LargeTableModel final : public aurora::TableModel {
-public:
+class LargeTableModel final : public aurora::TableModel {public:
     [[nodiscard]] int rowCount() const override { return 100000; }
     [[nodiscard]] int columnCount() const override { return 4; }
     [[nodiscard]] std::string cellText(int row, int column) const override {
@@ -16,6 +15,16 @@ public:
     }
     [[nodiscard]] std::string headerText(int column) const override {
         return "Column " + std::to_string(column);
+    }
+};
+
+class BenchmarkD2DWidget final : public aurora::Widget {
+public:
+    BenchmarkD2DWidget() : Widget("BenchmarkD2DWidget") {}
+    void paintD2D(aurora::D2DRenderer& renderer, aurora::Rect bounds) override {
+        renderer.fillRect(bounds, aurora::Color::fromRgb(30, 80, 160));
+        renderer.drawText(bounds.deflated(aurora::Insets::all(6.0f)), "D2D",
+                          aurora::Color::fromRgb(255, 255, 255));
     }
 };
 
@@ -96,6 +105,36 @@ int run() {
     const double print_ms =
         std::chrono::duration<double, std::milli>(print_end - print_start).count();
     std::printf("print_pages=%zu print_render_ms=%.2f\n", print_pages.size(), print_ms);
+
+    aurora::WindowOptions d2d_options{
+        .title = "Aurora UI D2D widget benchmark",
+        .size = {800.0f, 600.0f},
+        .minimumSize = {320.0f, 240.0f},
+        .resizable = false,
+        .centered = false,
+        .toolWindow = true,
+    };
+    d2d_options.d2d_widgets = true;
+    aurora::Window d2d_window(d2d_options);
+    for (int index = 0; index < 100; ++index) {
+        auto& widget = d2d_window.content().emplaceChild<BenchmarkD2DWidget>();
+        widget.setGeometry({static_cast<float>(index % 10) * 78.0f,
+                            static_cast<float>(index / 10) * 56.0f, 70.0f, 48.0f});
+    }
+    double d2d_ms = 0.0;
+    for (int iteration = 0; iteration < 3; ++iteration) {
+        const auto start = std::chrono::steady_clock::now();
+        const aurora::Image image = d2d_window.renderToImage(1.0f);
+        const auto end = std::chrono::steady_clock::now();
+        const double milliseconds =
+            std::chrono::duration<double, std::milli>(end - start).count();
+        if (image.isNull()) {
+            std::fprintf(stderr, "D2D widget render failed\n");
+            return 1;
+        }
+        d2d_ms = iteration == 0 ? milliseconds : std::min(d2d_ms, milliseconds);
+    }
+    std::printf("d2d_widgets=100 render_ms=%.2f\n", d2d_ms);
     return 0;
 }
 

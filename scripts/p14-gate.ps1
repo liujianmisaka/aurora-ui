@@ -39,7 +39,9 @@ $benchmarkOutput = & $render 2>&1
 if ($LASTEXITCODE -ne 0) { throw "render benchmark failed" }
 $printLine = $benchmarkOutput | Where-Object { $_ -match "print_pages=" } | Select-Object -Last 1
 $tableLine = $benchmarkOutput | Where-Object { $_ -match "large_table_rows=" } | Select-Object -Last 1
+$d2dLine = $benchmarkOutput | Where-Object { $_ -match "d2d_widgets=" } | Select-Object -Last 1
 Write-Host "P14 gate passed"
 Write-Host "  shared consumers: ok"
 Write-Host "  $tableLine"
 Write-Host "  $printLine"
+Write-Host "  $d2dLine"
