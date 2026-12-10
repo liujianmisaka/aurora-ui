@@ -106,6 +106,14 @@ TEST_CASE("network.http_invalid_url") {
 }
 
 
+TEST_CASE("network.http_defaults") {
+    const ui::HttpRequest request;
+    CHECK(!request.http2);
+    CHECK(request.proxy.empty());
+    CHECK(request.follow_redirects);
+    CHECK_EQ(request.timeout_ms, 10000);
+}
+
 TEST_CASE("network.http_async_loopback") {
     const WsaInit wsa;
     (void)wsa;
@@ -115,6 +123,8 @@ TEST_CASE("network.http_async_loopback") {
     request.url = "http://127.0.0.1:" + std::to_string(server.port()) + "/";
     request.method = ui::HttpMethod::Get;
     request.timeout_ms = 3000;
+    request.proxy = "direct";
+    request.follow_redirects = false;
     const std::shared_ptr<ui::HttpRequestHandle> handle = ui::HttpClient::sendAsync(request);
     REQUIRE(handle != nullptr);
     const ui::Result<ui::HttpResponse> response = handle->wait();

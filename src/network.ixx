@@ -20,6 +20,13 @@ struct HttpRequest {
     std::vector<HttpHeader> headers;
     std::string body;
     int timeout_ms = 10000;
+
+    // Opt-in HTTP/2 ALPN on HTTPS; WinHTTP falls back to HTTP/1.1 if the server
+    // does not negotiate it. Proxy is empty for WinHTTP defaults, "direct" to
+    // bypass configured proxies, or an explicit "host:port" proxy.
+    bool http2 = false;
+    std::string proxy;
+    bool follow_redirects = true;
 };
 
 struct HttpResponse {

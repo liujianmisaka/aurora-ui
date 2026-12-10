@@ -56,11 +56,25 @@ Result<HttpResponse> HttpClient::send(const HttpRequest& request) {
     if (components.dwHostNameLength == 0 || components.dwHostNameLength == static_cast<DWORD>(-1)) {
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "HTTP URL has no host"));
     }
-    InternetHandle session(::WinHttpOpen(L"Aurora UI HttpClient/0.5",
+    InternetHandle session(::WinHttpOpen(L"Aurora UI HttpClient/0.6",
                                          WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                          WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
     if (session == nullptr) {
         return std::unexpected(Error::fromWin32("WinHttpOpen"));
+    }
+    if (!request.proxy.empty()) {
+        WINHTTP_PROXY_INFO proxy{};
+        proxy.dwAccessType = request.proxy == "direct" ? WINHTTP_ACCESS_TYPE_NO_PROXY
+                                                       : WINHTTP_ACCESS_TYPE_NAMED_PROXY;
+        std::wstring proxy_wide;
+        if (request.proxy != "direct") {
+            proxy_wide = utf8ToWide(request.proxy);
+            proxy.lpszProxy = proxy_wide.data();
+        }
+        if (::WinHttpSetOption(session.get(), WINHTTP_OPTION_PROXY, &proxy,
+                               sizeof(proxy)) == FALSE) {
+            return std::unexpected(Error::fromWin32("WinHttpSetOption(proxy)"));
+        }
     }
     const int timeout = std::max(100, request.timeout_ms);
     (void)::WinHttpSetTimeouts(session.get(), timeout, timeout, timeout, timeout);
@@ -89,6 +103,16 @@ Result<HttpResponse> HttpClient::send(const HttpRequest& request) {
         WINHTTP_DEFAULT_ACCEPT_TYPES, secure ? WINHTTP_FLAG_SECURE : 0));
     if (http_request == nullptr) {
         return std::unexpected(Error::fromWin32("WinHttpOpenRequest"));
+    }
+    if (request.http2 && secure) {
+        DWORD protocols = WINHTTP_PROTOCOL_FLAG_HTTP2;
+        (void)::WinHttpSetOption(http_request.get(), WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL,
+                                 &protocols, sizeof(protocols));
+    }
+    if (!request.follow_redirects) {
+        DWORD disabled = WINHTTP_DISABLE_REDIRECTS;
+        (void)::WinHttpSetOption(http_request.get(), WINHTTP_OPTION_DISABLE_FEATURE,
+                                 &disabled, sizeof(disabled));
     }
     for (const HttpHeader& header : request.headers) {
         const std::wstring line = utf8ToWide(header.name + ": " + header.value);
