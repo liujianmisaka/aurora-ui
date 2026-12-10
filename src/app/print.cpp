@@ -110,9 +110,72 @@ Status Window::print(std::string document_name) {
     return result;
 }
 
+Status Window::printPages(const PrintPageSettings& settings, std::string document_name) {
+    std::vector<Image> pages = renderPrintPages(settings);
+    if (pages.empty()) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat, "no print pages"));
+    }
+    PRINTDLGW dialog{};
+    dialog.lStructSize = sizeof(dialog);
+    dialog.hwndOwner = static_cast<HWND>(nativeHandle());
+    dialog.Flags = PD_RETURNDC | PD_NOSELECTION | PD_NOPAGENUMS;
+    if (::PrintDlgW(&dialog) == FALSE) {
+        return {};
+    }
+    if (dialog.hDC == nullptr) {
+        return std::unexpected(Error::make(ErrorCode::Win32, "print dialog returned no DC"));
+    }
+    const std::wstring name = utf8ToWide(document_name);
+    DOCINFOW document{};
+    document.cbSize = sizeof(document);
+    document.lpszDocName = name.c_str();
+    if (::StartDocW(dialog.hDC, &document) <= 0) {
+        ::DeleteDC(dialog.hDC);
+        return std::unexpected(Error::fromWin32("StartDoc"));
+    }
+    Status result{};
+    const int first = std::max(0, settings.first_page);
+    const int last = settings.last_page < 0
+                         ? static_cast<int>(pages.size()) - 1
+                         : std::min(settings.last_page, static_cast<int>(pages.size()) - 1);
+    const int copies = std::max(1, settings.copies);
+    for (int copy = 0; copy < copies && result; ++copy) {
+        for (int page = first; page <= last && result; ++page) {
+            if (::StartPage(dialog.hDC) <= 0) {
+                result = std::unexpected(Error::fromWin32("StartPage"));
+                break;
+            }
+            auto* bitmap =
+                static_cast<Gdiplus::Bitmap*>(pages[static_cast<std::size_t>(page)].nativeBitmapHandle());
+            if (bitmap == nullptr || bitmap->GetLastStatus() != Gdiplus::Ok) {
+                result = std::unexpected(Error::make(ErrorCode::InvalidFormat,
+                                                     "invalid print page bitmap"));
+            } else {
+                Gdiplus::Graphics graphics(dialog.hDC);
+                graphics.SetPageUnit(Gdiplus::UnitPixel);
+                if (graphics.DrawImage(bitmap, 0, 0, static_cast<INT>(settings.page_size.width),
+                                       static_cast<INT>(settings.page_size.height)) !=
+                    Gdiplus::Ok) {
+                    result = std::unexpected(
+                        Error::make(ErrorCode::Win32, "DrawImage page to printer failed"));
+                }
+            }
+            if (::EndPage(dialog.hDC) <= 0 && result) {
+                result = std::unexpected(Error::fromWin32("EndPage"));
+            }
+        }
+    }
+    if (result) {
+        (void)::EndDoc(dialog.hDC);
+    } else {
+        (void)::AbortDoc(dialog.hDC);
+    }
+    ::DeleteDC(dialog.hDC);
+    return result;
+}
+
 std::vector<Image> Window::renderPrintPages(const PrintPageSettings& settings,
-                                            float scale_override) {
-    Image source = renderToImage(scale_override);
+                                            float scale_override) {    Image source = renderToImage(scale_override);
     if (source.isNull()) {
         return {};
     }

@@ -556,6 +556,9 @@ TEST_CASE("controls.print_pagination") {
     window.setSize({320.0f, 1200.0f});
     window.content().emplaceChild<ui::Panel>().setGeometry({0.0f, 0.0f, 320.0f, 1200.0f});
     ui::PrintPageSettings settings;
+    CHECK_EQ(settings.first_page, 0);
+    CHECK_EQ(settings.last_page, -1);
+    CHECK_EQ(settings.copies, 1);
     settings.page_size = {400.0f, 400.0f};
     settings.margins = {20.0f, 20.0f, 20.0f, 20.0f};
     std::vector<ui::Image> pages = window.renderPrintPages(settings);
