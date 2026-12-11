@@ -74,4 +74,8 @@ jobs:
           $env:PATH = "$PWD/dist-shared/bin;$env:PATH"
           ./build/consumer-shared/consumer.exe
 
+      - name: Release gate (package/docs/i18n/SBOM)
+        shell: pwsh
+        run: ./scripts/release-gate.ps1 -SkipBuild -SkipInstall
+
 

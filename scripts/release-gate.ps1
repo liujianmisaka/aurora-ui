@@ -9,8 +9,16 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 $buildDir = Join-Path $root "build/$Preset"
+$startedAt = (Get-Date).ToUniversalTime()
+$versionMatch = Select-String -Path (Join-Path $root "CMakeLists.txt") -Pattern 'VERSION\s+(\d+\.\d+\.\d+)' |
+    Select-Object -First 1
+if ($null -eq $versionMatch) {
+    throw "cannot read project version from CMakeLists.txt"
+}
+$version = $versionMatch.Matches[0].Groups[1].Value
 $gate = [ordered]@{
     preset = $Preset
+    version = $version
     commit = (git rev-parse HEAD)
     startedAt = (Get-Date -Format o)
     steps = @()
@@ -30,7 +38,13 @@ if (-not $SkipBuild) {
 }
 Run-Step "tests" { & (Join-Path $buildDir "bin/aurora_tests.exe") }
 Run-Step "ctest" { ctest --preset $Preset --output-on-failure }
-Run-Step "package" { cmake --build $buildDir --target package }
+Run-Step "package" {
+    $packageDir = Join-Path $buildDir "package"
+    if (Test-Path $packageDir) {
+        Remove-Item -Recurse -Force $packageDir
+    }
+    cmake --build $buildDir --target package
+}
 Run-Step "p14 gate" { & (Join-Path $root "scripts/p14-gate.ps1") }
 Run-Step "portable apps" {
     $portableDir = Join-Path $root "build/portable-apps"
@@ -75,22 +89,44 @@ Run-Step "sbom" { & (Join-Path $root "scripts/sbom.ps1") -Output "build/aurora-s
 
 $artifacts = @()
 foreach ($file in Get-ChildItem (Join-Path $buildDir "package") -File) {
+    if ($file.LastWriteTimeUtc -lt $startedAt) {
+        continue
+    }
     $artifacts += [ordered]@{
         name = $file.Name
         size = $file.Length
         sha256 = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash
     }
 }
+$portableArtifacts = @()
+$portableDir = Join-Path $root "build/portable-apps"
+if (Test-Path $portableDir) {
+    foreach ($file in Get-ChildItem $portableDir -File -Filter "*.zip") {
+        if ($file.LastWriteTimeUtc -lt $startedAt) {
+            continue
+        }
+        $portableArtifacts += [ordered]@{
+            name = $file.Name
+            size = $file.Length
+            sha256 = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash
+        }
+    }
+}
+if ($artifacts.Count -eq 0) {
+    throw "release gate produced no artifacts"
+}
 $gate.finishedAt = (Get-Date -Format o)
 $gate.artifacts = $artifacts
+$gate.portableArtifacts = $portableArtifacts
 $gate | ConvertTo-Json -Depth 5 | Set-Content "build/release-gate.json" -Encoding utf8
 
 $manifest = [ordered]@{
     product = "aurora-ui"
-    version = "0.5.0"
+    version = $version
     commit = $gate.commit
     generatedAt = $gate.finishedAt
     artifacts = $artifacts
+    portableArtifacts = $portableArtifacts
 }
 $manifest | ConvertTo-Json -Depth 5 | Set-Content "build/release-manifest.json" -Encoding utf8
 Write-Host "release gate passed: build/release-gate.json"
