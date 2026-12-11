@@ -957,6 +957,10 @@ namespace aurora {
 [[nodiscard]] std::vector<int> bidiCharOrderUba(std::string_view utf8_text,
                                                 TextDirection base_direction = TextDirection::Auto);
 
+// Mirrors a bracket/punctuation codepoint for RTL visual order. Returns the
+// unchanged codepoint when no mirrored counterpart exists.
+[[nodiscard]] char32_t bidiMirrorCodepoint(char32_t codepoint) noexcept;
+
 
 
 [[nodiscard]] std::string asciiLower(std::string_view text);

@@ -511,5 +511,84 @@ std::vector<int> bidiCharOrderUba(std::string_view utf8_text, TextDirection base
     return offsets;
 }
 
+char32_t bidiMirrorCodepoint(char32_t codepoint) noexcept {
+    switch (codepoint) {
+        case U'\u0028':
+            return U'\u0029';
+        case U'\u0029':
+            return U'\u0028';
+        case U'\u005B':
+            return U'\u005D';
+        case U'\u005D':
+            return U'\u005B';
+        case U'\u007B':
+            return U'\u007D';
+        case U'\u007D':
+            return U'\u007B';
+        case U'\u003C':
+            return U'\u003E';
+        case U'\u003E':
+            return U'\u003C';
+        case U'\u00AB':
+            return U'\u00BB';
+        case U'\u00BB':
+            return U'\u00AB';
+        case U'\u2039':
+            return U'\u203A';
+        case U'\u203A':
+            return U'\u2039';
+        case U'\u2045':
+            return U'\u2046';
+        case U'\u2046':
+            return U'\u2045';
+        case U'\u207D':
+            return U'\u207E';
+        case U'\u207E':
+            return U'\u207D';
+        case U'\u208D':
+            return U'\u208E';
+        case U'\u208E':
+            return U'\u208D';
+        case U'\u3008':
+            return U'\u3009';
+        case U'\u3009':
+            return U'\u3008';
+        case U'\u300A':
+            return U'\u300B';
+        case U'\u300B':
+            return U'\u300A';
+        case U'\u300C':
+            return U'\u300D';
+        case U'\u300D':
+            return U'\u300C';
+        case U'\u300E':
+            return U'\u300F';
+        case U'\u300F':
+            return U'\u300E';
+        case U'\u3010':
+            return U'\u3011';
+        case U'\u3011':
+            return U'\u3010';
+        case U'\u3014':
+            return U'\u3015';
+        case U'\u3015':
+            return U'\u3014';
+        case U'\uFF08':
+            return U'\uFF09';
+        case U'\uFF09':
+            return U'\uFF08';
+        case U'\uFF3B':
+            return U'\uFF3D';
+        case U'\uFF3D':
+            return U'\uFF3B';
+        case U'\uFF5B':
+            return U'\uFF5D';
+        case U'\uFF5D':
+            return U'\uFF5B';
+        default:
+            return codepoint;
+    }
+}
+
 }  // namespace aurora
 

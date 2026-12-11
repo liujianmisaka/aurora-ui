@@ -274,6 +274,41 @@ TEST_CASE("text.complex_scripts_render") {
     }
 }
 
+TEST_CASE("text.bidi_mirror_codepoint") {
+    CHECK_EQ(aurora::bidiMirrorCodepoint(U'('), U')');
+    CHECK_EQ(aurora::bidiMirrorCodepoint(U')'), U'(');
+    CHECK_EQ(aurora::bidiMirrorCodepoint(U'['), U']');
+    CHECK_EQ(aurora::bidiMirrorCodepoint(U'{'), U'}');
+    CHECK_EQ(aurora::bidiMirrorCodepoint(U'\u00AB'), U'\u00BB');
+    CHECK_EQ(aurora::bidiMirrorCodepoint(U'\u300C'), U'\u300D');
+    CHECK_EQ(aurora::bidiMirrorCodepoint(U'\uFF08'), U'\uFF09');
+    CHECK_EQ(aurora::bidiMirrorCodepoint(U'A'), U'A');
+    CHECK_EQ(aurora::bidiMirrorCodepoint(U'\u05D0'), U'\u05D0');
+}
+
+TEST_CASE("text.bidi_complex_scripts") {
+    // Arabic letters with European digits and Latin text.
+    const auto arabic_digits = aurora::bidiCharOrderUba(
+        "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7 123 abc");
+    REQUIRE(arabic_digits.size() == 13u);
+    // RTL paragraph base: the Latin suffix is visually leftmost.
+    CHECK_EQ(arabic_digits.front(), 15);
+
+    // Hebrew with parentheses and a number.
+    const auto hebrew_number = aurora::bidiCharOrderUba(
+        "\xD7\x90\xD7\x91 (\xD7\x92\xD7\x93) 42");
+    REQUIRE(hebrew_number.size() == 10u);
+    CHECK_EQ(hebrew_number.front(), 12);
+
+    // Explicit RLO override reverses the enclosed Latin run.
+    const auto override = aurora::bidiCharOrderUba(
+        "a\xE2\x80\xAE""bc\xE2\x80\xAC", aurora::TextDirection::LeftToRight);
+    REQUIRE(override.size() == 3u);
+    CHECK_EQ(override[0], 0);
+    CHECK_EQ(override[1], 5);
+    CHECK_EQ(override[2], 4);
+}
+
 TEST_CASE("text.bidi_uba_char_order") {
     const auto ascii = aurora::bidiCharOrderUba("abc", aurora::TextDirection::LeftToRight);
     REQUIRE(ascii.size() == 3u);
