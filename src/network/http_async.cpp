@@ -66,7 +66,9 @@ std::shared_ptr<HttpRequestHandle> HttpClient::sendAsync(HttpRequest request) {
             state->done = true;
         }
         state->ready.notify_all();
-        handle->completed.emit(response);
+        if (!state->cancelled.load()) {
+            handle->completed.emit(response);
+        }
     }).detach();
     return handle;
 }

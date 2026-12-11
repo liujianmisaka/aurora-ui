@@ -73,6 +73,57 @@ struct D2DFrameRenderer::Impl {
     std::unordered_map<std::string, IDWriteTextFormat*> formats;
     std::unordered_map<std::string, IDWriteTextLayout*> layouts;
 
+    ~Impl() {
+        if (active && surface().target != nullptr) {
+            (void)surface().target->EndDraw();
+            active = false;
+        }
+        for (Surface& item : surfaces) {
+            if (item.target != nullptr) {
+                item.target->Release();
+            }
+            if (item.brush != nullptr) {
+                item.brush->Release();
+            }
+            if (item.bitmap != nullptr) {
+                item.bitmap->Release();
+            }
+            if (item.dib_dc != nullptr) {
+                if (item.old_bitmap != nullptr) {
+                    ::SelectObject(item.dib_dc, item.old_bitmap);
+                }
+                ::DeleteDC(item.dib_dc);
+            }
+            if (item.dib != nullptr) {
+                ::DeleteObject(item.dib);
+            }
+        }
+        for (auto& [key, layout] : layouts) {
+            (void)key;
+            if (layout != nullptr) {
+                layout->Release();
+            }
+        }
+        for (auto& [key, format] : formats) {
+            (void)key;
+            if (format != nullptr) {
+                format->Release();
+            }
+        }
+        if (ellipsis != nullptr) {
+            ellipsis->Release();
+        }
+        if (d2d_factory != nullptr) {
+            d2d_factory->Release();
+        }
+        if (write_factory != nullptr) {
+            write_factory->Release();
+        }
+        if (wic_factory != nullptr) {
+            wic_factory->Release();
+        }
+    }
+
     [[nodiscard]] Surface& surface() { return surfaces[static_cast<std::size_t>(surface_index)]; }
 };
 
@@ -146,7 +197,14 @@ bool D2DFrameRenderer::begin(int width, int height) {
             return false;
         }
         impl_->surface().target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-        impl_->surface().target->CreateSolidColorBrush(D2D1::ColorF(D2D1::ColorF::Black), &impl_->surface().brush);
+        if (impl_->surface().brush != nullptr) {
+            impl_->surface().brush->Release();
+            impl_->surface().brush = nullptr;
+        }
+        if (FAILED(impl_->surface().target->CreateSolidColorBrush(
+                D2D1::ColorF(D2D1::ColorF::Black), &impl_->surface().brush))) {
+            return false;
+        }
         BITMAPINFO info{};
         info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
         info.bmiHeader.biWidth = width;
@@ -376,6 +434,13 @@ bool D2DFrameRenderer::drawText(Rect bounds, std::string_view utf8_text, const F
             layout->SetTrimming(&trimming, impl_->ellipsis);
         }
         impl_->layouts.emplace(key, layout);
+        if (impl_->layouts.size() > 512U) {
+            auto oldest = impl_->layouts.begin();
+            if (oldest->second != nullptr) {
+                oldest->second->Release();
+            }
+            impl_->layouts.erase(oldest);
+        }
     }
     DWRITE_TEXT_METRICS metrics{};
     layout->GetMetrics(&metrics);

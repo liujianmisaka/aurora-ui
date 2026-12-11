@@ -42,6 +42,8 @@ struct Application::Impl {
     Theme theme;
     std::vector<Window*> windows;
     std::deque<std::move_only_function<void()>> posted_tasks;
+    std::mutex posted_mutex;
+    DWORD ui_thread = 0;
     ULONG_PTR gdiplus_token = 0;
     bool gdiplus_started = false;
     bool com_initialized = false;
@@ -55,6 +57,7 @@ Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
         throw std::runtime_error("aurora::Application: only one Application instance may exist at a time");
     }
     impl_->name = std::move(name);
+    impl_->ui_thread = ::GetCurrentThreadId();
     impl_->theme = systemTheme();
 
     // Per-monitor v2 DPI awareness. Fails when awareness was already set (e.g.
@@ -165,15 +168,21 @@ void Application::post(std::move_only_function<void()> task) {
     if (!task) {
         return;
     }
-    impl_->posted_tasks.push_back(std::move(task));
-    ::PostThreadMessageW(::GetCurrentThreadId(), kPostedTaskMessage, 0, 0);
+    {
+        const std::lock_guard lock(impl_->posted_mutex);
+        impl_->posted_tasks.push_back(std::move(task));
+    }
+    ::PostThreadMessageW(impl_->ui_thread, kPostedTaskMessage, 0, 0);
 }
 
 void Application::processPostedTasks() {
     // Swap the queue out: a task may post further tasks (processed next round)
     // and may destroy widgets/windows safely because we are not in their stack.
     std::deque<std::move_only_function<void()>> tasks;
-    tasks.swap(impl_->posted_tasks);
+    {
+        const std::lock_guard lock(impl_->posted_mutex);
+        tasks.swap(impl_->posted_tasks);
+    }
     for (auto& task : tasks) {
         if (task) {
             task();
