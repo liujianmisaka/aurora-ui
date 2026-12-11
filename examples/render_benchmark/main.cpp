@@ -135,6 +135,37 @@ int run() {
         d2d_ms = iteration == 0 ? milliseconds : std::min(d2d_ms, milliseconds);
     }
     std::printf("d2d_widgets=100 render_ms=%.2f\n", d2d_ms);
+
+    aurora::WindowOptions large_options{
+        .title = "Aurora UI large canvas benchmark",
+        .size = {2048.0f, 1536.0f},
+        .minimumSize = {320.0f, 240.0f},
+        .resizable = false,
+        .centered = false,
+        .toolWindow = true,
+    };
+    aurora::Window large_window(large_options);
+    for (int index = 0; index < 1000; ++index) {
+        auto& label = large_window.content().emplaceChild<aurora::Label>(
+            "Item " + std::to_string(index));
+        label.setGeometry({static_cast<float>(index % 25) * 80.0f,
+                           static_cast<float>(index / 25) * 32.0f, 76.0f, 24.0f});
+    }
+    double large_canvas_ms = 0.0;
+    for (int iteration = 0; iteration < 3; ++iteration) {
+        const auto start = std::chrono::steady_clock::now();
+        const aurora::Image image = large_window.renderToImage(1.0f);
+        const auto end = std::chrono::steady_clock::now();
+        const double milliseconds =
+            std::chrono::duration<double, std::milli>(end - start).count();
+        if (image.isNull()) {
+            std::fprintf(stderr, "large canvas render failed\n");
+            return 1;
+        }
+        large_canvas_ms =
+            iteration == 0 ? milliseconds : std::min(large_canvas_ms, milliseconds);
+    }
+    std::printf("large_canvas=2048x1536 widgets=1000 render_ms=%.2f\n", large_canvas_ms);
     return 0;
 }
 

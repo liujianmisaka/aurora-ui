@@ -40,12 +40,14 @@ if ($LASTEXITCODE -ne 0) { throw "render benchmark failed" }
 $printLine = $benchmarkOutput | Where-Object { $_ -match "print_pages=" } | Select-Object -Last 1
 $tableLine = $benchmarkOutput | Where-Object { $_ -match "large_table_rows=" } | Select-Object -Last 1
 $d2dLine = $benchmarkOutput | Where-Object { $_ -match "d2d_widgets=" } | Select-Object -Last 1
+$largeCanvasLine = $benchmarkOutput | Where-Object { $_ -match "large_canvas=" } | Select-Object -Last 1
 
 $metrics = [ordered]@{
     sharedConsumers = "ok"
     largeTable = ($tableLine -replace "large_table_rows=100000 ", "")
     print = ($printLine -replace "print_pages=", "print_pages=")
     d2d = $d2dLine
+    largeCanvas = $largeCanvasLine
 }
 $report = [ordered]@{
     generatedAt = (Get-Date -Format o)
@@ -60,4 +62,5 @@ Write-Host "  shared consumers: ok"
 Write-Host "  $tableLine"
 Write-Host "  $printLine"
 Write-Host "  $d2dLine"
+Write-Host "  $largeCanvasLine"
 Write-Host "  report: build/p14-gate.json"
