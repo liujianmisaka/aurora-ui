@@ -290,6 +290,8 @@ namespace aurora::detail {
 class D2DFrameRenderer {
 public:
     static D2DFrameRenderer& instance();
+    // Releases D2D/DWrite/WIC resources; must run before GDI+/COM shutdown.
+    static void shutdown();
 
     [[nodiscard]] bool begin(int width, int height);
     [[nodiscard]] bool setState(std::array<float, 6> transform, Rect clip);

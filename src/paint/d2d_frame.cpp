@@ -127,9 +127,20 @@ struct D2DFrameRenderer::Impl {
     [[nodiscard]] Surface& surface() { return surfaces[static_cast<std::size_t>(surface_index)]; }
 };
 
+namespace {
+D2DFrameRenderer* g_frame_renderer = nullptr;
+}
+
 D2DFrameRenderer& D2DFrameRenderer::instance() {
-    static D2DFrameRenderer renderer;
-    return renderer;
+    if (g_frame_renderer == nullptr) {
+        g_frame_renderer = new D2DFrameRenderer();
+    }
+    return *g_frame_renderer;
+}
+
+void D2DFrameRenderer::shutdown() {
+    delete g_frame_renderer;
+    g_frame_renderer = nullptr;
 }
 
 D2DFrameRenderer::D2DFrameRenderer() : impl_(std::make_unique<Impl>()) {

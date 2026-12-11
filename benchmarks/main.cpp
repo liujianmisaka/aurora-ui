@@ -261,6 +261,7 @@ struct RawFillRectsWidget final : ui::Widget {
 }  // namespace
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     ui::Application application("aurora-benchmarks");
     ui::WindowOptions options;
     options.title = "Aurora UI benchmarks";
@@ -429,6 +430,24 @@ int main() {
                window.dispatchKeyPress(key);
            }));
 
+    // Long-text caret hit: binary search over prefix widths instead of O(n²).
+    {
+        ui::Window text_window(options);
+        auto& box = text_window.content().emplaceChild<ui::TextBox>();
+        box.setGeometry({10.0f, 10.0f, 720.0f, 32.0f});
+        std::string long_text;
+        long_text.reserve(2000 * 8);
+        for (int index = 0; index < 2000; ++index) {
+            long_text += "text";
+        }
+        box.setText(long_text);
+        text_window.show();
+        report("text_box_click_2000", measure(200, [&](int) {
+                   text_window.dispatchMousePress({700.0f, 24.0f}, ui::MouseButton::Left);
+               }));
+        text_window.hide();
+    }
+
     const ui::Font body_font = ui::Theme::light().fonts.body;
     const std::string sample = "Aurora UI text measurement cache benchmark sample";
     report("measure_text_cached_repeat", measure(5000, [&](int) {
@@ -461,3 +480,4 @@ int main() {
     window.applyTheme();
     return 0;
 }
+

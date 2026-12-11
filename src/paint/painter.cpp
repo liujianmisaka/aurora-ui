@@ -956,6 +956,7 @@ namespace aurora::detail {
 
 void clearPainterCaches() noexcept {
     // Must run before GdiplusShutdown: every object below owns GDI+ resources.
+    aurora::detail::D2DFrameRenderer::shutdown();
     if (MeasurementSurface*& surface = measurementSurfaceSlot(); surface != nullptr) {
         delete surface;
         surface = nullptr;

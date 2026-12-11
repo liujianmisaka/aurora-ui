@@ -257,14 +257,28 @@ int TextBox::caretForPositionX(float x) const {
     }
 
     const Font& text_font = font();
-    int best_index = 0;
-    float best_distance = 3.4e38f;
-    for (std::size_t index = 0; index < caret_at.size(); ++index) {
-        const float prefix_width = measureWidePrefix(text_font, std::wstring_view(display).substr(0, index));
-        const float distance = std::fabs(prefix_width - target);
-        if (distance < best_distance) {
-            best_distance = distance;
-            best_index = static_cast<int>(index);
+    // Prefix widths are monotonic, so binary search the nearest display
+    // boundary instead of measuring every prefix (O(log n) instead of O(n)).
+    int low = 0;
+    int high = static_cast<int>(display.size());
+    while (low < high) {
+        const int middle = (low + high + 1) / 2;
+        const float width =
+            measureWidePrefix(text_font, std::wstring_view(display).substr(0, static_cast<std::size_t>(middle)));
+        if (width <= target) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    int best_index = low;
+    if (low + 1 < static_cast<int>(display.size())) {
+        const float current_width =
+            measureWidePrefix(text_font, std::wstring_view(display).substr(0, static_cast<std::size_t>(low)));
+        const float next_width = measureWidePrefix(
+            text_font, std::wstring_view(display).substr(0, static_cast<std::size_t>(low + 1)));
+        if (std::fabs(next_width - target) < std::fabs(current_width - target)) {
+            best_index = low + 1;
         }
     }
     return caret_at[static_cast<std::size_t>(best_index)];
