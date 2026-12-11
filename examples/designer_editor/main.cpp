@@ -861,6 +861,15 @@ int run(int argc, char** argv) {
     auto& bindings_edit = root.emplaceChild<aurora::TextBox>();
     bindings_edit.setPlaceholder("name=Alice;role=Admin");
     bindings_edit.setGeometry({840.0f, 690.0f, 180.0f, 28.0f});
+    auto& variant_label = root.emplaceChild<aurora::Label>("Variant");
+    variant_label.setGeometry({660.0f, 660.0f, 70.0f, 28.0f});
+    auto& variant_combo = root.emplaceChild<aurora::ComboBox>();
+    variant_combo.addItem("default");
+    variant_combo.addItem("primary");
+    variant_combo.addItem("ghost");
+    variant_combo.addItem("danger");
+    variant_combo.setPlaceholder("variant");
+    variant_combo.setGeometry({730.0f, 660.0f, 100.0f, 28.0f});
 
     bool syncing = false;
     bool syncing_outline = false;
@@ -922,12 +931,23 @@ int run(int argc, char** argv) {
         y_edit.setText(node->attribute("y", "0"));
         width_edit.setText(node->attribute("width", "120"));
         height_edit.setText(node->attribute("height", "28"));
+        const std::string variant = node->attribute("variant", "default");
+        variant_combo.setCurrentIndex(variant == "primary" ? 1 : variant == "ghost" ? 2 : 0);
         syncing = false;
     };
 
     canvas.selectionChanged.connect([&] {
         refreshProperties();
         sync_outline_selection();
+    });
+    variant_combo.currentChanged.connect([&](int) {
+        if (syncing || canvas.selection().empty()) {
+            return;
+        }
+        (void)designer.setAttribute(std::span<const int>(canvas.selection()), "variant",
+                                    variant_combo.currentText());
+        canvas.update();
+        canvas.refreshRunMode();
     });
     canvas.documentChanged.connect([&] {
         refreshProperties();

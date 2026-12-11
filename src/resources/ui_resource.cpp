@@ -214,6 +214,31 @@ Result<std::unique_ptr<Widget>> buildNode(const UiNode& node, const UiBuilder::B
     if (resolved.has("name")) {
         widget->setName(resolved.attribute("name"));
     }
+    if (resolved.has("enabled")) {
+        widget->setEnabled(resolved.attribute("enabled", "true") != "false");
+    }
+    if (resolved.has("visible")) {
+        widget->setVisible(resolved.attribute("visible", "true") != "false");
+    }
+    if (resolved.has("variant")) {
+        if (auto* button = dynamic_cast<Button*>(widget.get())) {
+            const std::string variant = resolved.attribute("variant");
+            button->setVariant(variant == "primary"   ? ButtonVariant::Primary
+                               : variant == "ghost"   ? ButtonVariant::Ghost
+                               : variant == "danger"  ? ButtonVariant::Danger
+                                                      : ButtonVariant::Default);
+        }
+    }
+    if (resolved.has("checked")) {
+        if (auto* check = dynamic_cast<CheckBox*>(widget.get())) {
+            check->setChecked(resolved.attribute("checked", "true") != "false");
+        }
+    }
+    if (resolved.has("placeholder")) {
+        if (auto* textbox = dynamic_cast<TextBox*>(widget.get())) {
+            textbox->setPlaceholder(resolved.attribute("placeholder"));
+        }
+    }
     if (!applyGeometry(*widget, resolved, error)) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, std::move(error)));
     }

@@ -1280,6 +1280,24 @@ TEST_CASE("controls.ui_resource") {
     auto* bound_label = dynamic_cast<ui::Label*>((*bound)->children()[0]);
     REQUIRE(bound_label != nullptr);
     CHECK_EQ(bound_label->text(), std::string("Bound"));
+    const auto typed_resource = ui::UiResource::parse(
+        "panel name=root width=240 height=120\n"
+        "  button text=Go variant=primary enabled=false x=8 y=8 width=80 height=32\n"
+        "  checkbox text=Agree checked=true x=8 y=48 width=100 height=24\n"
+        "  textbox placeholder=Name x=8 y=80 width=120 height=24\n");
+    REQUIRE(typed_resource.has_value());
+    auto typed = ui::UiBuilder::build(typed_resource->root());
+    REQUIRE(typed.has_value());
+    auto* typed_button = dynamic_cast<ui::Button*>((*typed)->children()[0]);
+    auto* typed_check = dynamic_cast<ui::CheckBox*>((*typed)->children()[1]);
+    auto* typed_textbox = dynamic_cast<ui::TextBox*>((*typed)->children()[2]);
+    REQUIRE(typed_button != nullptr);
+    REQUIRE(typed_check != nullptr);
+    REQUIRE(typed_textbox != nullptr);
+    CHECK(typed_button->variant() == ui::ButtonVariant::Primary);
+    CHECK(!typed_button->isEnabled());
+    CHECK(typed_check->isChecked());
+    CHECK_EQ(typed_textbox->placeholder(), std::string("Name"));
     const auto invalid = ui::UiResource::parse("label text\n");
     REQUIRE(!invalid.has_value());
 }
