@@ -108,6 +108,7 @@ public:
             return;
         }
         selected_ = std::move(path);
+        extra_selected_.clear();
         update();
         selectionChanged.emit();
     }
@@ -797,6 +798,10 @@ int run(int argc, char** argv) {
     align_top.setGeometry({115.0f, 660.0f, 90.0f, 28.0f});
     auto& align_center = root.emplaceChild<aurora::Button>("Align Center");
     align_center.setGeometry({210.0f, 660.0f, 100.0f, 28.0f});
+    auto& move_up = root.emplaceChild<aurora::Button>("Move Up");
+    move_up.setGeometry({320.0f, 660.0f, 90.0f, 28.0f});
+    auto& move_down = root.emplaceChild<aurora::Button>("Move Down");
+    move_down.setGeometry({415.0f, 660.0f, 100.0f, 28.0f});
     auto& save = root.emplaceChild<aurora::Button>("Save");
     save.setGeometry({260.0f, 16.0f, 90.0f, 32.0f});
     auto& undo = root.emplaceChild<aurora::Button>("Undo");
@@ -1004,6 +1009,27 @@ add_label.clicked.connect([&] { place_node("label"); });
     align_top.clicked.connect([&] { align_selection(aurora::DesignerAlignment::Top, "top"); });
     align_center.clicked.connect(
         [&] { align_selection(aurora::DesignerAlignment::CenterX, "center"); });
+
+    const auto reorder_selection = [&](int delta) {
+        std::vector<int> path = canvas.selection();
+        if (path.empty()) {
+            status.setText("Select a node to reorder");
+            return;
+        }
+        const int target = path.back() + delta;
+        const aurora::Status result = designer.reorderNode(std::span<const int>(path), target);
+        if (result) {
+            path.back() = target;
+            canvas.selectPath(path);
+            status.setText(delta < 0 ? "Moved up" : "Moved down");
+            rebuild_outline();
+            refreshProperties();
+        } else {
+            status.setText("Reorder failed: " + result.error().message);
+        }
+    };
+    move_up.clicked.connect([&] { reorder_selection(-1); });
+    move_down.clicked.connect([&] { reorder_selection(1); });
 
     preview.clicked.connect([&] {
         const std::string text = aurora::UiResource::serialize(designer.resource().root());

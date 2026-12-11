@@ -1557,6 +1557,11 @@ TEST_CASE("controls.ui_designer_model") {
     CHECK(designer.redo());
     CHECK_EQ(designer.resource().root().children.size(), 2u);
     const int duplicate_path[] = {1};
+    REQUIRE(designer.reorderNode(duplicate_path, 0).has_value());
+    CHECK_EQ(designer.resource().root().children[0].attribute("text"), std::string("Hello"));
+    const int moved_original_path[] = {0};
+    REQUIRE(designer.reorderNode(moved_original_path, 1).has_value());
+    CHECK_EQ(designer.resource().root().children[1].attribute("text"), std::string("Hello"));
     REQUIRE(designer.removeNode(duplicate_path).has_value());
     CHECK_EQ(designer.resource().root().children.size(), 1u);
     REQUIRE(designer.setAttribute(child_path, "text", "Edited").has_value());

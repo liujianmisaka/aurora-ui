@@ -72,6 +72,7 @@ public:
     Status moveNode(std::span<const int> path, float dx, float dy);
     Status resizeNode(std::span<const int> path, float width, float height);
     Status duplicateNode(std::span<const int> path);
+    Status reorderNode(std::span<const int> path, int new_index);
     Status addChild(std::span<const int> parent_path, UiNode child);
     Status removeNode(std::span<const int> path);
 

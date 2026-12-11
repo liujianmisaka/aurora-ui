@@ -176,6 +176,31 @@ Status UiDesigner::duplicateNode(std::span<const int> path) {
     return {};
 }
 
+Status UiDesigner::reorderNode(std::span<const int> path, int new_index) {
+    if (path.empty()) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "cannot reorder root"));
+    }
+    const std::span<const int> parent_path = path.first(path.size() - 1);
+    UiNode* parent = nodeAt(parent_path);
+    if (parent == nullptr) {
+        return std::unexpected(Error::make(ErrorCode::NotFound, "designer parent not found"));
+    }
+    const int old_index = path.back();
+    const int count = static_cast<int>(parent->children.size());
+    if (old_index < 0 || old_index >= count) {
+        return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
+    }
+    if (new_index < 0 || new_index >= count || new_index == old_index) {
+        return std::unexpected(
+            Error::make(ErrorCode::InvalidArgument, "reorder target out of range"));
+    }
+    UiNode node = std::move(parent->children[static_cast<std::size_t>(old_index)]);
+    parent->children.erase(parent->children.begin() + old_index);
+    parent->children.insert(parent->children.begin() + new_index, std::move(node));
+    record();
+    return {};
+}
+
 void UiDesigner::setGridSize(float size) noexcept {
     grid_size_ = size > 0.0f ? size : 0.0f;
 }
