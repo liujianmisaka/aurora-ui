@@ -39,6 +39,7 @@ $benchmarkOutput = & $render 2>&1
 if ($LASTEXITCODE -ne 0) { throw "render benchmark failed" }
 $printLine = $benchmarkOutput | Where-Object { $_ -match "print_pages=" } | Select-Object -Last 1
 $tableLine = $benchmarkOutput | Where-Object { $_ -match "large_table_rows=" } | Select-Object -Last 1
+$wideTableLine = $benchmarkOutput | Where-Object { $_ -match "wide_table_columns=" } | Select-Object -Last 1
 $d2dLine = $benchmarkOutput | Where-Object { $_ -match "d2d_widgets=" } | Select-Object -Last 1
 $largeCanvasLine = $benchmarkOutput | Where-Object { $_ -match "large_canvas=" } | Select-Object -Last 1
 $effectLine = $benchmarkOutput | Where-Object { $_ -match "d2d_effect=" } | Select-Object -Last 1
@@ -46,6 +47,7 @@ $effectLine = $benchmarkOutput | Where-Object { $_ -match "d2d_effect=" } | Sele
 $metrics = [ordered]@{
     sharedConsumers = "ok"
     largeTable = ($tableLine -replace "large_table_rows=100000 ", "")
+    wideTable = $wideTableLine
     print = ($printLine -replace "print_pages=", "print_pages=")
     d2d = $d2dLine
     largeCanvas = $largeCanvasLine
@@ -62,6 +64,7 @@ $report | ConvertTo-Json -Depth 5 | Set-Content "build/p14-gate.json" -Encoding 
 Write-Host "P14 gate passed"
 Write-Host "  shared consumers: ok"
 Write-Host "  $tableLine"
+Write-Host "  $wideTableLine"
 Write-Host "  $printLine"
 Write-Host "  $d2dLine"
 Write-Host "  $largeCanvasLine"

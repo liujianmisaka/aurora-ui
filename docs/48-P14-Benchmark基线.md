@@ -22,7 +22,7 @@ build/p14-gate.json
 |---|---|---|
 | 601 Widget scale 1.0 | `render_ms` | ~4–6 ms |
 | 601 Widget scale 2.5 | `render_ms` | ~18–20 ms |
-| 100k 行 TableView | `render_ms` | ~2–3 ms |
+| 100k 行 TableView | `render_ms` | ~2–3 ms |\n| 100k 行 × 30 列 TableView | `render_ms` | ~12–15 ms |
 | 打印分页 | `print_render_ms` | ~11–13 ms |
 | 100 个 D2D Widget | `render_ms` | ~6–7 ms |\n| 2048×1536 大画布 / 1000 Widget | `render_ms` | ~11–14 ms |\n| 512×512 Gaussian blur | `blur_ms` | ~180–220 ms |\n| 8000 字符 TextBox 点击 | `us/op` | ~430 µs |\n| 8000 字符 TextArea 点击 | `us/op` | ~310 µs |
 
@@ -38,6 +38,7 @@ build/p14-gate.json
 - 与 Qt/MFC 同场景外部对比；
 - 多 GPU / 多 DPI / 冷启动基线；
 - 长时运行内存/句柄趋势。
+
 
 
 

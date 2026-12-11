@@ -18,6 +18,18 @@ class LargeTableModel final : public aurora::TableModel {public:
     }
 };
 
+class WideTableModel final : public aurora::TableModel {
+public:
+    [[nodiscard]] int rowCount() const override { return 100000; }
+    [[nodiscard]] int columnCount() const override { return 30; }
+    [[nodiscard]] std::string cellText(int row, int column) const override {
+        return "R" + std::to_string(row) + "C" + std::to_string(column);
+    }
+    [[nodiscard]] std::string headerText(int column) const override {
+        return "Column " + std::to_string(column);
+    }
+};
+
 class BenchmarkD2DWidget final : public aurora::Widget {
 public:
     BenchmarkD2DWidget() : Widget("BenchmarkD2DWidget") {}
@@ -95,6 +107,34 @@ int run() {
         }
     }
     std::printf("large_table_rows=100000 render_ms=%.2f\n", large_table_ms);
+
+    aurora::Window wide_window(aurora::WindowOptions{
+        .title = "Aurora UI 30-column Table Benchmark",
+        .size = {800.0f, 600.0f},
+        .minimumSize = {320.0f, 240.0f},
+        .resizable = false,
+        .centered = false,
+        .toolWindow = true,
+    });
+    auto& wide_table = wide_window.content().emplaceChild<aurora::TableView>();
+    wide_table.setGeometry({0.0f, 0.0f, 800.0f, 600.0f});
+    wide_table.setModel(std::make_shared<WideTableModel>());
+    wide_table.setCurrentRow(900);
+    double wide_table_ms = 0.0;
+    for (int iteration = 0; iteration < 3; ++iteration) {
+        const auto start = std::chrono::steady_clock::now();
+        const aurora::Image image = wide_window.renderToImage(1.0f);
+        const auto end = std::chrono::steady_clock::now();
+        const double milliseconds =
+            std::chrono::duration<double, std::milli>(end - start).count();
+        if (image.isNull()) {
+            std::fprintf(stderr, "wide table render failed\n");
+            return 1;
+        }
+        wide_table_ms =
+            iteration == 0 ? milliseconds : std::min(wide_table_ms, milliseconds);
+    }
+    std::printf("wide_table_columns=30 render_ms=%.2f\n", wide_table_ms);
 
     aurora::PrintPageSettings print_settings;
     print_settings.page_size = {400.0f, 400.0f};

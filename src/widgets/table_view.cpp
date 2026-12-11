@@ -537,7 +537,8 @@ void TableView::paintEvent(PaintEvent& event) {
     if (area.isEmpty()) {
         return;
     }
-    painter.fillRect(area, resolvedStyle().background.value_or(current_theme.palette.surface));
+    const StyleProperties table_style = resolvedStyle();
+    painter.fillRect(area, table_style.background.value_or(current_theme.palette.surface));
 
     const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 0;
     const float row_area_top = area.y + kHeaderHeight;
@@ -547,19 +548,35 @@ void TableView::paintEvent(PaintEvent& event) {
                                  : 0;
     clampCurrentRow();
 
+    struct VisibleColumn {
+        int column = 0;
+        float x = 0.0f;
+        float width = 0.0f;
+    };
+    std::vector<VisibleColumn> visible_columns;
+    visible_columns.reserve(static_cast<std::size_t>(std::max(0, columns)));
+    for (int visual = 0; visual < columns; ++visual) {
+        const int column = modelColumnForVisual(visual);
+        const float column_x = columnXForVisual(visual);
+        const float column_width = columnWidthFor(column);
+        if (column_x + column_width <= area.x || column_x >= area.right()) {
+            continue;
+        }
+        visible_columns.push_back(VisibleColumn{column, column_x, column_width});
+    }
+
     // Header
     const Rect header{area.x, area.y, area.width, kHeaderHeight};
     painter.fillRect(header, current_theme.palette.surfaceAlt);
     painter.drawLine({area.x, header.bottom() - 0.5f}, {area.right(), header.bottom() - 0.5f},
                      current_theme.palette.separator);
     if (model_ != nullptr && columns > 0) {
-        for (int visual = 0; visual < columns; ++visual) {
-            const int column = modelColumnForVisual(visual);
-            const float column_x = columnXForVisual(visual);
-            const float column_width = columnWidthFor(column);
-            if (column_x + column_width <= area.x || column_x >= area.right()) {
-                continue;
-            }
+        for (std::size_t visual_index = 0; visual_index < visible_columns.size();
+             ++visual_index) {
+            const VisibleColumn& visible_column = visible_columns[visual_index];
+            const int column = visible_column.column;
+            const float column_x = visible_column.x;
+            const float column_width = visible_column.width;
             const float visible_x = std::max(column_x, area.x);
             const Rect cell{visible_x, area.y,
                             std::min(column_x + column_width, area.right()) - visible_x,
@@ -571,7 +588,7 @@ void TableView::paintEvent(PaintEvent& event) {
             painter.drawText(cell.deflated(Insets::all(kCellPadding)), title,
                              current_theme.fonts.bodyStrong, current_theme.palette.textSecondary,
                              TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
-            if (visual + 1 < columns) {
+            if (visual_index + 1 < visible_columns.size()) {
                 painter.drawLine({cell.right() - 0.5f, area.y + 6.0f},
                                  {cell.right() - 0.5f, header.bottom() - 6.0f},
                                  current_theme.palette.separator);
@@ -590,13 +607,10 @@ void TableView::paintEvent(PaintEvent& event) {
             } else if (row % 2 != 0) {
                 painter.fillRect(row_rect, current_theme.palette.surfaceAlt);
             }
-            for (int visual = 0; visual < columns; ++visual) {
-                const int column = modelColumnForVisual(visual);
-                const float column_x = columnXForVisual(visual);
-                const float column_width = columnWidthFor(column);
-                if (column_x + column_width <= area.x || column_x >= area.right()) {
-                    continue;
-                }
+            for (const VisibleColumn& visible_column : visible_columns) {
+                const int column = visible_column.column;
+                const float column_x = visible_column.x;
+                const float column_width = visible_column.width;
                 const float visible_x = std::max(column_x, area.x);
                 const Rect cell{visible_x, row_rect.y,
                                 std::min(column_x + column_width, area.right()) - visible_x,
@@ -613,16 +627,16 @@ void TableView::paintEvent(PaintEvent& event) {
                 } else if (cell_painter_) {
                     cell_painter_(painter, cell_content, row, column, cell_text);
                 } else {
-                    const Color color = resolvedStyle().text.value_or(current_theme.palette.text);
+                    const Color color = table_style.text.value_or(current_theme.palette.text);
                     painter.drawText(cell_content, cell_text,
-                                     resolvedStyle().font.value_or(current_theme.fonts.body), color,
+                                     table_style.font.value_or(current_theme.fonts.body), color,
                                      TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
                 }
             }
         }
     }
 
-    painter.drawRect(area, resolvedStyle().border.value_or(current_theme.palette.border), 1.0f);
+    painter.drawRect(area, table_style.border.value_or(current_theme.palette.border), 1.0f);
 }
 
 void TableView::mousePressEvent(MouseEvent& event) {
