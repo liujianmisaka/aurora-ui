@@ -554,10 +554,14 @@ TEST_CASE("controls.d2d_vector_renderer") {
 TEST_CASE("controls.pdf_export") {
     const std::filesystem::path path = "aurora-p17-export.pdf";
     std::filesystem::remove(path);
+    ui::PdfDocument empty_document;
+    CHECK(!empty_document.save(path).has_value());
+
     ui::PdfDocument document;
     const ui::Image image = ui::Image::create(32, 24);
     REQUIRE(!image.isNull());
     document.addImagePage(image, {32.0f, 24.0f});
+    document.addImagePage(ui::Image{});
     CHECK_EQ(document.pageCount(), 1);
     REQUIRE(document.save(path).has_value());
     REQUIRE(std::filesystem::exists(path));
@@ -568,7 +572,37 @@ TEST_CASE("controls.pdf_export") {
     }
     CHECK(bytes.starts_with("%PDF-1.4"));
     CHECK(bytes.find("/Count 1") != std::string::npos);
+    CHECK(bytes.find("/MediaBox [0 0 32 24]") != std::string::npos);
+    CHECK(bytes.find("/Root 1 0 R") != std::string::npos);
     CHECK(bytes.ends_with("%%EOF\n"));
+
+    const auto validate_xref = [](const std::string& content, int pages) {
+        const std::size_t startxref = content.rfind("startxref\n");
+        REQUIRE(startxref != std::string::npos);
+        const std::size_t offset = std::stoull(content.substr(startxref + 10));
+        REQUIRE(offset < content.size());
+        CHECK(content.compare(offset, 5, "xref\n") == 0);
+        const std::size_t header_end = content.find('\n', offset + 5);
+        REQUIRE(header_end != std::string::npos);
+        std::istringstream header(content.substr(offset + 5, header_end - offset - 5));
+        int first_object = -1;
+        int object_count = 0;
+        header >> first_object >> object_count;
+        CHECK_EQ(first_object, 0);
+        CHECK_EQ(object_count, 3 + pages * 3);
+        std::size_t entry = header_end + 1 + 20;  // skip the object-0 free entry
+        for (int index = 1; index < object_count; ++index) {
+            REQUIRE(entry + 20 <= content.size());
+            const std::size_t object_offset =
+                std::stoull(content.substr(entry, 10));
+            const std::string prefix = std::to_string(index) + " 0 obj";
+            REQUIRE(object_offset + prefix.size() <= content.size());
+            CHECK(content.compare(object_offset, prefix.size(), prefix) == 0);
+            entry += 20;
+        }
+    };
+    validate_xref(bytes, 1);
+
     document.addImagePage(image);
     CHECK_EQ(document.pageCount(), 2);
     REQUIRE(document.save(path).has_value());
@@ -579,6 +613,7 @@ TEST_CASE("controls.pdf_export") {
                          std::istreambuf_iterator<char>());
     }
     CHECK(two_bytes.find("/Count 2") != std::string::npos);
+    validate_xref(two_bytes, 2);
     std::filesystem::remove(path);
 }
 
