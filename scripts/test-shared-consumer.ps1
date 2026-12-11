@@ -35,3 +35,4 @@ foreach ($name in @("consumer", "consumer_abi")) {
     Write-Host "$name ok (shared)"
 }
 Write-Host "shared consumers verified against $install"
+

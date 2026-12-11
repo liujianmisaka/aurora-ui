@@ -30,7 +30,7 @@ function Assert-NoUiDlls([string]$exe) {
     }
 }
 
-$components = @("consumer_core", "consumer_network", "consumer_ui", "consumer")
+$components = @("consumer_core", "consumer_network", "consumer_ui", "consumer", "consumer_behavior")
 foreach ($name in $components) {
     $src = Join-Path $root "tests/$name"
     $build = Join-Path $BuildRoot $name
