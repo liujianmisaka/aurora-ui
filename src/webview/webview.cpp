@@ -24,7 +24,9 @@ namespace aurora {
 struct WebView::Impl {
     WebView* owner = nullptr;
     bool available = false;
-    bool ready = false;
+    std::atomic<bool> ready{false};
+    std::atomic<bool> environment_creating{false};
+    std::atomic<bool> controller_creating{false};
     std::string pending_url;
     std::string pending_html;
     std::string url;
@@ -39,6 +41,8 @@ struct WebView::Impl {
 namespace {
 
 #if defined(AURORA_HAS_WEBVIEW2)
+
+void createController(std::shared_ptr<WebView::Impl> impl);
 
 class EnvironmentHandler final : public ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler {
 public:
@@ -65,13 +69,14 @@ public:
         return remaining;
     }
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT result, ICoreWebView2Environment* environment) override {
-        if (FAILED(result) || environment == nullptr || impl_ == nullptr) {
+        impl_->environment_creating.store(false);
+        if (FAILED(result) || environment == nullptr || impl_ == nullptr ||
+            impl_->owner == nullptr) {
             return S_OK;
         }
         impl_->environment = environment;
         environment->AddRef();
-        // Controller creation is completed by the handler below; the parent
-        // HWND is supplied by the owner when the environment is ready.
+        createController(impl_);
         return S_OK;
     }
 
@@ -106,15 +111,23 @@ public:
         return remaining;
     }
     HRESULT STDMETHODCALLTYPE Invoke(HRESULT result, ICoreWebView2Controller* controller) override {
-        if (FAILED(result) || controller == nullptr || impl_ == nullptr) {
+        impl_->controller_creating.store(false);
+        if (FAILED(result) || controller == nullptr || impl_ == nullptr ||
+            impl_->owner == nullptr) {
+            if (controller != nullptr) {
+                controller->Release();
+            }
             return S_OK;
         }
         impl_->controller = controller;
         controller->AddRef();
         if (FAILED(controller->get_CoreWebView2(&impl_->webview)) || impl_->webview == nullptr) {
+            controller->Close();
+            controller->Release();
+            impl_->controller = nullptr;
             return S_OK;
         }
-        impl_->ready = true;
+        impl_->ready.store(true);
         if (impl_->owner != nullptr) {
             impl_->owner->readyChanged.emit(true);
         }
@@ -136,6 +149,33 @@ private:
     std::shared_ptr<WebView::Impl> impl_;
 };
 
+void createController(std::shared_ptr<WebView::Impl> impl) {
+    if (!impl || impl->environment == nullptr || impl->controller != nullptr ||
+        impl->owner == nullptr) {
+        return;
+    }
+    if (impl->controller_creating.exchange(true)) {
+        return;
+    }
+    Window* window = impl->owner->window();
+    if (window == nullptr) {
+        impl->controller_creating.store(false);
+        return;
+    }
+    HWND parent = static_cast<HWND>(window->nativeHandle());
+    if (parent == nullptr) {
+        impl->controller_creating.store(false);
+        return;
+    }
+    auto* handler = new ControllerHandler(impl);
+    const HRESULT result = impl->environment->CreateCoreWebView2Controller(
+        parent, static_cast<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler*>(handler));
+    if (FAILED(result)) {
+        impl->controller_creating.store(false);
+        handler->Release();
+    }
+}
+
 #endif  // AURORA_HAS_WEBVIEW2
 
 }  // namespace
@@ -154,6 +194,7 @@ WebView::WebView() : Widget("WebView"), impl_(std::make_shared<Impl>()) {
 }
 
 WebView::~WebView() {
+    impl_->owner = nullptr;
 #if defined(AURORA_HAS_WEBVIEW2)
     if (impl_->webview != nullptr) {
         impl_->webview->Release();
@@ -169,7 +210,6 @@ WebView::~WebView() {
         impl_->environment = nullptr;
     }
 #endif
-    impl_->owner = nullptr;
 }
 
 bool WebView::isAvailable() const {
@@ -233,20 +273,20 @@ void WebView::paintEvent(PaintEvent& event) {
 
 void WebView::resizeEvent(ResizeEvent& event) {
 #if defined(AURORA_HAS_WEBVIEW2)
-    if (impl_->environment == nullptr && window() != nullptr) {
+    if (impl_->environment == nullptr && !impl_->environment_creating.load() &&
+        window() != nullptr) {
+        impl_->environment_creating.store(true);
         auto* handler = new EnvironmentHandler(impl_);
-        (void)::CreateCoreWebView2EnvironmentWithOptions(
+        const HRESULT result = ::CreateCoreWebView2EnvironmentWithOptions(
             nullptr, nullptr, nullptr,
             static_cast<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*>(handler));
-    }
-    if (impl_->controller == nullptr && impl_->environment != nullptr && window() != nullptr) {
-        HWND parent = static_cast<HWND>(window()->nativeHandle());
-        if (parent != nullptr) {
-            auto* handler = new ControllerHandler(impl_);
-            (void)impl_->environment->CreateCoreWebView2Controller(
-                parent,
-                static_cast<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler*>(handler));
+        if (FAILED(result)) {
+            impl_->environment_creating.store(false);
+            handler->Release();
         }
+    }
+    if (impl_->controller == nullptr && impl_->environment != nullptr) {
+        createController(impl_);
     }
     if (impl_->controller != nullptr && window() != nullptr) {
         const Point origin = mapToWindow({0.0f, 0.0f});
