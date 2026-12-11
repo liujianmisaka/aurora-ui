@@ -935,8 +935,15 @@ namespace aurora {
 // replaced with U+FFFD rather than throwing (UI code must never fail on text).
 
 [[nodiscard]] std::wstring utf8ToWide(std::string_view text);
-
 [[nodiscard]] std::string wideToUtf8(std::wstring_view text);
+
+// Optional UI-thread dispatcher installed by Application. Background workers
+// can use postToUiThread(); it returns false when no dispatcher is installed
+// (for example in a headless test process), in which case the caller may run
+// the task directly.
+using UiTask = std::function<void()>;
+void setUiTaskDispatcher(std::function<void(UiTask)> dispatcher);
+[[nodiscard]] bool postToUiThread(UiTask task);
 
 // Scans the first strong character and returns RTL for Hebrew/Arabic blocks,
 // LTR for Latin/CJK, and Auto when the string has no strong direction.

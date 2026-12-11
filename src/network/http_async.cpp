@@ -65,10 +65,15 @@ std::shared_ptr<HttpRequestHandle> HttpClient::sendAsync(HttpRequest request) {
             state->value = response;
             state->done = true;
         }
-        state->ready.notify_all();
-        if (!state->cancelled.load()) {
-            handle->completed.emit(response);
+        const auto deliver = [state, handle, response] {
+            if (!state->cancelled.load()) {
+                handle->completed.emit(response);
+            }
+        };
+        if (!postToUiThread(deliver)) {
+            deliver();
         }
+        state->ready.notify_all();
     }).detach();
     return handle;
 }

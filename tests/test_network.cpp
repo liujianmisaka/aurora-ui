@@ -130,6 +130,12 @@ TEST_CASE("network.http_async_loopback") {
     request.follow_redirects = false;
     const std::shared_ptr<ui::HttpRequestHandle> handle = ui::HttpClient::sendAsync(request);
     REQUIRE(handle != nullptr);
+    bool completion_emitted = false;
+    const ui::Connection completion_connection =
+        handle->completed.connect(
+            [&completion_emitted](const ui::Result<ui::HttpResponse>&) {
+                completion_emitted = true;
+            });
     const ui::Result<ui::HttpResponse> response = handle->wait();
     REQUIRE(response.has_value());
     CHECK_EQ(response->status_code, 200);
@@ -137,6 +143,11 @@ TEST_CASE("network.http_async_loopback") {
     CHECK(!response->http_version.empty());
     CHECK(handle->isFinished());
     CHECK(!handle->isCancelled());
+    if (ui::Application* application = ui::Application::instance(); application != nullptr) {
+        (void)application->processEvents();
+        CHECK(completion_emitted);
+    }
+    (void)completion_connection;
 }
 
 TEST_CASE("network.http_async_cancel") {
@@ -144,9 +155,17 @@ TEST_CASE("network.http_async_cancel") {
     request.url = "http://127.0.0.1:1/";
     request.timeout_ms = 50;
     const std::shared_ptr<ui::HttpRequestHandle> handle = ui::HttpClient::sendAsync(request);
+    bool emitted = false;
+    const ui::Connection connection = handle->completed.connect(
+        [&emitted](const ui::Result<ui::HttpResponse>&) { emitted = true; });
     handle->cancel();
     CHECK(handle->isCancelled());
     (void)handle->wait();
+    if (ui::Application* application = ui::Application::instance(); application != nullptr) {
+        (void)application->processEvents();
+    }
+    CHECK(!emitted);
+    (void)connection;
 }
 
 TEST_CASE("network.websocket_invalid") {

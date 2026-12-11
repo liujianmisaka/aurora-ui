@@ -101,12 +101,16 @@ Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
     impl_->animation_timer.timeout.connect([] { tickAnimations(std::chrono::milliseconds{16}); });
     impl_->animation_timer.start(std::chrono::milliseconds{16});
     g_instance = this;
+    setUiTaskDispatcher([this](UiTask task) {
+        post(std::move_only_function<void()>(std::move(task)));
+    });
 }
 
 Application::~Application() {
     if (!impl_) {
         return;
     }
+    setUiTaskDispatcher({});
     if (!impl_->windows.empty()) {
         std::cerr << "aurora::Application: destroying Application while Window instances are still alive\n";
         impl_->windows.clear();
