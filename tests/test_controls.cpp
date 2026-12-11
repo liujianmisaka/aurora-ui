@@ -1400,6 +1400,29 @@ TEST_CASE("controls.ui_resource_escape_roundtrip") {
     CHECK_EQ(serialized.find("Say \\\"Hi\\\""), serialized.find("Say \\\"Hi\\\""));
 }
 
+TEST_CASE("controls.ui_designer_transaction") {
+    auto resource = ui::UiResource::parse(
+        "panel name=root width=400 height=200\n  label text=A x=10 y=10 width=80 height=24\n");
+    REQUIRE(resource.has_value());
+    ui::UiDesigner designer(std::move(*resource));
+    const int path[] = {0};
+    const std::size_t depth = designer.undoDepth();
+    designer.beginTransaction();
+    CHECK(designer.setAttribute(path, "x", "40").has_value());
+    CHECK(designer.setAttribute(path, "y", "50").has_value());
+    CHECK(designer.endTransaction());
+    CHECK_EQ(designer.undoDepth(), depth + 1);
+    CHECK(designer.undo());
+    CHECK_EQ(designer.nodeAt(path)->attribute("x"), std::string("10"));
+    CHECK_EQ(designer.nodeAt(path)->attribute("y"), std::string("10"));
+    CHECK(designer.redo());
+    CHECK_EQ(designer.nodeAt(path)->attribute("x"), std::string("40"));
+
+    designer.beginTransaction();
+    CHECK(!designer.endTransaction());
+    CHECK_EQ(designer.undoDepth(), depth + 1);
+}
+
 TEST_CASE("controls.ui_designer_validation") {
     auto resource = ui::UiResource::parse(
         "panel name=root width=400 height=200\n  label text=A x=10 y=10 width=80 height=24\n");

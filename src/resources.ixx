@@ -85,6 +85,10 @@ public:
 
     bool undo();
     bool redo();
+    // Groups subsequent mutations into one undo step. Nested calls are counted;
+    // endTransaction() returns true when at least one mutation was recorded.
+    void beginTransaction();
+    bool endTransaction();
     [[nodiscard]] bool canUndo() const noexcept { return history_index_ > 0; }
     [[nodiscard]] bool canRedo() const noexcept {
         return history_index_ + 1 < static_cast<int>(history_.size());
@@ -103,6 +107,8 @@ private:
     UiResource resource_;
     std::vector<UiNode> history_;
     int history_index_ = 0;
+    int transaction_depth_ = 0;
+    bool transaction_changed_ = false;
     float grid_size_ = 0.0f;
 };
 

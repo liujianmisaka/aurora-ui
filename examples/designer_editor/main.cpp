@@ -240,6 +240,8 @@ protected:
                 resize_start_y_ = bounds.y;
                 resize_start_width_ = bounds.width;
                 resize_start_height_ = bounds.height;
+                designer_.beginTransaction();
+                gesture_active_ = true;
                 update();
                 event.accept();
                 return;
@@ -293,6 +295,8 @@ protected:
             resize_start_y_ = bounds.y;
             resize_start_width_ = bounds.width;
             resize_start_height_ = bounds.height;
+            designer_.beginTransaction();
+            gesture_active_ = true;
             update();
             selectionChanged.emit();
         } else if (!placement_type_.empty()) {
@@ -351,7 +355,6 @@ protected:
             if (designer_.resizeNode(std::span<const int>(selected_), width, height)
                     .has_value()) {
                 update();
-                documentChanged.emit();
             }
         } else if (mode_ == DragMode::Move) {
             const aurora::Rect selected = selectedBounds();
@@ -366,7 +369,6 @@ protected:
             if (moved) {
                 drag_start_ = position;
                 update();
-                documentChanged.emit();
             }
         }
         event.accept();
@@ -377,6 +379,12 @@ protected:
             mode_ = DragMode::None;
             guide_x_.reset();
             guide_y_.reset();
+            if (gesture_active_) {
+                gesture_active_ = false;
+                if (designer_.endTransaction()) {
+                    documentChanged.emit();
+                }
+            }
             update();
             event.accept();
         }
@@ -691,6 +699,7 @@ private:
     std::vector<int> selected_;
     std::vector<std::vector<int>> extra_selected_;
     DragMode mode_ = DragMode::None;
+    bool gesture_active_ = false;
     bool run_mode_ = false;
     aurora::Widget* preview_root_ = nullptr;
     aurora::Point drag_start_{};

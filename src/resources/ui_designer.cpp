@@ -75,6 +75,10 @@ UiDesigner::UiDesigner(UiResource resource) : resource_(std::move(resource)) {
 }
 
 void UiDesigner::record() {
+    if (transaction_depth_ > 0) {
+        transaction_changed_ = true;
+        return;
+    }
     if (history_index_ + 1 < static_cast<int>(history_.size())) {
         history_.erase(history_.begin() + history_index_ + 1, history_.end());
     }
@@ -84,6 +88,29 @@ void UiDesigner::record() {
         history_.erase(history_.begin());
     }
     history_index_ = static_cast<int>(history_.size()) - 1;
+}
+
+void UiDesigner::beginTransaction() {
+    if (transaction_depth_ == 0) {
+        transaction_changed_ = false;
+    }
+    ++transaction_depth_;
+}
+
+bool UiDesigner::endTransaction() {
+    if (transaction_depth_ == 0) {
+        return false;
+    }
+    --transaction_depth_;
+    if (transaction_depth_ > 0) {
+        return transaction_changed_;
+    }
+    const bool changed = transaction_changed_;
+    transaction_changed_ = false;
+    if (changed) {
+        record();
+    }
+    return changed;
 }
 
 bool UiDesigner::undo() {
