@@ -762,7 +762,14 @@ int run(int argc, char** argv) {
     }
 
     aurora::UiResource resource = loadOrCreate(form_path);
-    aurora::UiDesigner designer(std::move(resource));
+    std::vector<aurora::UiDesigner> documents;
+    std::vector<std::filesystem::path> document_paths;
+    std::vector<std::string> document_titles;
+    documents.emplace_back(std::move(resource));
+    document_paths.push_back(form_path);
+    document_titles.push_back(form_path.filename().string());
+    aurora::UiDesigner designer = std::move(documents.front());
+    int current_document = 0;
 
     aurora::Application application("Aurora UI Designer");
     aurora::WindowOptions options{
@@ -792,6 +799,9 @@ int run(int argc, char** argv) {
     preview.setGeometry({380.0f, 56.0f, 110.0f, 32.0f});
     auto& duplicate = root.emplaceChild<aurora::Button>("Duplicate");
     duplicate.setGeometry({500.0f, 56.0f, 100.0f, 32.0f});
+    auto& documents_combo = root.emplaceChild<aurora::ComboBox>();
+    documents_combo.setGeometry({610.0f, 56.0f, 130.0f, 28.0f});
+    documents_combo.addItem(document_titles.front());
     auto& align_left = root.emplaceChild<aurora::Button>("Align Left");
     align_left.setGeometry({20.0f, 660.0f, 90.0f, 28.0f});
     auto& align_top = root.emplaceChild<aurora::Button>("Align Top");
@@ -935,6 +945,52 @@ int run(int argc, char** argv) {
         variant_combo.setCurrentIndex(variant == "primary" ? 1 : variant == "ghost" ? 2 : 0);
         syncing = false;
     };
+
+    bool switching_document = false;
+    const auto rebuild_document_combo = [&] {
+        switching_document = true;
+        documents_combo.clearItems();
+        for (const std::string& title : document_titles) {
+            documents_combo.addItem(title);
+        }
+        documents_combo.setCurrentIndex(current_document);
+        switching_document = false;
+    };
+    const auto switch_document = [&](int index) {
+        if (index < 0 || index >= static_cast<int>(documents.size()) || index == current_document) {
+            return;
+        }
+        documents[static_cast<std::size_t>(current_document)] = std::move(designer);
+        designer = std::move(documents[static_cast<std::size_t>(index)]);
+        current_document = index;
+        canvas.clearSelection();
+        canvas.update();
+        rebuild_outline();
+        refreshProperties();
+        rebuild_document_combo();
+        status.setText("Document: " + document_titles[static_cast<std::size_t>(current_document)]);
+    };
+    documents_combo.currentChanged.connect([&](int index) {
+        if (!switching_document) {
+            switch_document(index);
+        }
+    });
+    auto& new_document = root.emplaceChild<aurora::Button>("New");
+    new_document.setGeometry({520.0f, 660.0f, 60.0f, 28.0f});
+    new_document.clicked.connect([&] {
+        auto parsed = aurora::UiResource::parse(
+            "panel name=root title=\"Designer\" width=640 height=420\n");
+        if (!parsed.has_value()) {
+            return;
+        }
+        documents.emplace_back(std::move(*parsed));
+        const std::string title = "Untitled " + std::to_string(documents.size());
+        document_titles.push_back(title);
+        document_paths.push_back({});
+        const int index = static_cast<int>(documents.size()) - 1;
+        switch_document(index);
+        rebuild_document_combo();
+    });
 
     canvas.selectionChanged.connect([&] {
         refreshProperties();
@@ -1171,8 +1227,12 @@ add_label.clicked.connect([&] { place_node("label"); });
     });
 
     save.clicked.connect([&] {
-        const aurora::Status result = designer.save(form_path);
-        status.setText(result ? "Saved " + form_path.string()
+        std::filesystem::path& path = document_paths[static_cast<std::size_t>(current_document)];
+        if (path.empty()) {
+            path = "designer-untitled-" + std::to_string(current_document + 1) + ".aurora.ui";
+        }
+        const aurora::Status result = designer.save(path);
+        status.setText(result ? "Saved " + path.string()
                               : "Save failed: " + result.error().message);
     });
     run_toggle.clicked.connect([&] {
