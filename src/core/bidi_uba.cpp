@@ -590,5 +590,16 @@ char32_t bidiMirrorCodepoint(char32_t codepoint) noexcept {
     }
 }
 
+std::string bidiMirrorText(std::string_view utf8_text) {
+    std::wstring wide = utf8ToWide(utf8_text);
+    for (wchar_t& character : wide) {
+        if (static_cast<std::uint32_t>(character) <= 0xFFFFU) {
+            character = static_cast<wchar_t>(
+                bidiMirrorCodepoint(static_cast<char32_t>(character)));
+        }
+    }
+    return wideToUtf8(wide);
+}
+
 }  // namespace aurora
 

@@ -284,6 +284,10 @@ TEST_CASE("text.bidi_mirror_codepoint") {
     CHECK_EQ(aurora::bidiMirrorCodepoint(U'\uFF08'), U'\uFF09');
     CHECK_EQ(aurora::bidiMirrorCodepoint(U'A'), U'A');
     CHECK_EQ(aurora::bidiMirrorCodepoint(U'\u05D0'), U'\u05D0');
+    CHECK_EQ(aurora::bidiMirrorText("(abc)"), std::string(")abc("));
+    CHECK_EQ(aurora::bidiMirrorText("\xE3\x80\x8C\xD7\x90\xE3\x80\x8D"),
+             std::string("\xE3\x80\x8D\xD7\x90\xE3\x80\x8C"));
+    CHECK_EQ(aurora::bidiMirrorText("abc"), std::string("abc"));
 }
 
 TEST_CASE("text.bidi_complex_scripts") {

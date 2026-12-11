@@ -188,7 +188,9 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
     }
     if (uniform_style && !block_layout) {
         const Color color = runs_.front().color.value_or(theme().palette.text);
-        painter.drawText(area, flattened, font(), color,
+        const std::string display =
+            effective == TextDirection::RightToLeft ? bidiMirrorText(flattened) : flattened;
+        painter.drawText(area, display, font(), color,
                          TextAlignment{TextHAlign::Left, TextVAlign::Middle, effective}, false,
                          false);
         return;
@@ -208,7 +210,9 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
             d2d_runs.reserve(runs_.size());
             for (const TextRun& run : runs_) {
                 d2d_runs.push_back(D2DRenderer::TextDrawRun{
-                    .text = run.text,
+                    .text = effective == TextDirection::RightToLeft
+                                ? bidiMirrorText(run.text)
+                                : run.text,
                     .color = run.color.value_or(theme().palette.text),
                     .bold = run.bold,
                     .italic = run.italic});
@@ -280,8 +284,11 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
             }
             const Font run_font = run.bold ? theme().fonts.bodyStrong : font();
             const Color color = run.color.value_or(theme().palette.text);
-            const Size measured = painter.measureText(segment.text, run_font);
-            painter.drawText({x, y, measured.width + 2.0f, line_own_height}, segment.text,
+            const std::string display =
+                effective == TextDirection::RightToLeft ? bidiMirrorText(segment.text)
+                                                        : segment.text;
+            const Size measured = painter.measureText(display, run_font);
+            painter.drawText({x, y, measured.width + 2.0f, line_own_height}, display,
                              run_font, color,
                              TextAlignment{TextHAlign::Left, TextVAlign::Middle, effective},
                              false, false);

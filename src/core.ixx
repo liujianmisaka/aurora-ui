@@ -961,6 +961,9 @@ namespace aurora {
 // unchanged codepoint when no mirrored counterpart exists.
 [[nodiscard]] char32_t bidiMirrorCodepoint(char32_t codepoint) noexcept;
 
+// Applies bracket mirroring to every codepoint of a UTF-8 string.
+[[nodiscard]] std::string bidiMirrorText(std::string_view utf8_text);
+
 
 
 [[nodiscard]] std::string asciiLower(std::string_view text);
