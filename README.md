@@ -692,14 +692,14 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [`scripts/i18n-tool.ps1`](scripts/i18n-tool.ps1) | 提取/合并 `tr("...")` 翻译键，支持 `-SelfTest` |
 | [`scripts/test-lsp.ps1`](scripts/test-lsp.ps1) | 通过 stdio JSON-RPC 验证 aurora_lsp hover/symbol/formatting/definition |
 | [`scripts/visual-baseline.ps1`](scripts/visual-baseline.ps1) | 生成/校验 gallery 截图视觉基线（SHA256） |
-| [`scripts/sign-artifacts.ps1`](scripts/sign-artifacts.ps1) | 用 PFX/thumbprint + 时间戳签名发布物并验证 |
+| [`extras/signing/sign-artifacts.ps1`](extras/signing/sign-artifacts.ps1) | 可选：用 PFX/thumbprint + 时间戳签名发布物并验证（不属于库发布） |
 | [`scripts/test-vscode-extension.ps1`](scripts/test-vscode-extension.ps1) | 校验 VS Code 扩展语法与 package 贡献 |
 | [`scripts/test-shared-consumer.ps1`](scripts/test-shared-consumer.ps1) | 验证 shared DLL 的 facade/ABI consumer |
 | [`scripts/p14-gate.ps1`](scripts/p14-gate.ps1) | P14 shared 包/consumer + 渲染/打印 benchmark 门禁 |
 | [`scripts/security-audit.ps1`](scripts/security-audit.ps1) | 无 `.hpp`、禁用 C 字符串 API、源文件扫描 |
 | [`scripts/sbom.ps1`](scripts/sbom.ps1) | 生成轻量 SBOM |
-| [`scripts/package-msix.ps1`](scripts/package-msix.ps1) | 生成 full-trust MSIX，可选签名证书 |
-| [`scripts/test-sign-msix.ps1`](scripts/test-sign-msix.ps1) | 自签名证书签名 MSIX 并校验 signer（需运行 signtool） |
+| [`extras/signing/package-msix.ps1`](extras/signing/package-msix.ps1) | 可选：生成 full-trust MSIX，可选签名证书 |
+| [`extras/signing/test-sign-msix.ps1`](extras/signing/test-sign-msix.ps1) | 可选：自签名证书签名 MSIX 并校验 signer |
 | [`scripts/capture-window.ps1`](scripts/capture-window.ps1) | 开发期内用 `PrintWindow` 抓取 `hello.exe` 窗口的辅助脚本 |
 
 脚本均用 Windows PowerShell 5.1 / PowerShell 7 兼容语法编写，自动定位项目根，无硬编码绝对路径。截图模式：`gallery --screenshot <dir>` 在目录下生成 `gallery-light.png`、`gallery-light@1.5x.png`、`gallery-dark.png`、`gallery-dark@1.5x.png`，以及与交互态/对话框相关的 `gallery-light-hover.png`、`gallery-light-focus.png`、`gallery-dark-hover.png`、`gallery-dialog.png`；脚本会校验目录内确实产生了 PNG。
@@ -721,6 +721,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
 
 
 
