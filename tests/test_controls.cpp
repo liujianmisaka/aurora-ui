@@ -1254,6 +1254,43 @@ TEST_CASE("controls.printer_enumeration") {
     CHECK(defaults <= 1);
 }
 
+TEST_CASE("controls.designer_workspace") {
+    const std::filesystem::path path = "aurora-p17-designer-workspace.ui";
+    std::filesystem::remove(path);
+    ui::DesignerWorkspace workspace;
+    ui::UiDesigner& first = workspace.create("One", path);
+    CHECK_EQ(workspace.count(), 1);
+    CHECK_EQ(workspace.currentIndex(), 0);
+    CHECK(!workspace.isDirty(0));
+    CHECK(workspace.pathAt(0) == path);
+    CHECK(first.setAttribute({}, "title", "Workspace").has_value());
+    CHECK(workspace.isDirty(0));
+    CHECK(workspace.hasUnsavedChanges());
+    CHECK(workspace.saveCurrent().has_value());
+    CHECK(!workspace.isDirty(0));
+    CHECK(!workspace.hasUnsavedChanges());
+
+    ui::UiDesigner& second = workspace.create("Two");
+    CHECK_EQ(workspace.count(), 2);
+    CHECK_EQ(workspace.currentIndex(), 1);
+    CHECK_EQ(workspace.titleAt(0), std::string("One"));
+    (void)second;
+    workspace.setCurrentIndex(0);
+    CHECK_EQ(workspace.currentIndex(), 0);
+    auto reopened = workspace.open(path);
+    REQUIRE(reopened.has_value());
+    CHECK_EQ(workspace.count(), 3);
+    CHECK_EQ(workspace.currentIndex(), 2);
+    workspace.close(2);
+    CHECK_EQ(workspace.count(), 2);
+    workspace.closeAll();
+    CHECK_EQ(workspace.count(), 0);
+    CHECK_EQ(workspace.currentIndex(), -1);
+    CHECK(!workspace.open("aurora-missing-designer.ui").has_value());
+    std::filesystem::remove(path);
+    (void)first;
+}
+
 TEST_CASE("controls.ui_resource") {
     const std::string source =
         "panel name=root x=0 y=0 width=400 height=200\n"

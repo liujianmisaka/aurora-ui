@@ -106,6 +106,48 @@ private:
     float grid_size_ = 0.0f;
 };
 
+// Multi-document host for the visual designer. Each document owns a UiDesigner
+// and its saved serialization for dirty tracking.
+class DesignerWorkspace {
+public:
+    DesignerWorkspace() = default;
+
+    UiDesigner& create(std::string title = "Untitled",
+                       std::filesystem::path path = {});
+    Result<UiDesigner*> open(const std::filesystem::path& path);
+    Status save(int index);
+    Status saveCurrent();
+    void close(int index);
+    void closeAll();
+
+    [[nodiscard]] int count() const noexcept {
+        return static_cast<int>(documents_.size());
+    }
+    [[nodiscard]] int currentIndex() const noexcept { return current_; }
+    void setCurrentIndex(int index);
+    [[nodiscard]] UiDesigner* documentAt(int index) const;
+    [[nodiscard]] std::string titleAt(int index) const;
+    [[nodiscard]] std::filesystem::path pathAt(int index) const;
+    [[nodiscard]] bool isDirty(int index) const;
+    [[nodiscard]] bool hasUnsavedChanges() const;
+
+    Signal<void()> documentsChanged;
+    Signal<void(int)> currentChanged;
+
+private:
+    struct Entry {
+        std::unique_ptr<UiDesigner> designer;
+        std::string title;
+        std::filesystem::path path;
+        std::string saved_text;
+    };
+    [[nodiscard]] static std::unique_ptr<UiDesigner> makeEmpty();
+    [[nodiscard]] static std::string serialize(const UiDesigner& designer);
+
+    std::vector<Entry> documents_;
+    int current_ = -1;
+};
+
 // Poll-based hot reload watcher for a text or compiled UI resource.
 class ResourceWatcher {
 public:
