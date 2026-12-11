@@ -64,6 +64,21 @@ private:
     bool dragging_ = false;
 };
 
+class DesignerWindow final : public aurora::Window {
+public:
+    explicit DesignerWindow(aurora::WindowOptions options) : Window(std::move(options)) {}
+    std::function<bool()> confirm_close;
+
+protected:
+    void closeEvent(aurora::CloseEvent& event) override {
+        if (confirm_close && !confirm_close()) {
+            event.ignore();
+            return;
+        }
+        Window::closeEvent(event);
+    }
+};
+
 class DesignerCanvas final : public aurora::Widget {
 public:
     explicit DesignerCanvas(aurora::UiDesigner& designer) : Widget("DesignerCanvas"), designer_(designer) {
@@ -805,6 +820,8 @@ int run(int argc, char** argv) {
     document_titles.push_back(form_path.filename().string());
     aurora::UiDesigner designer = std::move(documents.front());
     int current_document = 0;
+    std::vector<std::string> saved_snapshots;
+    saved_snapshots.push_back(aurora::UiResource::serialize(designer.resource().root()));
 
     aurora::Application application("Aurora UI Designer");
     aurora::WindowOptions options{
@@ -814,11 +831,36 @@ int run(int argc, char** argv) {
         .resizable = true,
         .centered = true,
     };
-    aurora::Window window(options);
+    DesignerWindow window(options);
     aurora::Widget& root = window.content();
 
     auto& canvas = root.emplaceChild<DesignerCanvas>(designer);
     canvas.setGeometry({20.0f, 100.0f, 740.0f, 540.0f});
+
+    const auto current_text = [&] { return aurora::UiResource::serialize(designer.resource().root()); };
+    const auto current_dirty = [&] {
+        return saved_snapshots[static_cast<std::size_t>(current_document)] != current_text();
+    };
+    const auto any_dirty = [&] {
+        if (current_dirty()) {
+            return true;
+        }
+        for (int index = 0; index < static_cast<int>(documents.size()); ++index) {
+            if (index == current_document) {
+                continue;
+            }
+            if (aurora::UiResource::serialize(documents[static_cast<std::size_t>(index)].resource().root()) !=
+                saved_snapshots[static_cast<std::size_t>(index)]) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const auto update_title = [&] {
+        window.setTitle(document_titles[static_cast<std::size_t>(current_document)] +
+                        (current_dirty() ? " *" : "") + " - Aurora UI Designer");
+    };
+    update_title();
 
     auto& add_label = root.emplaceChild<PaletteButton>("Add Label", "label");
     add_label.setGeometry({20.0f, 16.0f, 110.0f, 32.0f});
@@ -1004,6 +1046,7 @@ int run(int argc, char** argv) {
         refreshProperties();
         rebuild_document_combo();
         status.setText("Document: " + document_titles[static_cast<std::size_t>(current_document)]);
+        update_title();
     };
     documents_combo.currentChanged.connect([&](int index) {
         if (!switching_document) {
@@ -1022,8 +1065,11 @@ int run(int argc, char** argv) {
         const std::string title = "Untitled " + std::to_string(documents.size());
         document_titles.push_back(title);
         document_paths.push_back({});
+        saved_snapshots.emplace_back();
         const int index = static_cast<int>(documents.size()) - 1;
         switch_document(index);
+        saved_snapshots[static_cast<std::size_t>(index)] = current_text();
+        update_title();
         rebuild_document_combo();
     });
 
@@ -1045,6 +1091,7 @@ int run(int argc, char** argv) {
         rebuild_outline();
         sync_outline_selection();
         canvas.refreshRunMode();
+        update_title();
     });
     outline.currentChanged.connect([&](int index) {
         if (syncing_outline || index < 0 || index >= static_cast<int>(outline_paths.size())) {
@@ -1275,6 +1322,13 @@ add_label.clicked.connect([&] { place_node("label"); });
             path = "designer-untitled-" + std::to_string(current_document + 1) + ".aurora.ui";
         }
         const aurora::Status result = designer.save(path);
+        if (result) {
+            saved_snapshots[static_cast<std::size_t>(current_document)] = current_text();
+            document_titles[static_cast<std::size_t>(current_document)] =
+                path.filename().string();
+            rebuild_document_combo();
+            update_title();
+        }
         status.setText(result ? "Saved " + path.string()
                               : "Save failed: " + result.error().message);
     });
@@ -1291,6 +1345,16 @@ add_label.clicked.connect([&] { place_node("label"); });
         }
         canvas.update();
     });
+
+    window.confirm_close = [&] {
+        if (!any_dirty()) {
+            return true;
+        }
+        return aurora::MessageDialog::show(&window, "Unsaved changes",
+                                           "Discard unsaved changes and close the designer?",
+                                           aurora::MessageBoxButtons::OkCancel) ==
+               aurora::DialogResult::Accepted;
+    };
 
     window.show();
     return application.run();
