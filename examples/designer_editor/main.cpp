@@ -8,6 +8,15 @@ import aurora;
 
 namespace {
 
+float numberAttribute(const aurora::UiNode& node, std::string_view key, float fallback) {
+    try {
+        const float value = std::stof(node.attribute(key));
+        return std::isfinite(value) ? value : fallback;
+    } catch (const std::exception&) {
+        return fallback;
+    }
+}
+
 class PaletteButton final : public aurora::Button {
 public:
     PaletteButton(std::string text, std::string type)
@@ -58,7 +67,7 @@ private:
 class DesignerCanvas final : public aurora::Widget {
 public:
     explicit DesignerCanvas(aurora::UiDesigner& designer) : Widget("DesignerCanvas"), designer_(designer) {
-        setFocusPolicy(aurora::FocusPolicy::Click);
+        setFocusPolicy(aurora::FocusPolicy::StrongFocus);
         designer_.setGridSize(8.0f);
     }
 
@@ -218,6 +227,7 @@ protected:
         if (event.button() != aurora::MouseButton::Left) {
             return;
         }
+        setFocus();
         const aurora::Point position = event.position();
         if (!selected_.empty()) {
             const ResizeHandle handle = handleAt(position);
@@ -236,11 +246,13 @@ protected:
             }
         }
         std::vector<int> path;
-        if (hitTest(designer_.resource().root(), position, {}, path)) {
+        if (hitTest(designer_.resource().root(), position, {}, {}, path)) {
             const bool control =
                 (event.modifiers() & aurora::Modifier::Control) != aurora::Modifier::None;
             if (control) {
-                if (path == selected_) {
+                if (selected_.empty()) {
+                    selected_ = std::move(path);
+                } else if (path == selected_) {
                     if (!extra_selected_.empty()) {
                         selected_ = std::move(extra_selected_.front());
                         extra_selected_.erase(extra_selected_.begin());
@@ -248,7 +260,8 @@ protected:
                         selected_.clear();
                     }
                 } else {
-                    const auto existing = std::find(extra_selected_.begin(), extra_selected_.end(), path);
+                    const auto existing =
+                        std::find(extra_selected_.begin(), extra_selected_.end(), path);
                     if (existing != extra_selected_.end()) {
                         extra_selected_.erase(existing);
                     } else {
@@ -260,8 +273,19 @@ protected:
                 event.accept();
                 return;
             }
-            selected_ = std::move(path);
-            extra_selected_.clear();
+            if (!extra_selected_.empty() && isSelected(path)) {
+                // Promote the clicked member to primary while preserving the
+                // rest of the multi-selection, then drag the group.
+                const auto existing =
+                    std::find(extra_selected_.begin(), extra_selected_.end(), path);
+                if (existing != extra_selected_.end()) {
+                    extra_selected_.erase(existing);
+                }
+                selected_ = std::move(path);
+            } else {
+                selected_ = std::move(path);
+                extra_selected_.clear();
+            }
             const aurora::Rect bounds = selectedBounds();
             mode_ = DragMode::Move;
             drag_start_ = position;
@@ -419,10 +443,10 @@ protected:
 private:
     void drawNode(aurora::Painter& painter, const aurora::UiNode& node, aurora::Point offset,
                   const std::vector<int>& path) {
-        const float x = offset.x + std::stof(node.attribute("x", "0"));
-        const float y = offset.y + std::stof(node.attribute("y", "0"));
-        const float width = std::stof(node.attribute("width", "120"));
-        const float height = std::stof(node.attribute("height", "28"));
+        const float x = offset.x + numberAttribute(node, "x", 0.0f);
+        const float y = offset.y + numberAttribute(node, "y", 0.0f);
+        const float width = numberAttribute(node, "width", 120.0f);
+        const float height = numberAttribute(node, "height", 28.0f);
         const aurora::Rect area{rect().x + x, rect().y + y, width, height};
         const bool selected = isSelected(path);
         painter.fillRoundedRect(area, 4.0f, theme().palette.surface);
@@ -441,12 +465,12 @@ private:
         }
     }
 
-    bool hitTest(const aurora::UiNode& node, aurora::Point position, const std::vector<int>& path,
-                 std::vector<int>& result) {
-        const float x = std::stof(node.attribute("x", "0"));
-        const float y = std::stof(node.attribute("y", "0"));
-        const float width = std::stof(node.attribute("width", "120"));
-        const float height = std::stof(node.attribute("height", "28"));
+    bool hitTest(const aurora::UiNode& node, aurora::Point position, aurora::Point offset,
+                 const std::vector<int>& path, std::vector<int>& result) {
+        const float x = offset.x + numberAttribute(node, "x", 0.0f);
+        const float y = offset.y + numberAttribute(node, "y", 0.0f);
+        const float width = numberAttribute(node, "width", 120.0f);
+        const float height = numberAttribute(node, "height", 28.0f);
         const aurora::Rect area{x, y, width, height};
         if (!area.contains({position.x - rect().x, position.y - rect().y})) {
             return false;
@@ -454,7 +478,7 @@ private:
         for (std::size_t index = node.children.size(); index > 0; --index) {
             std::vector<int> child_path = path;
             child_path.push_back(static_cast<int>(index - 1));
-            if (hitTest(node.children[index - 1], position, child_path, result)) {
+            if (hitTest(node.children[index - 1], position, {x, y}, child_path, result)) {
                 return true;
             }
         }
@@ -495,11 +519,11 @@ private:
                 return {};
             }
             node = &node->children[static_cast<std::size_t>(index)];
-            offset.x += std::stof(node->attribute("x", "0"));
-            offset.y += std::stof(node->attribute("y", "0"));
+            offset.x += numberAttribute(*node, "x", 0.0f);
+            offset.y += numberAttribute(*node, "y", 0.0f);
         }
-        return {offset.x, offset.y, std::stof(node->attribute("width", "120")),
-                std::stof(node->attribute("height", "28"))};
+        return {offset.x, offset.y, numberAttribute(*node, "width", 120.0f),
+                numberAttribute(*node, "height", 28.0f)};
     }
 
     std::pair<float, float> snapMove(const aurora::Rect& selected, float dx, float dy) {
@@ -688,6 +712,8 @@ aurora::UiResource loadOrCreate(const std::filesystem::path& path) {
         if (loaded.has_value()) {
             return *loaded;
         }
+        throw std::runtime_error("cannot parse UI resource: " + path.string() + ": " +
+                                 loaded.error().message);
     }
     const auto fallback = aurora::UiResource::parse(
         "panel name=root title=\"Designer\" width=640 height=420\n"
@@ -1122,8 +1148,8 @@ add_label.clicked.connect([&] { place_node("label"); });
         preview_window->reset();
         aurora::WindowOptions options{
             .title = resource->root().attribute("title", "Designer Preview"),
-            .size = {std::stof(resource->root().attribute("width", "640")),
-                     std::stof(resource->root().attribute("height", "420"))},
+            .size = {numberAttribute(resource->root(), "width", 640.0f),
+                     numberAttribute(resource->root(), "height", 420.0f)},
             .minimumSize = {240.0f, 180.0f},
             .resizable = true,
             .centered = true,
@@ -1164,10 +1190,18 @@ add_label.clicked.connect([&] { place_node("label"); });
             return;
         }
         try {
-            (void)designer.resizeNode(std::span<const int>(canvas.selection()),
-                                      std::stof(width_edit.text()), std::stof(height_edit.text()));
-            canvas.update();
+            const aurora::Status result =
+                designer.resizeNode(std::span<const int>(canvas.selection()),
+                                    std::stof(width_edit.text()),
+                                    std::stof(height_edit.text()));
+            if (result) {
+                canvas.update();
+                canvas.refreshRunMode();
+            } else {
+                status.setText("Resize failed: " + result.error().message);
+            }
         } catch (const std::exception&) {
+            status.setText("Resize failed: W/H must be numbers");
         }
     };
     width_edit.textChanged.connect(resize_selection);
@@ -1263,6 +1297,7 @@ int main(int argc, char** argv) {
         return 2;
     }
 }
+
 
 
 

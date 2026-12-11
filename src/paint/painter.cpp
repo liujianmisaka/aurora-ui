@@ -818,6 +818,11 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
         return;
     }
     const bool right_to_left = alignment.direction == TextDirection::RightToLeft;
+    if (right_to_left) {
+        // RTL text uses the GDI+ fallback below; flush any pending D2D frame so
+        // it cannot be composited over the text afterwards.
+        impl_->flushD2DFrame();
+    }
     if (!right_to_left && impl_->ensureD2DFrame() && impl_->updateD2DFrameState()) {
         if (detail::D2DFrameRenderer::instance().drawText(bounds, text, font, color, alignment, wrap,
                                                            ellipsis)) {

@@ -13,7 +13,32 @@ namespace aurora {
 namespace {
 
 bool needsQuotes(std::string_view value) {
-    return value.empty() || value.find_first_of(" \t\"") != std::string_view::npos;
+    return value.empty() || value.find_first_of(" \t\"\\\r\n") != std::string_view::npos;
+}
+
+void appendEscaped(std::string& output, std::string_view value) {
+    for (const char character : value) {
+        switch (character) {
+            case '\\':
+                output += "\\\\";
+                break;
+            case '"':
+                output += "\\\"";
+                break;
+            case '\n':
+                output += "\\n";
+                break;
+            case '\r':
+                output += "\\r";
+                break;
+            case '\t':
+                output += "\\t";
+                break;
+            default:
+                output.push_back(character);
+                break;
+        }
+    }
 }
 
 void appendNode(std::string& output, const UiNode& node, int depth) {
@@ -25,7 +50,7 @@ void appendNode(std::string& output, const UiNode& node, int depth) {
         output.push_back('=');
         if (needsQuotes(value)) {
             output.push_back('"');
-            output += value;
+            appendEscaped(output, value);
             output.push_back('"');
         } else {
             output += value;
@@ -99,7 +124,25 @@ Status UiDesigner::setAttribute(std::span<const int> path, std::string key, std:
     if (node == nullptr) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
     }
-    node = nodeAt(path);
+    const bool geometry_key =
+        key == "x" || key == "y" || key == "width" || key == "height";
+    const bool binding_value = value.starts_with("@{") || value.starts_with("${");
+    if (geometry_key && !binding_value) {
+        try {
+            const float parsed = std::stof(value);
+            if (!std::isfinite(parsed)) {
+                return std::unexpected(
+                    Error::make(ErrorCode::InvalidFormat, "attribute is not finite"));
+            }
+            if ((key == "width" || key == "height") && parsed < 1.0f) {
+                return std::unexpected(
+                    Error::make(ErrorCode::InvalidFormat, "width/height must be positive"));
+            }
+        } catch (const std::exception&) {
+            return std::unexpected(
+                Error::make(ErrorCode::InvalidFormat, "attribute is not numeric"));
+        }
+    }
     node->attributes[std::move(key)] = std::move(value);
     record();
     return {};
@@ -225,6 +268,9 @@ Status UiDesigner::removeNode(std::span<const int> path) {
     }
     UiNode* parent = nodeAt(parent_path);
     const int index = path.back();
+    if (index < 0 || index >= static_cast<int>(parent->children.size())) {
+        return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
+    }
     parent->children.erase(parent->children.begin() + index);
     record();
     return {};
@@ -311,11 +357,16 @@ Status UiDesigner::align(const std::vector<std::vector<int>>& paths,
 }
 
 Status UiDesigner::save(const std::filesystem::path& path) const {
+    const std::string text = UiResource::serialize(resource_.root());
+    const auto roundtrip = UiResource::parse(text);
+    if (!roundtrip.has_value()) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat,
+                                           "serialized designer resource does not parse"));
+    }
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
     if (!stream) {
         return std::unexpected(Error::make(ErrorCode::Io, "cannot write designer resource"));
     }
-    const std::string text = UiResource::serialize(resource_.root());
     stream.write(text.data(), static_cast<std::streamsize>(text.size()));
     if (!stream) {
         return std::unexpected(Error::make(ErrorCode::Io, "cannot write designer resource"));

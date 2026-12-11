@@ -67,6 +67,48 @@ Color Image::pixelAt(int x, int y) const {
     return Color{pixel.GetR(), pixel.GetG(), pixel.GetB(), pixel.GetA()};
 }
 
+Result<std::vector<std::uint8_t>> Image::copyRgbPixels() const {
+    if (!data_ || !data_->bitmap) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "empty image"));
+    }
+    const int width = static_cast<int>(data_->bitmap->GetWidth());
+    const int height = static_cast<int>(data_->bitmap->GetHeight());
+    if (width <= 0 || height <= 0) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat, "empty image size"));
+    }
+    Gdiplus::BitmapData locked{};
+    const Gdiplus::Rect bounds(0, 0, width, height);
+    if (data_->bitmap->LockBits(&bounds, Gdiplus::ImageLockModeRead,
+                                PixelFormat32bppARGB, &locked) != Gdiplus::Ok) {
+        return std::unexpected(Error::make(ErrorCode::Win32, "cannot lock image pixels"));
+    }
+    std::vector<std::uint8_t> rgb(static_cast<std::size_t>(width) *
+                                  static_cast<std::size_t>(height) * 3U);
+    std::size_t target = 0;
+    const auto* base = static_cast<const std::uint8_t*>(locked.Scan0);
+    for (int y = 0; y < height; ++y) {
+        const auto* row = base + static_cast<std::ptrdiff_t>(y) * locked.Stride;
+        for (int x = 0; x < width; ++x) {
+            const std::uint8_t blue = row[x * 4 + 0];
+            const std::uint8_t green = row[x * 4 + 1];
+            const std::uint8_t red = row[x * 4 + 2];
+            const std::uint8_t alpha = row[x * 4 + 3];
+            const auto composite = [alpha](std::uint8_t channel) {
+                const int straight = alpha == 0
+                                         ? 0
+                                         : (static_cast<int>(channel) * 255) / alpha;
+                const int over_white = (straight * alpha + 255 * (255 - alpha)) / 255;
+                return static_cast<std::uint8_t>(std::clamp(over_white, 0, 255));
+            };
+            rgb[target++] = composite(red);
+            rgb[target++] = composite(green);
+            rgb[target++] = composite(blue);
+        }
+    }
+    (void)data_->bitmap->UnlockBits(&locked);
+    return rgb;
+}
+
 Status Image::savePng(const std::filesystem::path& file) const {
     if (!data_ || !data_->bitmap) {
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "cannot save an empty image"));

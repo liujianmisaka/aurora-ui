@@ -537,6 +537,8 @@ private:
 
     std::vector<Widget*> child_ptrs_;
 
+    std::vector<ScopedConnection> animation_connections_;
+
 
 
     Rect geometry_;

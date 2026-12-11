@@ -14,6 +14,22 @@ import :internal;
 
 namespace aurora {
 
+namespace {
+
+struct PrintDialogMemory {
+    PRINTDLGW& dialog;
+    ~PrintDialogMemory() {
+        if (dialog.hDevMode != nullptr) {
+            ::GlobalFree(dialog.hDevMode);
+        }
+        if (dialog.hDevNames != nullptr) {
+            ::GlobalFree(dialog.hDevNames);
+        }
+    }
+};
+
+}  // namespace
+
 std::vector<PrinterInfo> enumeratePrinters() {
     DWORD needed = 0;
     DWORD returned = 0;
@@ -66,6 +82,7 @@ Status Window::print(std::string document_name) {
     if (dialog.hDC == nullptr) {
         return std::unexpected(Error::make(ErrorCode::Win32, "print dialog returned no DC"));
     }
+    const PrintDialogMemory dialog_memory{dialog};
 
     const std::wstring name = utf8ToWide(document_name);
     DOCINFOW document{};
@@ -125,6 +142,7 @@ Status Window::printPages(const PrintPageSettings& settings, std::string documen
     if (dialog.hDC == nullptr) {
         return std::unexpected(Error::make(ErrorCode::Win32, "print dialog returned no DC"));
     }
+    const PrintDialogMemory dialog_memory{dialog};
     const std::wstring name = utf8ToWide(document_name);
     DOCINFOW document{};
     document.cbSize = sizeof(document);

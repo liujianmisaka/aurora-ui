@@ -133,6 +133,10 @@ public:
 
     [[nodiscard]] Color pixelAt(int x, int y) const;
 
+    // Bulk RGB read (row-major, 3 bytes per pixel) for export paths. Transparent
+    // pixels are composited over white so the result is always opaque.
+    [[nodiscard]] Result<std::vector<std::uint8_t>> copyRgbPixels() const;
+
 
 
     [[nodiscard]] Status savePng(const std::filesystem::path& file) const;

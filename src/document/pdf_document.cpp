@@ -18,13 +18,17 @@ void PdfDocument::addImagePage(const Image& image, Size page_size) {
                          : image.size();
     page.rgb.resize(static_cast<std::size_t>(page.width) *
                     static_cast<std::size_t>(page.height) * 3U);
-    std::size_t target = 0;
-    for (int y = 0; y < page.height; ++y) {
-        for (int x = 0; x < page.width; ++x) {
-            const Color color = image.pixelAt(x, y);
-            page.rgb[target++] = color.r;
-            page.rgb[target++] = color.g;
-            page.rgb[target++] = color.b;
+    if (auto pixels = image.copyRgbPixels(); pixels.has_value()) {
+        page.rgb = std::move(*pixels);
+    } else {
+        std::size_t target = 0;
+        for (int y = 0; y < page.height; ++y) {
+            for (int x = 0; x < page.width; ++x) {
+                const Color color = image.pixelAt(x, y);
+                page.rgb[target++] = color.r;
+                page.rgb[target++] = color.g;
+                page.rgb[target++] = color.b;
+            }
         }
     }
     pages_.push_back(std::move(page));

@@ -18,6 +18,9 @@ Result<PluginManifest> loadPluginManifest(const std::filesystem::path& file) {
     PluginManifest manifest;
     std::string line;
     while (std::getline(stream, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) {
+            line.pop_back();
+        }
         const std::size_t separator = line.find('=');
         if (separator == std::string::npos) {
             continue;

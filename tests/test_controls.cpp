@@ -1344,6 +1344,82 @@ TEST_CASE("controls.designer_workspace") {
     (void)first;
 }
 
+TEST_CASE("controls.image_rgb_pixels") {
+    ui::D2DRenderer renderer;
+    REQUIRE(renderer.beginOffscreen({4.0f, 2.0f}));
+    renderer.clear(ui::Color::fromRgb(255, 0, 0));
+    renderer.end();
+    const ui::Image image = renderer.toImage();
+    REQUIRE(!image.isNull());
+    const auto pixels = image.copyRgbPixels();
+    REQUIRE(pixels.has_value());
+    REQUIRE(pixels->size() == 4u * 2u * 3u);
+    CHECK_EQ((*pixels)[0], 255);
+    CHECK_EQ((*pixels)[1], 0);
+    CHECK_EQ((*pixels)[2], 0);
+    CHECK_EQ((*pixels)[(*pixels).size() - 1], 0);
+}
+
+TEST_CASE("controls.animation_outlives_owner") {
+    std::unique_ptr<ui::Animation> window_animation;
+    {
+        auto window = std::make_unique<ui::Window>(makeOptions());
+        window_animation = window->fadeTo(0.5f, std::chrono::milliseconds{100});
+        REQUIRE(window_animation != nullptr);
+    }
+    window_animation->advance(std::chrono::milliseconds{200});
+    CHECK(!window_animation->isRunning());
+
+    std::unique_ptr<ui::Animation> widget_animation;
+    {
+        auto window = std::make_unique<ui::Window>(makeOptions());
+        auto& panel = window->content().emplaceChild<ui::Panel>();
+        panel.setGeometry({10.0f, 10.0f, 100.0f, 40.0f});
+        widget_animation =
+            panel.animateGeometry({20.0f, 20.0f, 120.0f, 50.0f},
+                                   std::chrono::milliseconds{100});
+        REQUIRE(widget_animation != nullptr);
+    }
+    widget_animation->advance(std::chrono::milliseconds{200});
+    CHECK(!widget_animation->isRunning());
+}
+
+TEST_CASE("controls.ui_resource_escape_roundtrip") {
+    const std::string source =
+        "panel name=root title=\"Editor\" width=400 height=200\n"
+        "  label text=\"Say \\\"Hi\\\"\" x=10 y=10 width=180 height=24\n"
+        "  label text=\"C:\\\\Program Files\" x=10 y=40 width=180 height=24\n";
+    auto parsed = ui::UiResource::parse(source);
+    REQUIRE(parsed.has_value());
+    const std::string serialized = ui::UiResource::serialize(parsed->root());
+    auto reparsed = ui::UiResource::parse(serialized);
+    REQUIRE(reparsed.has_value());
+    CHECK_EQ(reparsed->root().children[0].attribute("text"), std::string("Say \"Hi\""));
+    CHECK_EQ(reparsed->root().children[1].attribute("text"), std::string("C:\\Program Files"));
+    CHECK_EQ(reparsed->root().attribute("title"), std::string("Editor"));
+    CHECK_EQ(serialized.find("Say \\\"Hi\\\""), serialized.find("Say \\\"Hi\\\""));
+}
+
+TEST_CASE("controls.ui_designer_validation") {
+    auto resource = ui::UiResource::parse(
+        "panel name=root width=400 height=200\n  label text=A x=10 y=10 width=80 height=24\n");
+    REQUIRE(resource.has_value());
+    ui::UiDesigner designer(std::move(*resource));
+    const int path[] = {0};
+    const std::string before = designer.nodeAt(path)->attribute("x");
+    CHECK(!designer.setAttribute(path, "x", "abc").has_value());
+    CHECK_EQ(designer.nodeAt(path)->attribute("x"), before);
+    CHECK(!designer.setAttribute(path, "width", "").has_value());
+    CHECK(!designer.setAttribute(path, "height", "-5").has_value());
+    CHECK(designer.setAttribute(path, "x", "32").has_value());
+    CHECK_EQ(designer.nodeAt(path)->attribute("x"), std::string("32"));
+    const int bad_up[] = {99};
+    const int bad_negative[] = {-1};
+    CHECK(!designer.removeNode(bad_up).has_value());
+    CHECK(!designer.removeNode(bad_negative).has_value());
+    CHECK_EQ(designer.resource().root().children.size(), 1u);
+}
+
 TEST_CASE("controls.ui_resource") {
     const std::string source =
         "panel name=root x=0 y=0 width=400 height=200\n"
@@ -1390,6 +1466,25 @@ TEST_CASE("controls.ui_resource") {
     CHECK_EQ(typed_textbox->placeholder(), std::string("Name"));
     const auto invalid = ui::UiResource::parse("label text\n");
     REQUIRE(!invalid.has_value());
+}
+
+TEST_CASE("controls.plugin_manifest_crlf") {
+    const std::filesystem::path path = "aurora-p15-plugin.plugin.json";
+    {
+        std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+        stream << "name=crlf-plugin\r\nversion=1.0.0\r\nentry=aurora_plugin_init\r\n"
+                  "abi=1\r\n";
+    }
+    const auto manifest = ui::loadPluginManifest(path);
+    REQUIRE(manifest.has_value());
+    CHECK_EQ(manifest->name, std::string("crlf-plugin"));
+    CHECK_EQ(manifest->entry, std::string("aurora_plugin_init"));
+    CHECK_EQ(manifest->abi_version, 1u);
+    std::filesystem::remove(path);
+
+    ui::PluginHost host("aurora-p15-missing-plugins");
+    const auto missing = host.loadAll();
+    CHECK(!missing.has_value());
 }
 
 TEST_CASE("controls.plugin_resolver") {

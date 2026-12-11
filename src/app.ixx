@@ -566,7 +566,8 @@ public:
     void setOverlayOpacity(float opacity);
     [[nodiscard]] float overlayOpacity() const noexcept;
 
-    // Animates opacity to target; the returned animation must outlive the window.
+    // Animates opacity to target. The returned animation must not outlive the
+    // window; its callback connection is owned by the window and disconnects.
     [[nodiscard]] std::unique_ptr<Animation> fadeTo(
         float target, std::chrono::milliseconds duration = std::chrono::milliseconds{200},
         Easing easing = Easing::OutQuad);

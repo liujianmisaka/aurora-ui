@@ -24,8 +24,24 @@ std::string trim(std::string_view text) {
     return std::string(text.substr(start, end - start));
 }
 
-std::vector<std::string> tokenize(std::string_view line) {
-    std::vector<std::string> tokens;
+void appendUnescaped(std::string& output, char escaped) {
+    switch (escaped) {
+        case 'n':
+            output.push_back('\n');
+            break;
+        case 'r':
+            output.push_back('\r');
+            break;
+        case 't':
+            output.push_back('\t');
+            break;
+        default:
+            output.push_back(escaped);
+            break;
+    }
+}
+
+std::vector<std::string> tokenize(std::string_view line) {    std::vector<std::string> tokens;
     std::size_t index = 0;
     while (index < line.size()) {
         while (index < line.size() &&
@@ -40,7 +56,9 @@ std::vector<std::string> tokenize(std::string_view line) {
             std::string value;
             while (index < line.size() && line[index] != '"') {
                 if (line[index] == '\\' && index + 1 < line.size()) {
-                    ++index;
+                    appendUnescaped(value, line[index + 1]);
+                    index += 2;
+                    continue;
                 }
                 value.push_back(line[index]);
                 ++index;
@@ -64,7 +82,9 @@ std::vector<std::string> tokenize(std::string_view line) {
                 ++index;
                 while (index < line.size() && line[index] != '"') {
                     if (line[index] == '\\' && index + 1 < line.size()) {
-                        ++index;
+                        appendUnescaped(token, line[index + 1]);
+                        index += 2;
+                        continue;
                     }
                     token.push_back(line[index]);
                     ++index;

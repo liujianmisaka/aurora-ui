@@ -46,11 +46,11 @@ Result<std::vector<std::string>> PluginHost::loadAll() {
     std::vector<std::pair<PluginManifest, std::filesystem::path>> packages;
     PluginResolver resolver;
     std::error_code error;
-    for (const std::filesystem::directory_entry& entry :
-         std::filesystem::directory_iterator(directory_, error)) {
-        if (error) {
-            return std::unexpected(Error::make(ErrorCode::Io, "cannot scan plugin directory"));
-        }
+    std::filesystem::directory_iterator iterator(directory_, error);
+    if (error) {
+        return std::unexpected(Error::make(ErrorCode::Io, "cannot scan plugin directory"));
+    }
+    for (const std::filesystem::directory_entry& entry : iterator) {
         if (!entry.is_regular_file() || entry.path().extension() != ".json") {
             continue;
         }
@@ -100,11 +100,11 @@ Result<std::vector<std::string>> PluginHost::reloadAll() {
 Result<std::vector<std::string>> PluginHost::resolveAll() const {
     PluginResolver resolver;
     std::error_code error;
-    for (const std::filesystem::directory_entry& entry :
-         std::filesystem::directory_iterator(directory_, error)) {
-        if (error) {
-            return std::unexpected(Error::make(ErrorCode::Io, "cannot scan plugin directory"));
-        }
+    std::filesystem::directory_iterator iterator(directory_, error);
+    if (error) {
+        return std::unexpected(Error::make(ErrorCode::Io, "cannot scan plugin directory"));
+    }
+    for (const std::filesystem::directory_entry& entry : iterator) {
         if (!entry.is_regular_file() || entry.path().extension() != ".json") {
             continue;
         }

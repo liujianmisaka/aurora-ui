@@ -191,6 +191,7 @@ struct Window::Impl {
     ID2D1HwndRenderTarget* d2d_target = nullptr;
     int d2d_width = 0;
     int d2d_height = 0;
+    std::vector<ScopedConnection> animation_connections;
 
     void releaseD2D() {
         if (d2d_target != nullptr) {
@@ -482,24 +483,36 @@ Window::Window(WindowOptions options) : impl_(std::make_unique<Impl>()) {
     impl_->dpi = window_dpi > 0 ? static_cast<int>(window_dpi) : 96;
     impl_->scale = scaleForDpi(impl_->dpi);
 
-    auto root = std::make_unique<Panel>();
-    impl_->content = std::move(root);
-    impl_->content->attachToWindow(this);
-    impl_->content->setGeometry({0.0f, 0.0f, impl_->options.size.width, impl_->options.size.height});
+    try {
+        auto root = std::make_unique<Panel>();
+        impl_->content = std::move(root);
+        impl_->content->attachToWindow(this);
+        impl_->content->setGeometry(
+            {0.0f, 0.0f, impl_->options.size.width, impl_->options.size.height});
 
-    application->registerWindow(*this);
-    impl_->registered = true;
+        application->registerWindow(*this);
+        impl_->registered = true;
 
-    updateClientMetrics();
-    resizeWindowToClient(impl_->options.size);
-    updateDarkTitleBar();
-    applySystemBackdrop(impl_->hwnd, impl_->options.backdrop);
-    applyBlurBehind(impl_->hwnd, impl_->options.blur_behind);
-    if (impl_->options.centered) {
-        centerOnScreen();
+        updateClientMetrics();
+        resizeWindowToClient(impl_->options.size);
+        updateDarkTitleBar();
+        applySystemBackdrop(impl_->hwnd, impl_->options.backdrop);
+        applyBlurBehind(impl_->hwnd, impl_->options.blur_behind);
+        if (impl_->options.centered) {
+            centerOnScreen();
+        }
+        impl_->layout_requested = true;
+        ensureLayout();
+    } catch (...) {
+        destroyNative();
+        if (impl_->content) {
+            impl_->content->detachFromWindow();
+            impl_->content.reset();
+        }
+        impl_->backbuffer_graphics.reset();
+        impl_->backbuffer.reset();
+        throw;
     }
-    impl_->layout_requested = true;
-    ensureLayout();
 }
 
 Window::~Window() {
@@ -710,7 +723,8 @@ std::unique_ptr<Animation> Window::fadeTo(float target, std::chrono::millisecond
                                           Easing easing) {
     auto animation = std::make_unique<Animation>(impl_->opacity, std::clamp(target, 0.0f, 1.0f),
                                                  duration, easing);
-    animation->valueChanged.connect([this](float value) { setOpacity(value); });
+    impl_->animation_connections.emplace_back(
+        animation->valueChanged.connect([this](float value) { setOpacity(value); }));
     animation->start();
     return animation;
 }
@@ -825,7 +839,12 @@ void Window::update(Rect dirty) {
         return;
     }
     impl_->dirty = impl_->dirty.united(dirty);
-    ::InvalidateRect(impl_->hwnd, nullptr, FALSE);
+    RECT pixel_dirty{
+        static_cast<LONG>(std::floor(dirty.x * impl_->scale)),
+        static_cast<LONG>(std::floor(dirty.y * impl_->scale)),
+        static_cast<LONG>(std::ceil((dirty.x + dirty.width) * impl_->scale)),
+        static_cast<LONG>(std::ceil((dirty.y + dirty.height) * impl_->scale))};
+    ::InvalidateRect(impl_->hwnd, &pixel_dirty, FALSE);
 }
 
 DialogResult Window::showModal(Window* owner) {
@@ -986,7 +1005,12 @@ void Window::invalidateWidget(Rect content_rect) {
         return;
     }
     impl_->dirty = impl_->dirty.united(content_rect);
-    ::InvalidateRect(impl_->hwnd, nullptr, FALSE);
+    RECT pixel_dirty{
+        static_cast<LONG>(std::floor(content_rect.x * impl_->scale)),
+        static_cast<LONG>(std::floor(content_rect.y * impl_->scale)),
+        static_cast<LONG>(std::ceil((content_rect.x + content_rect.width) * impl_->scale)),
+        static_cast<LONG>(std::ceil((content_rect.y + content_rect.height) * impl_->scale))};
+    ::InvalidateRect(impl_->hwnd, &pixel_dirty, FALSE);
 }
 
 void Window::paintContent(Painter& painter, Rect dirty) {
