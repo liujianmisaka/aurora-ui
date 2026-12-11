@@ -639,7 +639,7 @@ class TreeItemProvider final : public IRawElementProviderSimple,
                                public IExpandCollapseProvider {
 public:
     TreeItemProvider(Window& window, UiaProviderHost& root, TreeView* tree, TreeNode* node)
-        : window_(window), root_(root), tree_(tree), node_(node) {}
+        : window_(window), root_(root), tree_(tree), path_(pathOf(node)) {}
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
         if (object == nullptr) {
@@ -687,22 +687,22 @@ public:
         if (pattern_id == UIA_SelectionItemPatternId) {
             *provider = static_cast<ISelectionItemProvider*>(this);
             AddRef();
-        } else if (pattern_id == UIA_ExpandCollapsePatternId && node_ != nullptr &&
-                   !node_->children().empty()) {
+        } else if (pattern_id == UIA_ExpandCollapsePatternId && node() != nullptr &&
+                   !node()->children().empty()) {
             *provider = static_cast<IExpandCollapseProvider*>(this);
             AddRef();
         }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID property_id, VARIANT* value) override {
-        if (value == nullptr || node_ == nullptr) {
+        if (value == nullptr || node() == nullptr) {
             return E_INVALIDARG;
         }
         ::VariantInit(value);
         switch (property_id) {
             case UIA_NamePropertyId:
                 value->vt = VT_BSTR;
-                value->bstrVal = toBstr(node_->text());
+                value->bstrVal = toBstr(node()->text());
                 return S_OK;
             case UIA_ControlTypePropertyId:
                 value->vt = VT_I4;
@@ -710,15 +710,15 @@ public:
                 return S_OK;
             case UIA_SelectionItemIsSelectedPropertyId:
                 value->vt = VT_BOOL;
-                value->boolVal = tree_ != nullptr && tree_->currentNode() == node_ ? VARIANT_TRUE
+                value->boolVal = tree_ != nullptr && tree_->currentNode() == node() ? VARIANT_TRUE
                                                                                     : VARIANT_FALSE;
                 return S_OK;
             case UIA_ExpandCollapseExpandCollapseStatePropertyId:
                 value->vt = VT_I4;
-                if (node_->children().empty()) {
+                if (node()->children().empty()) {
                     value->lVal = ExpandCollapseState_LeafNode;
                 } else {
-                    value->lVal = node_->isExpanded() ? ExpandCollapseState_Expanded
+                    value->lVal = node()->isExpanded() ? ExpandCollapseState_Expanded
                                                       : ExpandCollapseState_Collapsed;
                 }
                 return S_OK;
@@ -728,13 +728,13 @@ public:
                 return S_OK;
             case UIA_IsOffscreenPropertyId:
                 value->vt = VT_BOOL;
-                value->boolVal = tree_ == nullptr || tree_->nodeRect(node_).isEmpty()
+                value->boolVal = tree_ == nullptr || tree_->nodeRect(node()).isEmpty()
                                      ? VARIANT_TRUE
                                      : VARIANT_FALSE;
                 return S_OK;
             case UIA_BoundingRectanglePropertyId: {
                 const Rect tree_bounds = tree_ != nullptr ? tree_->boundsInWindow() : Rect{};
-                const Rect node_rect = tree_ != nullptr ? tree_->nodeRect(node_) : Rect{};
+                const Rect node_rect = tree_ != nullptr ? tree_->nodeRect(node()) : Rect{};
                 const Point screen =
                     window_.contentToScreen({tree_bounds.x + node_rect.x, tree_bounds.y + node_rect.y});
                 const float scale = window_.scale();
@@ -765,20 +765,20 @@ public:
     }
     HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction,
                                        IRawElementProviderFragment** fragment) override {
-        if (fragment == nullptr || node_ == nullptr || tree_ == nullptr) {
+        if (fragment == nullptr || node() == nullptr || tree_ == nullptr) {
             return E_INVALIDARG;
         }
         *fragment = nullptr;
         if (direction == NavigateDirection_Parent) {
-            if (node_->parent() != nullptr) {
-                *fragment = new TreeItemProvider(window_, root_, tree_, node_->parent());
+            if (node()->parent() != nullptr) {
+                *fragment = new TreeItemProvider(window_, root_, tree_, node()->parent());
             } else {
                 *fragment = widgetFragment(root_, tree_);
             }
         } else if (direction == NavigateDirection_FirstChild ||
                    direction == NavigateDirection_LastChild) {
-            if (node_->isExpanded() && !node_->children().empty()) {
-                const auto children = node_->children();
+            if (node()->isExpanded() && !node()->children().empty()) {
+                const auto children = node()->children();
                 *fragment = new TreeItemProvider(window_, root_, tree_,
                                                  direction == NavigateDirection_FirstChild
                                                      ? children.front()
@@ -786,10 +786,10 @@ public:
             }
         } else if (direction == NavigateDirection_NextSibling ||
                    direction == NavigateDirection_PreviousSibling) {
-            if (node_->parent() != nullptr) {
-                const auto siblings = node_->parent()->children();
+            if (node()->parent() != nullptr) {
+                const auto siblings = node()->parent()->children();
                 for (std::size_t index = 0; index < siblings.size(); ++index) {
-                    if (siblings[index] != node_) {
+                    if (siblings[index] != node()) {
                         continue;
                     }
                     if (direction == NavigateDirection_NextSibling && index + 1 < siblings.size()) {
@@ -823,16 +823,21 @@ public:
         value = static_cast<int>(reinterpret_cast<std::intptr_t>(tree_));
         ::SafeArrayPutElement(*runtime_id, &position, &value);
         position = 2;
-        value = static_cast<int>(reinterpret_cast<std::intptr_t>(node_));
+        std::size_t path_hash = std::hash<const void*>{}(tree_);
+        for (const int index : path_) {
+            path_hash ^= static_cast<std::size_t>(index) + 0x9e3779b9U + (path_hash << 6U) +
+                         (path_hash >> 2U);
+        }
+        value = static_cast<int>(path_hash);
         ::SafeArrayPutElement(*runtime_id, &position, &value);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect* rect) override {
-        if (rect == nullptr || tree_ == nullptr || node_ == nullptr) {
+        if (rect == nullptr || tree_ == nullptr || node() == nullptr) {
             return E_INVALIDARG;
         }
         const Rect tree_bounds = tree_->boundsInWindow();
-        const Rect node_rect = tree_->nodeRect(node_);
+        const Rect node_rect = tree_->nodeRect(node());
         const Point screen =
             window_.contentToScreen({tree_bounds.x + node_rect.x, tree_bounds.y + node_rect.y});
         const float scale = window_.scale();
@@ -864,14 +869,14 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Select() override {
-        if (tree_ != nullptr && node_ != nullptr) {
-            tree_->setCurrentNode(node_);
+        if (tree_ != nullptr && node() != nullptr) {
+            tree_->setCurrentNode(node());
         }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE AddToSelection() override { return Select(); }
     HRESULT STDMETHODCALLTYPE RemoveFromSelection() override {
-        if (tree_ != nullptr && tree_->currentNode() == node_) {
+        if (tree_ != nullptr && tree_->currentNode() == node()) {
             tree_->setCurrentNode(nullptr);
         }
         return S_OK;
@@ -880,7 +885,7 @@ public:
         if (selected == nullptr || tree_ == nullptr) {
             return E_INVALIDARG;
         }
-        *selected = tree_->currentNode() == node_ ? TRUE : FALSE;
+        *selected = tree_->currentNode() == node() ? TRUE : FALSE;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_SelectionContainer(
@@ -897,27 +902,27 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Expand() override {
-        if (node_ != nullptr && tree_ != nullptr) {
-            node_->setExpanded(true);
+        if (node() != nullptr && tree_ != nullptr) {
+            node()->setExpanded(true);
             tree_->refresh();
         }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Collapse() override {
-        if (node_ != nullptr && tree_ != nullptr) {
-            node_->setExpanded(false);
+        if (node() != nullptr && tree_ != nullptr) {
+            node()->setExpanded(false);
             tree_->refresh();
         }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(ExpandCollapseState* state) override {
-        if (state == nullptr || node_ == nullptr) {
+        if (state == nullptr || node() == nullptr) {
             return E_INVALIDARG;
         }
-        if (node_->children().empty()) {
+        if (node()->children().empty()) {
             *state = ExpandCollapseState_LeafNode;
         } else {
-            *state = node_->isExpanded() ? ExpandCollapseState_Expanded
+            *state = node()->isExpanded() ? ExpandCollapseState_Expanded
                                          : ExpandCollapseState_Collapsed;
         }
         return S_OK;
@@ -925,10 +930,41 @@ public:
 
 private:
     ~TreeItemProvider() = default;
+
+    static std::vector<int> pathOf(TreeNode* node) {
+        std::vector<int> path;
+        while (node != nullptr && node->parent() != nullptr) {
+            const auto siblings = node->parent()->children();
+            const auto found = std::find(siblings.begin(), siblings.end(), node);
+            if (found == siblings.end()) {
+                return {};
+            }
+            path.push_back(static_cast<int>(std::distance(siblings.begin(), found)));
+            node = node->parent();
+        }
+        std::reverse(path.begin(), path.end());
+        return path;
+    }
+
+    [[nodiscard]] TreeNode* node() const {
+        if (tree_ == nullptr) {
+            return nullptr;
+        }
+        TreeNode* current = &tree_->root();
+        for (const int index : path_) {
+            const auto children = current->children();
+            if (index < 0 || index >= static_cast<int>(children.size())) {
+                return nullptr;
+            }
+            current = children[static_cast<std::size_t>(index)];
+        }
+        return current;
+    }
+
     Window& window_;
     UiaProviderHost& root_;
     TreeView* tree_ = nullptr;
-    TreeNode* node_ = nullptr;
+    std::vector<int> path_;
     std::atomic<ULONG> references_{1};
 };
 
@@ -1362,3 +1398,5 @@ IUnknown* createTreeSelectionProvider(Window& window, UiaProviderHost& root, Tre
 }
 
 }  // namespace aurora::detail
+
+
