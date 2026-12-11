@@ -166,6 +166,33 @@ int run() {
             iteration == 0 ? milliseconds : std::min(large_canvas_ms, milliseconds);
     }
     std::printf("large_canvas=2048x1536 widgets=1000 render_ms=%.2f\n", large_canvas_ms);
+
+    const auto effect_start = std::chrono::steady_clock::now();
+    aurora::D2DCompositor compositor;
+    if (!compositor.begin({512.0f, 512.0f})) {
+        std::fprintf(stderr, "D2D effect compositor unavailable\n");
+        return 1;
+    }
+    compositor.clear(aurora::Color::fromRgb(20, 24, 32));
+    for (int index = 0; index < 8; ++index) {
+        compositor.fillRect({static_cast<float>(index * 56), 120.0f, 40.0f, 220.0f},
+                            aurora::Color::fromRgb(40, 140, 220));
+    }
+    if (!compositor.applyGaussianBlur(8.0f)) {
+        std::fprintf(stderr, "D2D effect graph failed\n");
+        compositor.end();
+        return 1;
+    }
+    compositor.end();
+    const aurora::Image effect_image = compositor.toImage();
+    const auto effect_end = std::chrono::steady_clock::now();
+    if (effect_image.isNull()) {
+        std::fprintf(stderr, "D2D effect output failed\n");
+        return 1;
+    }
+    const double effect_ms =
+        std::chrono::duration<double, std::milli>(effect_end - effect_start).count();
+    std::printf("d2d_effect=512x512 blur_ms=%.2f\n", effect_ms);
     return 0;
 }
 

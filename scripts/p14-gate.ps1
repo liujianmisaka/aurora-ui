@@ -41,6 +41,7 @@ $printLine = $benchmarkOutput | Where-Object { $_ -match "print_pages=" } | Sele
 $tableLine = $benchmarkOutput | Where-Object { $_ -match "large_table_rows=" } | Select-Object -Last 1
 $d2dLine = $benchmarkOutput | Where-Object { $_ -match "d2d_widgets=" } | Select-Object -Last 1
 $largeCanvasLine = $benchmarkOutput | Where-Object { $_ -match "large_canvas=" } | Select-Object -Last 1
+$effectLine = $benchmarkOutput | Where-Object { $_ -match "d2d_effect=" } | Select-Object -Last 1
 
 $metrics = [ordered]@{
     sharedConsumers = "ok"
@@ -48,6 +49,7 @@ $metrics = [ordered]@{
     print = ($printLine -replace "print_pages=", "print_pages=")
     d2d = $d2dLine
     largeCanvas = $largeCanvasLine
+    effect = $effectLine
 }
 $report = [ordered]@{
     generatedAt = (Get-Date -Format o)
@@ -63,4 +65,5 @@ Write-Host "  $tableLine"
 Write-Host "  $printLine"
 Write-Host "  $d2dLine"
 Write-Host "  $largeCanvasLine"
+Write-Host "  $effectLine"
 Write-Host "  report: build/p14-gate.json"
