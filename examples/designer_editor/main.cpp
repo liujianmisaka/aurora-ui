@@ -63,6 +63,14 @@ public:
     }
 
     [[nodiscard]] const std::vector<int>& selection() const noexcept { return selected_; }
+    [[nodiscard]] std::vector<std::vector<int>> selections() const {
+        std::vector<std::vector<int>> result;
+        if (!selected_.empty()) {
+            result.push_back(selected_);
+        }
+        result.insert(result.end(), extra_selected_.begin(), extra_selected_.end());
+        return result;
+    }
     [[nodiscard]] bool isRunMode() const noexcept { return run_mode_; }
     bool enterRunMode() {
         if (run_mode_) {
@@ -161,6 +169,7 @@ public:
     [[nodiscard]] bool isPlacing() const noexcept { return !placement_type_.empty(); }
     void clearSelection() {
         selected_.clear();
+        extra_selected_.clear();
         update();
         selectionChanged.emit();
     }
@@ -227,7 +236,31 @@ protected:
         }
         std::vector<int> path;
         if (hitTest(designer_.resource().root(), position, {}, path)) {
+            const bool control =
+                (event.modifiers() & aurora::Modifier::Control) != aurora::Modifier::None;
+            if (control) {
+                if (path == selected_) {
+                    if (!extra_selected_.empty()) {
+                        selected_ = std::move(extra_selected_.front());
+                        extra_selected_.erase(extra_selected_.begin());
+                    } else {
+                        selected_.clear();
+                    }
+                } else {
+                    const auto existing = std::find(extra_selected_.begin(), extra_selected_.end(), path);
+                    if (existing != extra_selected_.end()) {
+                        extra_selected_.erase(existing);
+                    } else {
+                        extra_selected_.push_back(std::move(path));
+                    }
+                }
+                update();
+                selectionChanged.emit();
+                event.accept();
+                return;
+            }
             selected_ = std::move(path);
+            extra_selected_.clear();
             const aurora::Rect bounds = selectedBounds();
             mode_ = DragMode::Move;
             drag_start_ = position;
@@ -298,9 +331,14 @@ protected:
         } else if (mode_ == DragMode::Move) {
             const aurora::Rect selected = selectedBounds();
             const auto snapped = snapMove(selected, dx, dy);
-            if (designer_.moveNode(std::span<const int>(selected_), snapped.first,
-                                   snapped.second)
-                    .has_value()) {
+            bool moved = false;
+            for (const std::vector<int>& path : selections()) {
+                moved = designer_.moveNode(std::span<const int>(path), snapped.first,
+                                           snapped.second)
+                            .has_value() ||
+                        moved;
+            }
+            if (moved) {
                 drag_start_ = position;
                 update();
                 documentChanged.emit();
@@ -326,6 +364,7 @@ protected:
         const bool control = (event.modifiers() & aurora::Modifier::Control) != aurora::Modifier::None;
         if (control && event.key() == aurora::Key::Z && designer_.undo()) {
             selected_.clear();
+            extra_selected_.clear();
             update();
             selectionChanged.emit();
             documentChanged.emit();
@@ -334,6 +373,7 @@ protected:
         }
         if (control && event.key() == aurora::Key::Y && designer_.redo()) {
             selected_.clear();
+            extra_selected_.clear();
             update();
             selectionChanged.emit();
             documentChanged.emit();
@@ -341,8 +381,17 @@ protected:
             return;
         }
         if (event.key() == aurora::Key::Delete && !selected_.empty()) {
-            if (designer_.removeNode(std::span<const int>(selected_)).has_value()) {
+            std::vector<std::vector<int>> paths = selections();
+            std::sort(paths.begin(), paths.end(), [](const auto& left, const auto& right) {
+                return left > right;
+            });
+            bool removed = false;
+            for (const std::vector<int>& path : paths) {
+                removed = designer_.removeNode(std::span<const int>(path)).has_value() || removed;
+            }
+            if (removed) {
                 selected_.clear();
+                extra_selected_.clear();
                 update();
                 selectionChanged.emit();
                 documentChanged.emit();
@@ -374,7 +423,7 @@ private:
         const float width = std::stof(node.attribute("width", "120"));
         const float height = std::stof(node.attribute("height", "28"));
         const aurora::Rect area{rect().x + x, rect().y + y, width, height};
-        const bool selected = path == selected_;
+        const bool selected = isSelected(path);
         painter.fillRoundedRect(area, 4.0f, theme().palette.surface);
         painter.drawRoundedRect(area, 4.0f,
                                 selected ? theme().palette.accent : theme().palette.border);
@@ -413,7 +462,28 @@ private:
     }
 
     aurora::Rect selectedBounds() const {
-        return boundsForPath(selected_);
+        if (selected_.empty()) {
+            return {};
+        }
+        aurora::Rect result = boundsForPath(selected_);
+        for (const std::vector<int>& path : extra_selected_) {
+            const aurora::Rect bounds = boundsForPath(path);
+            const float right = std::max(result.x + result.width, bounds.x + bounds.width);
+            const float bottom = std::max(result.y + result.height, bounds.y + bounds.height);
+            result.x = std::min(result.x, bounds.x);
+            result.y = std::min(result.y, bounds.y);
+            result.width = right - result.x;
+            result.height = bottom - result.y;
+        }
+        return result;
+    }
+
+    [[nodiscard]] bool isSelected(const std::vector<int>& path) const {
+        if (path == selected_) {
+            return true;
+        }
+        return std::find(extra_selected_.begin(), extra_selected_.end(), path) !=
+               extra_selected_.end();
     }
 
     aurora::Rect boundsForPath(const std::vector<int>& path) const {
@@ -444,6 +514,16 @@ private:
         const auto& root = designer_.resource().root();
         for (std::size_t index = 0; index < root.children.size(); ++index) {
             if (selected_.size() == 1 && selected_[0] == static_cast<int>(index)) {
+                continue;
+            }
+            bool extra = false;
+            for (const std::vector<int>& path : extra_selected_) {
+                if (path.size() == 1 && path[0] == static_cast<int>(index)) {
+                    extra = true;
+                    break;
+                }
+            }
+            if (extra) {
                 continue;
             }
             const aurora::Rect child =
@@ -540,7 +620,7 @@ private:
     }
 
     ResizeHandle handleAt(aurora::Point position) const {
-        if (selected_.empty()) {
+        if (selected_.empty() || !extra_selected_.empty()) {
             return ResizeHandle::None;
         }
         const aurora::Point local{position.x - rect().x, position.y - rect().y};
@@ -554,7 +634,7 @@ private:
     }
 
     void drawSelectionHandles(aurora::Painter& painter) {
-        if (selected_.empty()) {
+        if (selected_.empty() || !extra_selected_.empty()) {
             return;
         }
         const float size = 7.0f;
@@ -584,6 +664,7 @@ private:
 
     aurora::UiDesigner& designer_;
     std::vector<int> selected_;
+    std::vector<std::vector<int>> extra_selected_;
     DragMode mode_ = DragMode::None;
     bool run_mode_ = false;
     aurora::Widget* preview_root_ = nullptr;
@@ -710,6 +791,12 @@ int run(int argc, char** argv) {
     preview.setGeometry({380.0f, 56.0f, 110.0f, 32.0f});
     auto& duplicate = root.emplaceChild<aurora::Button>("Duplicate");
     duplicate.setGeometry({500.0f, 56.0f, 100.0f, 32.0f});
+    auto& align_left = root.emplaceChild<aurora::Button>("Align Left");
+    align_left.setGeometry({20.0f, 660.0f, 90.0f, 28.0f});
+    auto& align_top = root.emplaceChild<aurora::Button>("Align Top");
+    align_top.setGeometry({115.0f, 660.0f, 90.0f, 28.0f});
+    auto& align_center = root.emplaceChild<aurora::Button>("Align Center");
+    align_center.setGeometry({210.0f, 660.0f, 100.0f, 28.0f});
     auto& save = root.emplaceChild<aurora::Button>("Save");
     save.setGeometry({260.0f, 16.0f, 90.0f, 32.0f});
     auto& undo = root.emplaceChild<aurora::Button>("Undo");
@@ -900,6 +987,23 @@ add_label.clicked.connect([&] { place_node("label"); });
         canvas.duplicateSelected();
         status.setText("Duplicated selection");
     });
+    const auto align_selection = [&](aurora::DesignerAlignment alignment, const char* name) {
+        const std::vector<std::vector<int>> paths = canvas.selections();
+        if (paths.size() < 2) {
+            status.setText("Select at least two nodes to align");
+            return;
+        }
+        const aurora::Status result = designer.align(paths, alignment);
+        status.setText(result ? std::string("Aligned: ") + name
+                              : "Align failed: " + result.error().message);
+        canvas.update();
+        refreshProperties();
+        rebuild_outline();
+    };
+    align_left.clicked.connect([&] { align_selection(aurora::DesignerAlignment::Left, "left"); });
+    align_top.clicked.connect([&] { align_selection(aurora::DesignerAlignment::Top, "top"); });
+    align_center.clicked.connect(
+        [&] { align_selection(aurora::DesignerAlignment::CenterX, "center"); });
 
     preview.clicked.connect([&] {
         const std::string text = aurora::UiResource::serialize(designer.resource().root());
