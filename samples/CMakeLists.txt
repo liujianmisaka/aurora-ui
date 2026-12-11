@@ -1,0 +1,20 @@
+# Optional sample applications and experiments.
+#
+# These are built for development, visual review and smoke tests, but they are
+# not part of the installed library package and not part of library-gate.ps1.
+aurora_add_gui_example(gallery apps/gallery/main.cpp)
+aurora_add_gui_example(sticky_notes apps/sticky_notes/main.cpp)
+aurora_add_console_example(designer_preview apps/designer_preview/main.cpp)
+aurora_add_console_example(designer_editor apps/designer_editor/main.cpp)
+aurora_add_console_example(d2d_compositor experimental/d2d_compositor/main.cpp)
+
+# P8 plugin SDK sample: a DLL with only the stable C entry point.
+add_library(aurora_sample_plugin SHARED experimental/plugin_demo/plugin.cpp)
+target_compile_features(aurora_sample_plugin PRIVATE cxx_std_23)
+set_target_properties(aurora_sample_plugin PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    PREFIX "")
+foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set_target_properties(aurora_sample_plugin PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/bin")
+endforeach()

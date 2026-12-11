@@ -11,11 +11,12 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **状态**：`v0.5.0`，P0–P12 代码级目标已完成：P8 API/ABI 政策/插件 SDK/诊断，P9 质量审计与大文件拆分，P10 模块拆分与组件消费者，P11 便携应用 EXE 打包，P12 自动化生产验证与发布清单。外部实机 QA、正式签名与 1.0 版本发布仍待人工完成。外部实机 Narrator/NVDA、真实 DPI/Windows 11/多 GPU 矩阵仍建议发布前补测。核心框架（Application / Window / Widget / 事件 / 布局 / Painter / Theme / DPI / 截图）已可用；详见 [功能状态](#功能状态) 与 [Roadmap](#roadmap)。
+> **状态**：`v1.0.0-rc.1`（库定位）。P17 将项目收敛为 **Windows-only、C++23 modules、静态库优先、源码兼容的 UI 库**：新增 API 基线、`find_package(Aurora COMPONENTS ...)`、三个最小 consumer、`library-gate.ps1`、支持矩阵与文档清理。应用示例移入 `samples/`，应用打包/安装器/签名不在库发布链路。shared DLL 仍为 experimental。详见 [P17 计划](docs/54-P17-库生产化计划.md)、[API 策略](docs/55-API稳定性与兼容策略.md)、[支持矩阵](docs/56-P17-支持矩阵.md)。
 
 ## 目录
 
 - [截图](#截图)
+- [作为库使用](#作为库使用)
 - [性能与模块化](#性能与模块化)
 - [功能状态](#功能状态)
 - [环境要求](#环境要求)
@@ -51,6 +52,39 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 
 ![Aurora Notes](docs/screenshots/aurora-notes.png)
 
+## 作为库使用
+
+Aurora 的发布形态是**静态库 + CMake package**。1.0 只支持静态库；shared DLL 是 experimental。
+
+```cmake
+cmake_minimum_required(VERSION 4.2)
+set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
+project(MyApp LANGUAGES CXX)
+set(CMAKE_CXX_MODULE_STD ON)
+
+find_package(Aurora CONFIG REQUIRED COMPONENTS core ui)
+add_executable(myapp main.cpp)
+target_link_libraries(myapp PRIVATE Aurora::core Aurora::ui)
+```
+
+```cpp
+import aurora.core;
+import aurora.ui;
+
+int main() {
+    aurora::Application app("MyApp");
+    aurora::Window window({.title = "MyApp", .size = {640.0f, 480.0f}});
+    window.content().emplaceChild<aurora::Label>("Hello Aurora");
+    return app.run();
+}
+```
+
+- 完整 facade：`find_package(Aurora COMPONENTS aurora)` + `Aurora::aurora` + `import aurora;`
+- 组件：`Aurora::core` / `Aurora::ui` / `Aurora::network` / `Aurora::data` / `Aurora::media` / `Aurora::com` / `Aurora::webview`
+- 稳定 C ABI：`Aurora::aurora_abi` + `import aurora.abi;`
+- 消费者示例：`tests/consumer_minimal`、`tests/consumer_components`、`tests/consumer_abi`
+- 支持矩阵与稳定性等级见 [docs/56](docs/56-P17-支持矩阵.md)、[docs/55](docs/55-API稳定性与兼容策略.md)
+
 ## 性能与模块化
 
 - **基准可复现**：`aurora_benchmarks` 覆盖构造/布局/绘制/事件/文本测量/主题切换/局部重绘；详见 [docs/05-性能与模块化.md](docs/05-性能与模块化.md)。
@@ -77,7 +111,7 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 | 模型/视图与树表 | ✅ 已实现 | 抽象 `TableModel` + `FilteredTableModel` + `TableView`（选择/键盘/滚轮/双击激活/双击内联编辑/表头排序/过滤代理）；自持有 `TreeNode` + `TreeView`（展开/折叠/键盘导航/双击重命名/拖拽节点重挂载） |
 | 复杂控件（D 组） | ✅ 已实现 | `TabView` / `MenuBar` / `ToolBar` / `Ribbon` / `DatePicker` / `Dialog` / `MessageDialog` / `FileDialog`（见 [docs/03](docs/03-控件与实现约定.md) 契约） |
 | 无障碍 | ✅ 已实现（UIA 客户端测试） | 顶层窗口 UIA provider + 控件级 fragment 树（Name/ControlType/Bounds/Enabled/Focus、父子/兄弟导航、SetFocus）；Button/CheckBox/RadioButton/TextBox 的 Invoke/Toggle/Value Pattern，ComboBox 的 ExpandCollapse Pattern，ListBox 的 Selection/SelectionItem Pattern，TextBox/TextArea 的 TextPattern，TableView/TreeView 的 Selection Pattern、TableView 的 Table/Grid Pattern，TreeItem 的 ExpandCollapse/SelectionItem，ScrollView 的 Scroll Pattern；`WM_GETOBJECT` 暴露完整 fragment 树；焦点/名称变更事件；高对比度主题 |
-| 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG)`、`Aurora::aurora`、`Aurora::aurora_abi`；CPack ZIP `aurora-ui-0.5.0-win64.zip`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) |
+| 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG COMPONENTS ...)`、`Aurora::aurora`、组件 targets、`Aurora::aurora_abi`；CPack ZIP `aurora-ui-1.0.0-rc.1-win64.zip`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) 与 [docs/55](docs/55-API稳定性与兼容策略.md) |
 | 模块化构建 | ✅ 已实现 | P10 后为 `aurora.core/ui/network/data/media/com/webview` primary modules + `aurora` facade + `aurora.abi`；静态构建有独立 CMake 组件 target；`src/**/*.cpp` 全部是 module implementation units |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
 | Aurora Notes 看板示例 | ✅ 已实现 | `sticky_notes.exe`：三列看板、卡片拖放/滚动、选中编辑、增删/移动、`%APPDATA%/AuroraNotes/board.dat` 本地持久化；`--screenshot <path>` 离屏截图 |
@@ -447,7 +481,8 @@ const float scale = window.scale();  // 1.0、1.25、1.5、2.0 ...
 // 不要求窗口可见，也不需要消息循环
 aurora::Status status = window.saveScreenshot("shot.png", 1.5f);
 if (!status) {
-    std::fprintf(stderr, "screenshot failed: %s\n", status.error().toString().c_str());
+    std::fprintf(stderr, "screenshot failed: %s
+", status.error().toString().c_str());
 }
 
 // 或者拿 Image 自行处理/断言像素
@@ -592,50 +627,53 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/07-ABI与发布.md](docs/07-ABI与发布.md) | 模块 BCI/静态库/DLL 策略、`aurora.abi` 稳定 C ABI、安装与 consumer |
 | [docs/08-Aurora-Notes.md](docs/08-Aurora-Notes.md) | Aurora Notes 便签看板示例：功能、运行、持久化与实现结构 |
 | [docs/09-Qt-MFC-差距.md](docs/09-Qt-MFC-差距.md) | 与 Qt/MFC 的完整差距分析、优劣势、P0/P1/P2 路线图 |
-| [docs/10-P0-验收.md](docs/10-P0-验收.md) | v0.5.0 P0 交付项、测试结果与剩余 P0 项 |
+| [docs/archive/10-P0-验收.md](docs/archive/10-P0-验收.md) | v0.5.0 P0 交付项、测试结果与剩余 P0 项 |
 | [docs/12-C++-ABI策略.md](docs/12-C%2B%2B-ABI策略.md) | C ABI 稳定边界与 C++ module 源码兼容策略 |
 | [docs/13-屏幕阅读器验收.md](docs/13-屏幕阅读器验收.md) | UIA 自动化审计 + Narrator/NVDA 人工验收清单 |
-| [docs/14-P1-进度.md](docs/14-P1-进度.md) | 动画、样式、Model/View、资源/设计器、GPU 的 P1 进度 |
-| [docs/15-P2-进度.md](docs/15-P2-进度.md) | i18n、Settings、打印/插件/COM、D2D 的 P2 进度 |
-| [docs/16-P3-进度.md](docs/16-P3-进度.md) | P3 生产硬化进度（D2D 直接绘制等） |
-| [docs/17-P4-P6-路线图.md](docs/17-P4-P6-路线图.md) | P4 生产硬化 / P5 框架服务 / P6 工具链生态的缺失项计划 |
-| [docs/18-P4-进度.md](docs/18-P4-进度.md) | P4 生产硬化实际进度 |
-| [docs/19-P4-发布矩阵.md](docs/19-P4-发布矩阵.md) | P4 发布检查矩阵与安装脚本用法 |
-| [docs/20-P4-外部验收指南.md](docs/20-P4-外部验收指南.md) | Narrator/NVDA、DPI、GPU、Windows 版本人工验收步骤 |
-| [docs/21-P4-验收报告.md](docs/21-P4-验收报告.md) | P4 本机自动化结果、功能矩阵与外部清单 |
-| [docs/22-P5-进度.md](docs/22-P5-进度.md) | P5 高级控件、HTTP/SQLite、媒体/WebView、OLE、资源、插件进度 |
-| [docs/23-P5-验收报告.md](docs/23-P5-验收报告.md) | P5 自动化结果与功能矩阵 |
-| [docs/24-P6-快速上手.md](docs/24-P6-快速上手.md) | P6 模板、资源编译器、MSIX、安全审计 |
-| [docs/25-P6-ABI与包管理.md](docs/25-P6-ABI与包管理.md) | P6 ABI/依赖/包管理策略 |
-| [docs/26-P6-进度.md](docs/26-P6-进度.md) | P6 工具链与生态进度 |
-| [docs/27-P6-验收报告.md](docs/27-P6-验收报告.md) | P6 自动化结果与功能矩阵 |
-| [docs/28-P7-计划.md](docs/28-P7-计划.md) | P7 应用级框架能力计划 |
-| [docs/29-P7-验收报告.md](docs/29-P7-验收报告.md) | P7 自动化结果与功能矩阵 |
-| [docs/30-P8-计划.md](docs/30-P8-计划.md) | P8 1.0 稳定化与交付计划 |
+| [docs/archive/14-P1-进度.md](docs/archive/14-P1-进度.md) | 动画、样式、Model/View、资源/设计器、GPU 的 P1 进度 |
+| [docs/archive/15-P2-进度.md](docs/archive/15-P2-进度.md) | i18n、Settings、打印/插件/COM、D2D 的 P2 进度 |
+| [docs/archive/16-P3-进度.md](docs/archive/16-P3-进度.md) | P3 生产硬化进度（D2D 直接绘制等） |
+| [docs/archive/17-P4-P6-路线图.md](docs/archive/17-P4-P6-路线图.md) | P4 生产硬化 / P5 框架服务 / P6 工具链生态的缺失项计划 |
+| [docs/archive/18-P4-进度.md](docs/archive/18-P4-进度.md) | P4 生产硬化实际进度 |
+| [docs/archive/19-P4-发布矩阵.md](docs/archive/19-P4-发布矩阵.md) | P4 发布检查矩阵与安装脚本用法 |
+| [docs/archive/20-P4-外部验收指南.md](docs/archive/20-P4-外部验收指南.md) | Narrator/NVDA、DPI、GPU、Windows 版本人工验收步骤 |
+| [docs/archive/21-P4-验收报告.md](docs/archive/21-P4-验收报告.md) | P4 本机自动化结果、功能矩阵与外部清单 |
+| [docs/archive/22-P5-进度.md](docs/archive/22-P5-进度.md) | P5 高级控件、HTTP/SQLite、媒体/WebView、OLE、资源、插件进度 |
+| [docs/archive/23-P5-验收报告.md](docs/archive/23-P5-验收报告.md) | P5 自动化结果与功能矩阵 |
+| [docs/archive/24-P6-快速上手.md](docs/archive/24-P6-快速上手.md) | P6 模板、资源编译器、MSIX、安全审计 |
+| [docs/archive/25-P6-ABI与包管理.md](docs/archive/25-P6-ABI与包管理.md) | P6 ABI/依赖/包管理策略 |
+| [docs/archive/26-P6-进度.md](docs/archive/26-P6-进度.md) | P6 工具链与生态进度 |
+| [docs/archive/27-P6-验收报告.md](docs/archive/27-P6-验收报告.md) | P6 自动化结果与功能矩阵 |
+| [docs/archive/28-P7-计划.md](docs/archive/28-P7-计划.md) | P7 应用级框架能力计划 |
+| [docs/archive/29-P7-验收报告.md](docs/archive/29-P7-验收报告.md) | P7 自动化结果与功能矩阵 |
+| [docs/archive/30-P8-计划.md](docs/archive/30-P8-计划.md) | P8 1.0 稳定化与交付计划 |
 | [docs/31-API-1.0.md](docs/31-API-1.0.md) | API/ABI 稳定性政策 |
 | [docs/32-P7-P8-迁移与诊断.md](docs/32-P7-P8-迁移与诊断.md) | P7→P8 迁移与诊断指南 |
 | [docs/33-跨平台可行性分析.md](docs/33-跨平台可行性分析.md) | 跨平台可行性分析（仅分析） |
-| [docs/34-P8-QA与发布检查.md](docs/34-P8-QA与发布检查.md) | P8 QA/发布检查清单 |
-| [docs/35-P8-验收报告.md](docs/35-P8-验收报告.md) | P8 自动化结果与功能矩阵 |
-| [docs/36-P9-质量提升计划.md](docs/36-P9-质量提升计划.md) | P9 API/模块/依赖/大文件/文档质量计划 |
-| [docs/37-P9-质量审计.md](docs/37-P9-质量审计.md) | P9 质量审计结果 |
-| [docs/38-P9-验收报告.md](docs/38-P9-验收报告.md) | P9 验收结果与质量控制矩阵 |
-| [docs/39-P10-模块拆分设计.md](docs/39-P10-模块拆分设计.md) | P10 模块拆分设计（core/ui + network/data/media/com/webview） |
-| [docs/40-P10-验收报告.md](docs/40-P10-验收报告.md) | P10 模块拆分验收结果与组件消费者矩阵 |
-| [docs/41-P11-便携应用EXE.md](docs/41-P11-便携应用EXE.md) | P11 应用打包为便携 EXE 的使用方式与依赖门禁 |
-| [docs/42-P12-发布检查清单.md](docs/42-P12-发布检查清单.md) | P12 生产验证、自动化结果与待人工项 |
-| [docs/43-P13-工具链与设计器.md](docs/43-P13-工具链与设计器.md) | P13 设计器网格/缩放/复制/撤销与 i18n 工具 |
-| [docs/44-P13-控件契约矩阵.md](docs/44-P13-控件契约矩阵.md) | P13 控件行为契约、测试覆盖与统一视觉/API 约定 |
-| [docs/45-P13-验收报告.md](docs/45-P13-验收报告.md) | P13 设计器/ModelView/BiDi/LSP/控件契约验收证据 |
-| [docs/46-P13-VSCode与P12签名.md](docs/46-P13-VSCode与P12签名.md) | P13 VS Code 扩展与 P12 代码签名工具说明 |
-| [docs/47-P14-进度.md](docs/47-P14-进度.md) | P14 网络 HTTP2/代理与打印分页进度 |
-| [docs/48-P14-Benchmark基线.md](docs/48-P14-Benchmark基线.md) | P14 渲染/打印/D2D benchmark 参考值与回归约定 |
-| [docs/49-P14-验收报告.md](docs/49-P14-验收报告.md) | P14 网络/打印/SQL/shared/ABI/benchmark 验收证据 |
-| [docs/50-P17-进度.md](docs/50-P17-进度.md) | P17 设计器 8 向缩放、复制粘贴与后续能力进度 |
-| [docs/51-P17-验收报告.md](docs/51-P17-验收报告.md) | P17 设计器/富文本/PDF/GPU/BiDi 验收证据 |
+| [docs/archive/34-P8-QA与发布检查.md](docs/archive/34-P8-QA与发布检查.md) | P8 QA/发布检查清单 |
+| [docs/archive/35-P8-验收报告.md](docs/archive/35-P8-验收报告.md) | P8 自动化结果与功能矩阵 |
+| [docs/archive/36-P9-质量提升计划.md](docs/archive/36-P9-质量提升计划.md) | P9 API/模块/依赖/大文件/文档质量计划 |
+| [docs/archive/37-P9-质量审计.md](docs/archive/37-P9-质量审计.md) | P9 质量审计结果 |
+| [docs/archive/38-P9-验收报告.md](docs/archive/38-P9-验收报告.md) | P9 验收结果与质量控制矩阵 |
+| [docs/archive/39-P10-模块拆分设计.md](docs/archive/39-P10-模块拆分设计.md) | P10 模块拆分设计（core/ui + network/data/media/com/webview） |
+| [docs/archive/40-P10-验收报告.md](docs/archive/40-P10-验收报告.md) | P10 模块拆分验收结果与组件消费者矩阵 |
+| [docs/archive/41-P11-便携应用EXE.md](docs/archive/41-P11-便携应用EXE.md) | P11 应用打包为便携 EXE 的使用方式与依赖门禁 |
+| [docs/archive/42-P12-发布检查清单.md](docs/archive/42-P12-发布检查清单.md) | P12 生产验证、自动化结果与待人工项 |
+| [docs/archive/43-P13-工具链与设计器.md](docs/archive/43-P13-工具链与设计器.md) | P13 设计器网格/缩放/复制/撤销与 i18n 工具 |
+| [docs/archive/44-P13-控件契约矩阵.md](docs/archive/44-P13-控件契约矩阵.md) | P13 控件行为契约、测试覆盖与统一视觉/API 约定 |
+| [docs/archive/45-P13-验收报告.md](docs/archive/45-P13-验收报告.md) | P13 设计器/ModelView/BiDi/LSP/控件契约验收证据 |
+| [docs/archive/46-P13-VSCode与P12签名.md](docs/archive/46-P13-VSCode与P12签名.md) | P13 VS Code 扩展与 P12 代码签名工具说明 |
+| [docs/archive/47-P14-进度.md](docs/archive/47-P14-进度.md) | P14 网络 HTTP2/代理与打印分页进度 |
+| [docs/archive/48-P14-Benchmark基线.md](docs/archive/48-P14-Benchmark基线.md) | P14 渲染/打印/D2D benchmark 参考值与回归约定 |
+| [docs/archive/49-P14-验收报告.md](docs/archive/49-P14-验收报告.md) | P14 网络/打印/SQL/shared/ABI/benchmark 验收证据 |
+| [docs/archive/50-P17-进度.md](docs/archive/50-P17-进度.md) | P17 设计器 8 向缩放、复制粘贴与后续能力进度 |
+| [docs/archive/51-P17-验收报告.md](docs/archive/51-P17-验收报告.md) | P17 设计器/富文本/PDF/GPU/BiDi 验收证据 |
 | [docs/52-P15-质量审计与修复.md](docs/52-P15-质量审计与修复.md) | P15 四路独立审计、已修复项与优先级 Backlog |
 | [docs/53-P15-验收报告.md](docs/53-P15-验收报告.md) | P15 质量改进/优化验收与已知残项 |
 | [docs/54-P17-库生产化计划.md](docs/54-P17-库生产化计划.md) | P17 库定位生产化计划与阶段验收 |
+| [docs/55-API稳定性与兼容策略.md](docs/55-API稳定性与兼容策略.md) | 公共 API 分级、版本、废弃与 shared DLL 边界 |
+| [docs/56-P17-支持矩阵.md](docs/56-P17-支持矩阵.md) | Windows/MSVC/CMake/CRT/组件支持范围 |
+| [docs/57-P17-验收报告.md](docs/57-P17-验收报告.md) | P17 库生产化验收与残项 |
 
 ## 脚本
 
@@ -647,7 +685,9 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [`scripts/bench.ps1`](scripts/bench.ps1) | 构建并运行 `aurora_benchmarks`；默认 msvc-release，支持 `-Preset msvc/msvc-release` / `-NoBuild` |
 | [`scripts/qa-matrix.ps1`](scripts/qa-matrix.ps1) | UIA 三主题审计 + gallery 截图矩阵，输出 `build/qa-matrix.md` |
 | [`scripts/api-audit.ps1`](scripts/api-audit.ps1) | 公共 API native 泄漏、大文件、文档计数、shared DLL 依赖审计 |
-| [`scripts/release-gate.ps1`](scripts/release-gate.ps1) | 构建/测试/CTest/打包/便携应用/安装/安全/SBOM 门禁，生成 release-gate/manifest |
+| [`scripts/api-baseline.ps1`](scripts/api-baseline.ps1) | 校验/更新公共 module 与 C ABI 基线 |
+| [`scripts/library-gate.ps1`](scripts/library-gate.ps1) | 库发布门禁：build/tests/CTest/API/package/install/consumer/docs/security/SBOM |
+| [`scripts/release-gate.ps1`](scripts/release-gate.ps1) | 全量 QA（含应用打包/便携应用）；不是库发布必需 |
 | [`scripts/package-app-exe.ps1`](scripts/package-app-exe.ps1) | 将应用打包为便携 EXE 文件夹/ZIP，自动收集 VC Runtime 与 WebView2Loader |
 | [`scripts/i18n-tool.ps1`](scripts/i18n-tool.ps1) | 提取/合并 `tr("...")` 翻译键，支持 `-SelfTest` |
 | [`scripts/test-lsp.ps1`](scripts/test-lsp.ps1) | 通过 stdio JSON-RPC 验证 aurora_lsp hover/symbol/formatting/definition |
@@ -681,6 +721,9 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 ## License
 
 [MIT](LICENSE) © 2026 Aurora UI contributors
+
+
+
 
 
 

@@ -44,16 +44,6 @@ jobs:
       - name: Test (Release)
         run: ctest --preset msvc-release
 
-      - name: Install and verify find_package consumer
-        shell: pwsh
-        run: |
-          cmake --install build/msvc-release --prefix "$PWD/dist"
-          cmake -S tests/consumer -B build/consumer-ci -G Ninja `
-            -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/msvc-toolchain.cmake" `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_PREFIX_PATH="$PWD/dist"
-          cmake --build build/consumer-ci
-          ./build/consumer-ci/consumer.exe
       - name: Shared DLL build and consumer
         shell: pwsh
         run: |
@@ -74,8 +64,8 @@ jobs:
           $env:PATH = "$PWD/dist-shared/bin;$env:PATH"
           ./build/consumer-shared/consumer.exe
 
-      - name: Release gate (package/docs/i18n/SBOM)
+      - name: Library gate (install/consumers/API/docs/SBOM)
         shell: pwsh
-        run: ./scripts/release-gate.ps1 -SkipBuild -SkipInstall
+        run: ./scripts/library-gate.ps1 -SkipBuild
 
 

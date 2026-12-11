@@ -31,7 +31,7 @@ endif()
 if(TARGET designer_preview)
     add_test(NAME aurora_designer_preview
         COMMAND $<TARGET_FILE:designer_preview>
-            --form "${CMAKE_SOURCE_DIR}/examples/designer_preview/form.aurora.ui"
+            --form "${CMAKE_SOURCE_DIR}/samples/apps/designer_preview/form.aurora.ui"
             --screenshot "${CMAKE_BINARY_DIR}/designer-preview.png")
     set_tests_properties(aurora_designer_preview PROPERTIES LABELS "tool")
 endif()

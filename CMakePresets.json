@@ -47,6 +47,17 @@
       }
     },
     {
+      "name": "msvc-library",
+      "displayName": "MSVC x64 / library-only Release (no examples/tests/benchmarks)",
+      "inherits": "msvc-release",
+      "cacheVariables": {
+        "AURORA_BUILD_EXAMPLES": "OFF",
+        "AURORA_BUILD_TESTS": "OFF",
+        "AURORA_BUILD_BENCHMARKS": "OFF",
+        "AURORA_BUILD_SHARED": "OFF"
+      }
+    },
+    {
       "name": "compile-commands",
       "displayName": "IntelliSense: clang-cl compile_commands.json (no build)",
       "generator": "Ninja",
@@ -75,6 +86,10 @@
     {
       "name": "msvc-portable",
       "configurePreset": "msvc-portable"
+    },
+    {
+      "name": "msvc-library",
+      "configurePreset": "msvc-library"
     }
   ],
   "testPresets": [

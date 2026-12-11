@@ -8,7 +8,7 @@ import aurora;
 namespace {
 
 int run(int argc, char** argv) {
-    std::filesystem::path form_path = "examples/designer_preview/form.aurora.ui";
+    std::filesystem::path form_path = "samples/apps/designer_preview/form.aurora.ui";
     std::filesystem::path screenshot;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];

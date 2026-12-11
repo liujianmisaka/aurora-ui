@@ -19,11 +19,14 @@ if ($null -eq $versionMatch) {
     throw "cannot read project version from CMakeLists.txt"
 }
 $version = $versionMatch.Matches[0].Groups[1].Value
+$suffixMatch = Select-String -Path (Join-Path $root "CMakeLists.txt") -Pattern 'AURORA_VERSION_SUFFIX\s+"([^"]*)"' |
+    Select-Object -First 1
+$releaseVersion = if ($null -ne $suffixMatch) { $version + $suffixMatch.Matches[0].Groups[1].Value } else { $version }
 $gate = [ordered]@{
     product = "aurora-ui"
     kind = "library"
     preset = $Preset
-    version = $version
+    version = $releaseVersion
     commit = (git rev-parse HEAD)
     startedAt = (Get-Date -Format o)
     steps = @()
@@ -93,7 +96,8 @@ Run-Step "install layout" {
     }
     $required = @("lib/cmake/Aurora/AuroraConfig.cmake",
         "include/aurora/src/aurora.ixx",
-        "include/aurora/src/abi/abi.ixx")
+        "include/aurora/src/abi/abi.ixx",
+        "share/doc/Aurora/LICENSE")
     foreach ($relative in $required) {
         if (-not (Test-Path (Join-Path $installPrefix $relative))) {
             throw "library install missing: $relative"
@@ -129,7 +133,7 @@ $gate | ConvertTo-Json -Depth 5 | Set-Content "build/library-gate.json" -Encodin
 $manifest = [ordered]@{
     product = "aurora-ui"
     kind = "library"
-    version = $version
+    version = $releaseVersion
     commit = $gate.commit
     generatedAt = $gate.finishedAt
     artifacts = $artifacts

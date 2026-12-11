@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 
-$files = Get-ChildItem README.md, docs -Recurse -File -Filter *.md
+$files = @(Get-Item README.md) + @(Get-ChildItem docs -Recurse -File -Filter *.md | Where-Object { $_.FullName -notmatch "[\\/]archive[\\/]" })
 $stalePatterns = @(
     "278 用例 / 2,217 checks",
     "278 用例 / 2217 checks",
@@ -40,6 +40,7 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 Write-Host "docs consistency ok: $ExpectedTests; $ExpectedCtest"
+
 
 
 

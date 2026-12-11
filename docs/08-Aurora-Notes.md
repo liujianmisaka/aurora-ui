@@ -1,6 +1,6 @@
 # Aurora Notes 便签看板
 
-`examples/sticky_notes` 是用 Aurora UI 实现的一个小型、本地优先便签看板。
+`samples/apps/sticky_notes` 是用 Aurora UI 实现的一个小型、本地优先便签看板。
 
 ## 运行
 
@@ -48,3 +48,4 @@ cmake --build --preset msvc
 - 列固定为三列；后续可做成可配置列/新增列。
 - 暂无搜索、标签、截止日期、多看板、拖拽预览动画。
 - UIA 只使用 Aurora 现有 provider；便签卡片本身还没有独立的 UIA 元素。
+

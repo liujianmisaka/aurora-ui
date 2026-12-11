@@ -5,9 +5,11 @@ cmake_minimum_required(VERSION 4.2)
 set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
 
 project(AuroraUI
-    VERSION 0.5.0
+    VERSION 1.0.0
     DESCRIPTION "Aurora UI - a modern C++23 Windows UI toolkit (C++ modules + import std)"
     LANGUAGES CXX)
+set(AURORA_VERSION_SUFFIX "-rc.1")
+set(AURORA_VERSION_STRING "${PROJECT_VERSION}${AURORA_VERSION_SUFFIX}")
 
 if(NOT WIN32)
     message(FATAL_ERROR "Aurora UI is a Windows-only toolkit (Win32 + GDI+).")
@@ -51,7 +53,11 @@ option(AURORA_BUILD_BENCHMARKS "Build Aurora UI micro-benchmarks" ON)
 option(AURORA_BUILD_STRESS_TESTS "Build stress/fuzz smoke executables" ON)
 option(AURORA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(AURORA_INSTALL "Generate install rules and find_package(Aurora) support" ON)
-option(AURORA_BUILD_SHARED "Build aurora as a DLL instead of a static library" OFF)
+option(AURORA_BUILD_SHARED "Build aurora as a DLL instead of a static library (experimental; no C++ ABI promise)" OFF)
+if(AURORA_BUILD_SHARED)
+    message(WARNING "AURORA_BUILD_SHARED is experimental: only the facade/ABI subset is exported; "
+                    "the library release package is static-only.")
+endif()
 
 add_library(aurora_build_options INTERFACE)
 target_compile_features(aurora_build_options INTERFACE cxx_std_23)
@@ -327,7 +333,7 @@ target_link_libraries(aurora_abi PUBLIC aurora_build_options)
 target_compile_features(aurora_abi PUBLIC cxx_std_23)
 aurora_apply_default_flags(aurora_abi)
 target_compile_definitions(aurora_abi PRIVATE
-    AURORA_VERSION_STRING="${PROJECT_VERSION}"
+    AURORA_VERSION_STRING="${AURORA_VERSION_STRING}"
     AURORA_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
     AURORA_VERSION_MINOR=${PROJECT_VERSION_MINOR}
     AURORA_VERSION_PATCH=${PROJECT_VERSION_PATCH}
@@ -344,6 +350,7 @@ endforeach()
 
 if(AURORA_BUILD_EXAMPLES)
     add_subdirectory(examples)
+    add_subdirectory(samples)
 endif()
 
 if(AURORA_BUILD_TESTS)
@@ -393,6 +400,8 @@ if(AURORA_INSTALL)
         "${CMAKE_CURRENT_BINARY_DIR}/AuroraConfig.cmake"
         "${CMAKE_CURRENT_BINARY_DIR}/AuroraConfigVersion.cmake"
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/Aurora")
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/Aurora")
 endif()
 
 message(STATUS "Aurora UI ${PROJECT_VERSION} (C++ modules)")
@@ -410,7 +419,7 @@ set(CPACK_PACKAGE_NAME "AuroraUI")
 set(CPACK_PACKAGE_VENDOR "Aurora UI")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Aurora UI - C++23 Windows UI toolkit (modules)")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
-set(CPACK_PACKAGE_FILE_NAME "aurora-ui-${PROJECT_VERSION}-win64")
+set(CPACK_PACKAGE_FILE_NAME "aurora-ui-${AURORA_VERSION_STRING}-win64")
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/package")
 include(CPack)
