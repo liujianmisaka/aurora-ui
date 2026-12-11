@@ -49,6 +49,15 @@ namespace detail {
 // Thrown by REQUIRE to abort only the current test case.
 struct RequirementFailed {};
 
+// Thrown by SKIP_TEST when an optional environment dependency is unavailable.
+struct TestSkipped {
+    std::string reason;
+};
+
+[[noreturn]] inline void skip(std::string reason) {
+    throw TestSkipped{std::move(reason)};
+}
+
 struct RunState {
     std::size_t checks = 0;
     std::size_t failures = 0;
@@ -203,6 +212,7 @@ inline int run(int argc, char** argv) {
     }
 
     std::size_t failed_tests = 0;
+    std::size_t skipped_tests = 0;
     std::size_t total_checks = 0;
     std::vector<std::string> failed_names;
 
@@ -213,8 +223,13 @@ inline int run(int argc, char** argv) {
         current.failures = 0;
 
         std::cout << std::format("[ RUN      ] {}\n", test->name);
+        bool skipped = false;
         try {
             test->function();
+        } catch (const detail::TestSkipped& skipped_case) {
+            skipped = true;
+            std::cout << std::format("[  SKIPPED ] {} ({})\n", test->name,
+                                     skipped_case.reason);
         } catch (const detail::RequirementFailed&) {
             // REQUIRE already reported the failure; the rest of the case is skipped.
         } catch (const std::exception& error) {
@@ -224,7 +239,9 @@ inline int run(int argc, char** argv) {
         }
 
         total_checks += current.checks;
-        if (current.failures == 0) {
+        if (skipped) {
+            ++skipped_tests;
+        } else if (current.failures == 0) {
             std::cout << std::format("[       OK ] {} ({} checks)\n", test->name, current.checks);
         } else {
             std::cout << std::format("[  FAILED  ] {} ({} checks, {} failures)\n", test->name, current.checks,
@@ -234,9 +251,13 @@ inline int run(int argc, char** argv) {
         }
     }
 
-    std::cout << std::format("[==========] {} test cases ran, {} checks\n", selected.size(), total_checks);
+    std::cout << std::format("[==========] {} test cases ran, {} checks, {} skipped\n", selected.size(),
+                             total_checks, skipped_tests);
     if (failed_tests == 0) {
-        std::cout << std::format("[  PASSED  ] all {} test cases\n", selected.size());
+        const std::string skipped_suffix =
+            skipped_tests == 0 ? std::string{} : std::format(" ({} skipped)", skipped_tests);
+        std::cout << std::format("[  PASSED  ] all {} test cases{}\n", selected.size(),
+                                 skipped_suffix);
         return 0;
     }
     std::cout << std::format("[  FAILED  ] {} of {} test cases:\n", failed_tests, selected.size());
@@ -275,3 +296,5 @@ inline int run(int argc, char** argv) {
 // Records a failure when |actual - expected| > tolerance (arithmetic types only).
 #define CHECK_NEAR(actual, expected, tolerance)                                                                  \
     ::aurora::test::detail::checkNear((actual), (expected), (tolerance), __FILE__, __LINE__, #actual, #expected)
+// Marks the current test as skipped instead of passing vacuously.
+#define SKIP_TEST(message) ::aurora::test::detail::skip(std::string(message))

@@ -296,8 +296,7 @@ TEST_CASE("settings.ole_automation") {
     (void)scope;
     const auto created = ui::OleAutomation::create("WScript.Shell");
     if (!created.has_value()) {
-        CHECK(true);
-        return;
+        SKIP_TEST("OLE automation is unavailable");
     }
     CHECK(created->isValid());
     const auto expanded = created->invoke("ExpandEnvironmentStrings", {"%TEMP%"});
@@ -370,8 +369,7 @@ TEST_CASE("settings.plugin_sdk_sample") {
     const std::filesystem::path path = "aurora_sample_plugin.dll";
     const auto loaded = ui::Plugin::load(path);
     if (!loaded.has_value()) {
-        CHECK(true);
-        return;
+        SKIP_TEST("sample plugin DLL is unavailable");
     }
     const auto descriptor = loaded->initialize(1);
     REQUIRE(descriptor.has_value());

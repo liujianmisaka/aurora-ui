@@ -55,11 +55,7 @@ TEST_CASE("gallery.screenshot_smoke") {
     REQUIRE(!exe_dir.empty());
     const std::filesystem::path gallery = exe_dir / "gallery.exe";
     if (!std::filesystem::exists(gallery)) {
-        std::cout << std::format(
-            "  SKIPPED gallery smoke test: '{}' is missing (build the 'gallery' target with "
-            "AURORA_BUILD_EXAMPLES=ON).\n",
-            gallery.string());
-        return;
+        SKIP_TEST("gallery.exe is unavailable (build with AURORA_BUILD_EXAMPLES=ON)");
     }
 
     const std::filesystem::path output_dir =

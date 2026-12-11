@@ -1691,8 +1691,7 @@ TEST_CASE("controls.webview2_widget") {
     auto& webview = window.content().emplaceChild<ui::WebView>();
     webview.setGeometry({20.0f, 20.0f, 320.0f, 200.0f});
     if (!webview.isAvailable()) {
-        CHECK(!webview.isReady());
-        return;
+        SKIP_TEST("WebView2 runtime is unavailable");
     }
     window.show();
     auto* application = ui::Application::instance();
