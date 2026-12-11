@@ -164,6 +164,17 @@ public:
     void setTextDirection(TextDirection direction);
     [[nodiscard]] TextDirection textDirection() const noexcept { return direction_; }
 
+    // Multi-paragraph layout: explicit '\n' starts a new paragraph; bullets are
+    // rendered for ListStyle::Bullet/Numbered.
+    void setLineSpacing(float spacing);
+    [[nodiscard]] float lineSpacing() const noexcept { return line_spacing_; }
+    void setParagraphSpacing(float spacing);
+    [[nodiscard]] float paragraphSpacing() const noexcept { return paragraph_spacing_; }
+    void setListStyle(ListStyle style);
+    [[nodiscard]] ListStyle listStyle() const noexcept { return list_style_; }
+    void setTextAlignment(TextHAlign alignment);
+    [[nodiscard]] TextHAlign textAlignment() const noexcept { return alignment_; }
+
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
     void paintD2D(D2DRenderer& renderer, Rect pixel_bounds) override;
@@ -171,6 +182,10 @@ public:
 private:
     std::vector<TextRun> runs_;
     TextDirection direction_ = TextDirection::Auto;
+    float line_spacing_ = 0.0f;
+    float paragraph_spacing_ = 0.0f;
+    ListStyle list_style_ = ListStyle::None;
+    TextHAlign alignment_ = TextHAlign::Left;
 };
 
 // Minimal editable rich-text field: runs are edited as a single paragraph and

@@ -721,6 +721,28 @@ TEST_CASE("controls.rich_text_paragraphs") {
     CHECK(!window.renderToImage(1.0f).isNull());
 }
 
+TEST_CASE("controls.rich_text_label_multiline") {
+    ui::Window window(makeOptions());
+    auto& label = window.content().emplaceChild<ui::RichTextLabel>();
+    label.setGeometry({10.0f, 10.0f, 240.0f, 80.0f});
+    label.setRuns({ui::TextRun{.text = "first\nsecond\nthird"}});
+    const ui::Size compact = label.sizeHint();
+    label.setLineSpacing(12.0f);
+    label.setParagraphSpacing(4.0f);
+    const ui::Size spaced = label.sizeHint();
+    CHECK(spaced.height > compact.height);
+    label.setListStyle(ui::ListStyle::Bullet);
+    const ui::Size bulleted = label.sizeHint();
+    CHECK(bulleted.width > spaced.width);
+    label.setTextAlignment(ui::TextHAlign::Center);
+    CHECK(label.textAlignment() == ui::TextHAlign::Center);
+    CHECK_EQ(label.lineSpacing(), 12.0f);
+    CHECK_EQ(label.paragraphSpacing(), 4.0f);
+    CHECK(label.listStyle() == ui::ListStyle::Bullet);
+    const ui::Image rendered = window.renderToImage(1.0f);
+    REQUIRE(!rendered.isNull());
+}
+
 TEST_CASE("controls.rich_text_inline_image") {
     ui::D2DRenderer image_renderer;
     REQUIRE(image_renderer.beginOffscreen({16.0f, 16.0f}));
