@@ -453,9 +453,20 @@ void TableView::setCurrentRow(int row) {
     if (clamped == current_row_) {
         return;
     }
+    const int previous_row = current_row_;
+    const int previous_first = first_visible_row_;
     current_row_ = clamped;
     scrollToCurrent();
-    update();
+    if (first_visible_row_ != previous_first) {
+        update();
+    } else {
+        if (previous_row >= 0) {
+            update(rowRect(previous_row));
+        }
+        if (current_row_ >= 0) {
+            update(rowRect(current_row_));
+        }
+    }
     currentChanged.emit(current_row_);
 }
 
