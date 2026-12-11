@@ -27,7 +27,7 @@ build/<preset>/lib/aurora_abi.lib           稳定 C ABI
 CPack ZIP：
 
 ```text
-build/msvc-release/package/aurora-ui-1.0.0-rc.1-win64.zip
+build/msvc-release/package/aurora-ui-0.6.0-win64.zip
 ```
 
 ## 2. 安装
@@ -78,7 +78,7 @@ target_link_libraries(app PRIVATE Aurora::aurora_abi)
 | 层 | 承诺 |
 |---|---|
 | `aurora.abi` C ABI v2 | 稳定；只增不减；兼容性查询 |
-| `aurora.core` / `aurora.ui` | 1.0 内源码兼容；同 MINOR |
+| `aurora.core` / `aurora.ui` | 0.6.x 内源码兼容；同 MINOR |
 | Preview 组件 | 可能随 MINOR 调整 |
 | C++ module BMI / 静态库 | 必须用同一 MSVC/CMake/`_WIN32_WINNT`/`/std:c++latest` 重建 |
 | shared DLL | **experimental**；不承诺跨 DLL C++ ABI |
@@ -121,15 +121,15 @@ target_link_libraries(app PRIVATE Aurora::aurora_abi)
 
 - 只导出 facade/ABI 子集；
 - C++ module 跨 DLL ABI 不承诺；
-- 1.0 发布包只含静态库；
+- 0.6.0 发布包只含静态库；
 - 需要 DLL 形态时应重新设计显式导出层。
 
 ## 7. 版本
 
-当前 `1.0.0-rc.1`：
+当前 `0.6.0`：
 
-- CMake `project(VERSION 1.0.0)`；
-- 发布字符串 `1.0.0-rc.1`；
+- CMake `project(VERSION 0.6.0)`；
+- 发布字符串 `0.6.0`；
 - API baseline：`cmake/api-baseline.txt`；
 - 支持矩阵：[docs/56](56-P17-支持矩阵.md)。
 
@@ -142,3 +142,5 @@ target_link_libraries(app PRIVATE Aurora::aurora_abi)
 - [ ] ZIP 解压后 consumer 可 `find_package`；
 - [ ] 无测试/示例/构建中间物进入安装包；
 - [ ] SBOM/manifest 已生成。
+
+

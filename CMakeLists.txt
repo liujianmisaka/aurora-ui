@@ -5,10 +5,10 @@ cmake_minimum_required(VERSION 4.2)
 set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
 
 project(AuroraUI
-    VERSION 1.0.0
+    VERSION 0.6.0
     DESCRIPTION "Aurora UI - a modern C++23 Windows UI toolkit (C++ modules + import std)"
     LANGUAGES CXX)
-set(AURORA_VERSION_SUFFIX "-rc.1")
+set(AURORA_VERSION_SUFFIX "")
 set(AURORA_VERSION_STRING "${PROJECT_VERSION}${AURORA_VERSION_SUFFIX}")
 
 if(NOT WIN32)
@@ -423,6 +423,7 @@ set(CPACK_PACKAGE_FILE_NAME "aurora-ui-${AURORA_VERSION_STRING}-win64")
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/package")
 include(CPack)
+
 
 
 

@@ -6,10 +6,10 @@
 
 | 级别 | 范围 | 承诺 |
 |---|---|---|
-| **Stable** | `aurora.core`、`aurora.ui`、`aurora.abi` 的公开 API | 1.0 内保持源码兼容；破坏性变更需 MAJOR |
+| **Stable** | `aurora.core`、`aurora.ui`、`aurora.abi` 的公开 API | 0.6.x 内保持源码兼容；破坏性变更需 MAJOR |
 | **Preview** | `aurora.network` / `aurora.data` / `aurora.media` / `aurora.com` / `aurora.webview` | 可能随 MINOR 调整；文档标注 Preview |
 | **Internal** | `aurora:internal`、`detail` 命名空间、未导出符号、`.cpp` 实现 | 不承诺；消费者不得使用 |
-| **Experimental** | `AURORA_BUILD_SHARED=ON` 的 C++ module DLL | 不承诺跨 DLL ABI；1.0 只支持静态库 |
+| **Experimental** | `AURORA_BUILD_SHARED=ON` 的 C++ module DLL | 不承诺跨 DLL ABI；0.6.0 只支持静态库 |
 
 ## 2. 版本策略
 
@@ -64,7 +64,7 @@
 ## 7. shared DLL
 
 - `AURORA_BUILD_SHARED=ON` 仅用于开发和 facade/ABI 实验；
-- 1.0 发布包只包含静态库；
+- 0.6.0 发布包只包含静态库；
 - 完整 UI C++ module 跨 DLL 导出不是 P17 目标；
 - 如有需要，后续以显式 `__declspec` 导出层重新设计。
 
@@ -76,3 +76,4 @@
 - [ ] 是否影响 Stable 源码兼容？
 - [ ] 是否更新 changelog / 迁移说明？
 - [ ] consumer 矩阵是否通过？
+
