@@ -1085,6 +1085,10 @@ void Window::paintNative(void* native_dc) {
     impl_->dirty = {};
     paintScene(static_cast<void*>(impl_->backbuffer_graphics.get()), impl_->scale, dirty);
 
+    if (impl_->options.d2d_present &&
+        impl_->presentWithD2D(impl_->backbuffer.get(), pixel_width, pixel_height)) {
+        return;
+    }
     if (impl_->options.dxgi_present &&
         impl_->presentWithDxgi(impl_->backbuffer.get(), pixel_width, pixel_height)) {
         return;
