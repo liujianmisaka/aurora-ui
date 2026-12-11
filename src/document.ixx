@@ -188,6 +188,24 @@ private:
     bool show_page_numbers_ = true;
 };
 
+// Minimal PDF writer for print/preview export. Pages embed uncompressed RGB
+// images, so the output is dependency-free and deterministic.
+class PdfDocument {
+public:
+    void addImagePage(const Image& image, Size page_size = {});
+    [[nodiscard]] int pageCount() const noexcept;
+    [[nodiscard]] Status save(const std::filesystem::path& file) const;
+
+private:
+    struct Page {
+        int width = 0;
+        int height = 0;
+        Size page_size{};
+        std::vector<std::uint8_t> rgb;
+    };
+    std::vector<Page> pages_;
+};
+
 }  // namespace aurora
 }
 

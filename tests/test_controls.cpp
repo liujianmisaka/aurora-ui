@@ -551,6 +551,37 @@ TEST_CASE("controls.d2d_vector_renderer") {
     window.hide();
 }
 
+TEST_CASE("controls.pdf_export") {
+    const std::filesystem::path path = "aurora-p17-export.pdf";
+    std::filesystem::remove(path);
+    ui::PdfDocument document;
+    const ui::Image image = ui::Image::create(32, 24);
+    REQUIRE(!image.isNull());
+    document.addImagePage(image, {32.0f, 24.0f});
+    CHECK_EQ(document.pageCount(), 1);
+    REQUIRE(document.save(path).has_value());
+    REQUIRE(std::filesystem::exists(path));
+    std::string bytes;
+    {
+        std::ifstream stream(path, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+    }
+    CHECK(bytes.starts_with("%PDF-1.4"));
+    CHECK(bytes.find("/Count 1") != std::string::npos);
+    CHECK(bytes.ends_with("%%EOF\n"));
+    document.addImagePage(image);
+    CHECK_EQ(document.pageCount(), 2);
+    REQUIRE(document.save(path).has_value());
+    std::string two_bytes;
+    {
+        std::ifstream two_pages(path, std::ios::binary);
+        two_bytes.assign(std::istreambuf_iterator<char>(two_pages),
+                         std::istreambuf_iterator<char>());
+    }
+    CHECK(two_bytes.find("/Count 2") != std::string::npos);
+    std::filesystem::remove(path);
+}
+
 TEST_CASE("controls.print_pagination") {
     ui::Window window(makeOptions());
     window.setSize({320.0f, 1200.0f});
