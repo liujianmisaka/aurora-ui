@@ -1055,6 +1055,12 @@ int run(int argc, char** argv) {
     });
     auto& new_document = root.emplaceChild<aurora::Button>("New");
     new_document.setGeometry({520.0f, 660.0f, 60.0f, 28.0f});
+    auto& open_document = root.emplaceChild<aurora::Button>("Open");
+    open_document.setGeometry({20.0f, 700.0f, 60.0f, 28.0f});
+    auto& save_as = root.emplaceChild<aurora::Button>("Save As");
+    save_as.setGeometry({85.0f, 700.0f, 80.0f, 28.0f});
+    auto& save_all = root.emplaceChild<aurora::Button>("Save All");
+    save_all.setGeometry({170.0f, 700.0f, 80.0f, 28.0f});
     new_document.clicked.connect([&] {
         auto parsed = aurora::UiResource::parse(
             "panel name=root title=\"Designer\" width=640 height=420\n");
@@ -1071,6 +1077,99 @@ int run(int argc, char** argv) {
         saved_snapshots[static_cast<std::size_t>(index)] = current_text();
         update_title();
         rebuild_document_combo();
+    });
+
+    open_document.clicked.connect([&] {
+        auto selected = aurora::FileDialog::open(
+            &window, aurora::FileDialogOptions{
+                        .title = "Open UI resource",
+                        .filters = {{"Aurora UI", "*.aurora.ui"}},
+                        .default_extension = "aurora.ui",
+                    });
+        if (!selected.has_value()) {
+            return;
+        }
+        const std::filesystem::path path(*selected);
+        for (int index = 0; index < static_cast<int>(document_paths.size()); ++index) {
+            if (document_paths[static_cast<std::size_t>(index)] == path) {
+                switch_document(index);
+                return;
+            }
+        }
+        auto loaded = aurora::UiResource::load(path);
+        if (!loaded.has_value()) {
+            status.setText("Open failed: " + loaded.error().message);
+            return;
+        }
+        documents.emplace_back(std::move(*loaded));
+        document_titles.push_back(path.filename().string());
+        document_paths.push_back(path);
+        saved_snapshots.emplace_back();
+        const int index = static_cast<int>(documents.size()) - 1;
+        switch_document(index);
+        saved_snapshots[static_cast<std::size_t>(index)] = current_text();
+        update_title();
+        rebuild_document_combo();
+        status.setText("Opened " + path.string());
+    });
+
+    const auto save_document_to = [&](int index, const std::filesystem::path& path) -> bool {
+        aurora::Status result{};
+        if (index == current_document) {
+            result = designer.save(path);
+        } else {
+            result = documents[static_cast<std::size_t>(index)].save(path);
+        }
+        if (!result) {
+            status.setText("Save failed: " + result.error().message);
+            return false;
+        }
+        document_paths[static_cast<std::size_t>(index)] = path;
+        document_titles[static_cast<std::size_t>(index)] = path.filename().string();
+        if (index == current_document) {
+            saved_snapshots[static_cast<std::size_t>(index)] = current_text();
+        } else {
+            saved_snapshots[static_cast<std::size_t>(index)] =
+                aurora::UiResource::serialize(
+                    documents[static_cast<std::size_t>(index)].resource().root());
+        }
+        return true;
+    };
+
+    save_as.clicked.connect([&] {
+        auto selected = aurora::FileDialog::save(
+            &window, aurora::FileDialogOptions{
+                        .title = "Save UI resource as",
+                        .filters = {{"Aurora UI", "*.aurora.ui"}},
+                        .default_extension = "aurora.ui",
+                    });
+        if (!selected.has_value()) {
+            return;
+        }
+        const std::filesystem::path path(*selected);
+        if (save_document_to(current_document, path)) {
+            rebuild_document_combo();
+            update_title();
+            status.setText("Saved " + path.string());
+        }
+    });
+
+    save_all.clicked.connect([&] {
+        int saved = 0;
+        for (int index = 0; index < static_cast<int>(documents.size()); ++index) {
+            std::filesystem::path path = document_paths[static_cast<std::size_t>(index)];
+            if (path.empty()) {
+                path = "designer-untitled-" + std::to_string(index + 1) + ".aurora.ui";
+            }
+            if (save_document_to(index, path)) {
+                ++saved;
+            } else {
+                return;
+            }
+        }
+        rebuild_document_combo();
+        update_title();
+        status.setText("Saved " + std::to_string(saved) + " documents");
     });
 
     canvas.selectionChanged.connect([&] {
