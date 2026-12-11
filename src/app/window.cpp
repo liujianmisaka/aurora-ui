@@ -1441,6 +1441,7 @@ void Window::widgetDisabled(Widget& widget) {
 }
 
 void Window::widgetBeingDestroyed(Widget& widget) {
+    detail::invalidateWidgetUiaProvider(this, &widget);
     const auto refers_to_widget = [&widget](const Widget* candidate) {
         return candidate != nullptr && (candidate == &widget || widget.isAncestorOf(*candidate));
     };

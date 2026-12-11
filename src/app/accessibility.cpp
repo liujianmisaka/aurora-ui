@@ -349,6 +349,21 @@ public:
 
     [[nodiscard]] Window& window() noexcept { return window_; }
     [[nodiscard]] IRawElementProviderFragment* providerForWidget(Widget* widget);
+    void invalidateWidget(Widget* widget) {
+        std::scoped_lock lock(provider_mutex_);
+        const auto found = widget_providers_.find(widget);
+        if (found == widget_providers_.end()) {
+            return;
+        }
+        IRawElementProviderFragment* provider = found->second;
+        widget_providers_.erase(found);
+        if (auto* simple = dynamic_cast<IRawElementProviderSimple*>(provider)) {
+            (void)::UiaDisconnectProvider(simple);
+        }
+        if (provider != nullptr) {
+            static_cast<IUnknown*>(provider)->Release();
+        }
+    }
 
     [[nodiscard]] void* widgetFragment(Widget* widget) override {
         return static_cast<void*>(providerForWidget(widget));
@@ -708,8 +723,7 @@ std::intptr_t returnWindowUiaProvider(void* hwnd, unsigned int wparam, std::intp
                                          static_cast<IRawElementProviderSimple*>(provider));
 }
 
-void disconnectWindowUiaProvider(void* provider) {
-    auto* simple = static_cast<IRawElementProviderSimple*>(provider);
+void disconnectWindowUiaProvider(void* provider) {    auto* simple = static_cast<IRawElementProviderSimple*>(provider);
     if (simple == nullptr) {
         return;
     }
@@ -725,6 +739,22 @@ void disconnectWindowUiaProvider(void* provider) {
     }
     ::UiaDisconnectProvider(simple);
     simple->Release();
+}
+
+void invalidateWidgetUiaProvider(Window* window, Widget* widget) {
+    if (window == nullptr || widget == nullptr) {
+        return;
+    }
+    WindowUiaProvider* root = nullptr;
+    {
+        std::scoped_lock lock(g_provider_registry_mutex);
+        const auto found = g_provider_registry.find(window);
+        if (found == g_provider_registry.end()) {
+            return;
+        }
+        root = found->second;
+    }
+    root->invalidateWidget(widget);
 }
 
 void notifyUiaFocusChanged(void* provider, Widget* widget) {
