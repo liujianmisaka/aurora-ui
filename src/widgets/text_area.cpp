@@ -308,15 +308,32 @@ void TextArea::mousePressEvent(MouseEvent& event) {
                                ? area.right() - event.position().x
                                : event.position().x - area.x;
     int column = 0;
-    float best = std::numeric_limits<float>::max();
-    for (int index = 0; index <= static_cast<int>(content.size()); ++index) {
-        const float width = measureText(wideToUtf8(content.substr(0, static_cast<std::size_t>(index))),
-                                        font())
+    int low = 0;
+    int high = static_cast<int>(content.size());
+    while (low < high) {
+        const int middle = (low + high + 1) / 2;
+        const float width = measureText(
+                                wideToUtf8(content.substr(0, static_cast<std::size_t>(middle))),
+                                font())
                                 .width;
-        const float distance = std::abs(width - target_x);
-        if (distance < best) {
-            best = distance;
-            column = index;
+        if (width <= target_x) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    column = low;
+    if (low + 1 <= static_cast<int>(content.size())) {
+        const float current_width = measureText(
+                                        wideToUtf8(content.substr(0, static_cast<std::size_t>(low))),
+                                        font())
+                                        .width;
+        const float next_width = measureText(
+                                     wideToUtf8(content.substr(0, static_cast<std::size_t>(low + 1))),
+                                     font())
+                                     .width;
+        if (std::abs(next_width - target_x) < std::abs(current_width - target_x)) {
+            column = low + 1;
         }
     }
     setCursorPosition(line, column);

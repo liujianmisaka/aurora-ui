@@ -448,6 +448,24 @@ int main() {
         text_window.hide();
     }
 
+    {
+        ui::Window text_area_window(options);
+        auto& area = text_area_window.content().emplaceChild<ui::TextArea>();
+        area.setGeometry({10.0f, 10.0f, 720.0f, 120.0f});
+        std::string long_line;
+        long_line.reserve(2000 * 8);
+        for (int index = 0; index < 2000; ++index) {
+            long_line += "text";
+        }
+        area.setText(long_line);
+        text_area_window.show();
+        report("text_area_click_2000", measure(200, [&](int) {
+                   text_area_window.dispatchMousePress({700.0f, 24.0f},
+                                                       ui::MouseButton::Left);
+               }));
+        text_area_window.hide();
+    }
+
     const ui::Font body_font = ui::Theme::light().fonts.body;
     const std::string sample = "Aurora UI text measurement cache benchmark sample";
     report("measure_text_cached_repeat", measure(5000, [&](int) {
