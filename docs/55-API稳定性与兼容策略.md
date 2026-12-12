@@ -6,10 +6,10 @@
 
 | 级别 | 范围 | 承诺 |
 |---|---|---|
-| **Stable** | `aurora.core`、`aurora.models`、`aurora.ui`、`aurora.abi` 的公开 API | 0.7.x 内保持源码兼容，跨 MINOR 请核对迁移说明 |
+| **Stable** | `aurora.core`、`aurora.models`、`aurora.ui`、`aurora.abi` 的公开 API | 0.8.x 内保持源码兼容，跨 MINOR 请核对迁移说明 |
 | **Preview** | `aurora.network` / `aurora.data` / `aurora.media` / `aurora.com` / `aurora.webview` | 可能随 MINOR 调整；文档标注 Preview |
 | **Internal** | `src/detail/*.ixx`、`detail` 命名空间、未导出符号、`.cpp` 实现 | 不承诺；消费者不得使用 |
-| **Experimental** | `AURORA_BUILD_SHARED=ON` 的 C++ module DLL | 不承诺跨 DLL ABI；0.7.2 只支持静态库 |
+| **Experimental** | `AURORA_BUILD_SHARED=ON` 的 C++ module DLL | 不承诺跨 DLL ABI；0.8.0 候选只支持静态库 |
 
 ## 2. 版本策略
 
@@ -26,6 +26,20 @@
 清理 BMI 并重新编译所有 C++ 模块与静态库调用方。模型声明移入 `aurora.models`，原来的 `aurora.ui` 与 `aurora` 均可访问这些类型。`Widget` 的虚函数表新增 `accessibility()`，自定义控件已有同名无参函数时需检查返回类型。`ServiceRegistry` 支持模板重载，取原成员函数地址时请指定签名。C ABI v2 和插件 ABI 1 相互独立，C++ 插件也要重编。
 
 检查应用是否依赖以下行为。表格编辑被模型拒绝时只发出 `editRejected`。UI 资源对未知属性、类型和无效数值进行校验。密码框不再提供明文 UIA 文本接口。插件宿主核对清单与 DLL 描述符，详见 [P19](63-P19-模块化与可扩展性计划.md)。
+
+### 从 0.7.2 升至 0.8.0
+
+P19 与 P24 的包号相同，需用提交和完整 SHA-256 区分。见[固定样本](../tests/fixtures/sdk-history.json)。0.8.0 延续 `SameMinorVersion`。对于使用 `0.7.0` 或 `0.7.2` 下限的工程，改为 `find_package(Aurora 0.8.0 CONFIG REQUIRED COMPONENTS aurora aurora_abi)`，按实际使用保留组件。在空构建目录重编全部模块、插件和消费者，禁止混用旧 BMI、目标文件与新静态库。
+
+| 核对项 | 迁移要求 |
+|---|---|
+| 入口和增量模型 | 保留 `aurora`、`aurora.core`、`aurora.ui`、`aurora.models` 和 `aurora.abi`。`commands` 是模块分区，经公开入口使用。旧模型仍可通知完整变化，增量事件和稳定行键按需接入 |
+| 聚合与布局 | `PropertyEntry` 的六个字段与 P19 相同。已增加控件状态、绑定与命令能力，二进制布局不作跨版本保证。优先具名成员访问 |
+| 回调 | 活动目标变化时重新路由命令，页面销毁释放属性绑定。由业务代码持有的信号连接使用 `ScopedConnection`，回调捕获的 UI 必须仍然存活 |
+| 资源与部署 | 既有表单使用同一语法。工具在编译前检查未知控件、属性与数值，请提供同一份 `.aurora.schema` 目录并重新编译表单。运行时显式注册工厂。UI 链接目标携带 Windows ICU 依赖 |
+| ABI | C ABI v2 和插件描述符 ABI 1 分别验证。旧 C ABI 源码可重编，未承诺任意既有 C++ DLL 可直接换库 |
+
+原始消费者的具体适用范围见[P25 测试矩阵](74-P25-验收报告.md)。遇到迁移问题可按[安装与恢复](07-ABI与发布.md)切回已验证的上一版。
 
 ## 3. C ABI
 
@@ -71,7 +85,7 @@
 ## 7. shared DLL
 
 - `AURORA_BUILD_SHARED=ON` 仅用于开发和 facade/ABI 实验；
-- 0.7.2 发布包只包含静态库；
+- 0.8.0 候选包只包含静态库；
 - 完整 UI C++ module 跨 DLL 导出不是 P17 目标；
 - 如有需要，后续以显式 `__declspec` 导出层重新设计。
 

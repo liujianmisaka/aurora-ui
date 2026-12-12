@@ -180,3 +180,7 @@ if (!aurora::abi::aurora_abi_compatible(2)) { /* reject */ }
 | 字素与混排 | `graphemeBoundaries`、`TextLayout`、`RichTextEditor::setParagraphs` | [文本偏移与单位](69-P22-文本与国际化.md) |
 | 接入设计工具 | `desktopRegistry` 需 `import aurora;`，`UiRegistry::exportSchema`、`discoverSchemas`、`UiDesigner::bindEvent`、`inspectWidgetTree` 在 UI 层 | [工具和目录](70-P23-设计器与开发工具.md) |
 | 缓存重复绘制 | `DisplayList::replay`、`PaintLayer::draw`、`Window::presentationInfo`、`Application::animationTimerActive` | [渲染与测量](71-P24-渲染与性能.md) |
+
+## P25 应用侧控件包
+
+[独立模块](../templates/controls/device.controls.ixx)通过 `Aurora::core` 和 `Aurora::ui` 链接。调用 `UiRegistry::registerType` 声明工厂和数值属性，用 `registerBinding` 注册数据写入与校验，再用 `exportSchema` 导出同源属性描述。[监控](../templates/monitor/main.cpp)和[设置](../templates/settings/main.cpp)分别配置 CMake，运行时共用这一套注册代码。工具只读取元数据。详见[构建、调试与迁移](../templates/README.md)。

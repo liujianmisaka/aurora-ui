@@ -11,9 +11,9 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **当前版本 `v0.8.0`（本地候选）**。P19 将模型独立为无界面组件，让应用通过公开接口扩展声明式 UI、无障碍行为与插件服务。参见 [P19 设计与用法](docs/63-P19-模块化与可扩展性计划.md)、[API 策略](docs/55-API稳定性与兼容策略.md)、[支持矩阵](docs/56-P17-支持矩阵.md)。
+> **当前版本 `v0.8.0`（本地候选）**。P25 提供可核对的库包和开发工具包、跨版本安装回退、两个复用同一控件的独立应用及 VS Code 集成。参见[无源码上手](templates/README.md)、[兼容策略](docs/55-API稳定性与兼容策略.md)、[支持矩阵](docs/56-P17-支持矩阵.md)和[P25 验收报告](docs/74-P25-验收报告.md)。
 
-开发分支进展见 [P20–P24 路线](docs/66-P20-P24-实施路线.md)与 [P20 数据、绑定和命令](docs/67-P20-数据与应用架构.md)、[P21 桌面控件与工作区](docs/68-P21-桌面控件与工作区.md)、[P22 文本与国际化](docs/69-P22-文本与国际化.md)、[P23 设计与工具](docs/70-P23-设计器与开发工具.md)、[P24 渲染与实测](docs/71-P24-渲染与性能.md)。
+前序设计见 [P20–P24 路线](docs/66-P20-P24-实施路线.md)与 [P20 数据、绑定和命令](docs/67-P20-数据与应用架构.md)、[P21 桌面控件与工作区](docs/68-P21-桌面控件与工作区.md)、[P22 文本与国际化](docs/69-P22-文本与国际化.md)、[P23 设计与工具](docs/70-P23-设计器与开发工具.md)、[P24 渲染与实测](docs/71-P24-渲染与性能.md)。
 
 ## 目录
 
@@ -130,7 +130,7 @@ int main() {
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> [P20 至 P24 本地验收](docs/72-P20-P24-本地验收报告.md)记录当前开发分支的 Debug、Release、安装包和待验收项。[P19 验收报告](docs/64-P19-验收报告.md)保留原有基线。运行 `scripts/library-gate.ps1` 后可在 `build/msvc-release/unit-results.log` 和 `ctest-results.xml` 查看当次结果。
+> [P20 至 P24 本地验收](docs/72-P20-P24-本地验收报告.md)保留上一阶段的 Debug、Release、安装包和待验收项。[P19 验收报告](docs/64-P19-验收报告.md)保留原有基线。运行 `scripts/library-gate.ps1` 后可在 `build/msvc-release/unit-results.log` 和 `ctest-results.xml` 查看当次结果。
 
 ## 环境要求
 
@@ -258,6 +258,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1
 ```
 
 ### 在自己的项目中使用
+
+已有交付物时，按[独立工具包说明](templates/README.md)解压同批次的 `aurora-ui-0.8.0-win64.zip` 和 `aurora-tools-0.8.0-win64.zip`。工具包包含最小窗口、监控、设置与共享控件源码。旧项目迁移时，先阅读[版本选择与回退](docs/07-ABI与发布.md)。
 
 安装后通过 `find_package(Aurora CONFIG)` 使用（推荐）：
 
@@ -560,7 +562,7 @@ aurora-ui/
 
 Aurora 的相对优势：真实 C++23 modules、无需第三方 UI 框架、Windows-only 专注、自绘主题/DPI 一致、源码透明、可回归的测试与安装消费者验证。
 
-在 [同机实测](docs/71-P24-渲染与性能.md)中，Aurora 的程序和所需框架文件合计最小，点击重绘时间介于 Qt 和 MFC 之间。高频变化内容的滚动耗时和进程私有内存仍是短板。参见[差距与适用边界](docs/09-Qt-MFC-差距.md)。
+在 [P25 同机复测](docs/74-P25-验收报告.md)中，Aurora 的程序和所需框架文件合计最小，点击重绘时间介于 Qt 和 MFC 之间。高频变化内容的滚动耗时和进程私有内存仍是短板。参见[差距与适用边界](docs/09-Qt-MFC-差距.md)。
 
 ## 设计约定
 
@@ -596,7 +598,7 @@ Aurora 的相对优势：真实 C++23 modules、无需第三方 UI 框架、Wind
 
 ## Roadmap
 
-已完成 [P20 至 P24](docs/66-P20-P24-实施路线.md) 的[本机验收](docs/72-P20-P24-本地验收报告.md)。下一阶段的 [P25 生产化与生态计划](docs/73-P25-生产化与生态计划.md)涵盖发布包核验、升级回退、控件复用与工具集成，当前处于规划阶段。下表保留早期里程碑。
+已完成 [P20 至 P24](docs/66-P20-P24-实施路线.md) 的[本机验收](docs/72-P20-P24-本地验收报告.md)。[P25 计划](docs/73-P25-生产化与生态计划.md)的本地工程结果、实机待验收项和交付物哈希见[验收记录](docs/74-P25-验收报告.md)。下表保留早期里程碑。
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
@@ -684,6 +686,7 @@ Aurora 的相对优势：真实 C++23 modules、无需第三方 UI 框架、Wind
 | [docs/71-P24-渲染与性能.md](docs/71-P24-渲染与性能.md) | 绘制与缓存、Aurora / Qt / MFC 本机实测 |
 | [docs/72-P20-P24-本地验收报告.md](docs/72-P20-P24-本地验收报告.md) | 五阶段本地验收、包哈希及待验收项 |
 | [docs/73-P25-生产化与生态计划.md](docs/73-P25-生产化与生态计划.md) | P25 规划、实施顺序、升级与工具链验收条件 |
+| [docs/74-P25-验收报告.md](docs/74-P25-验收报告.md) | 0.8.0 本地候选、升级、开发工具与性能实测 |
 
 ## 脚本
 
