@@ -2,7 +2,7 @@
   "name": "aurora-ui",
   "displayName": "Aurora UI",
   "description": "Language support and tools for Aurora UI .aurora.ui resources",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "aurora-ui",
   "engines": {
     "vscode": "^1.85.0"
@@ -38,6 +38,18 @@
       {
         "command": "aurora.compile",
         "title": "Aurora: Compile Current Form"
+      },
+      {
+        "command": "aurora.validateForm",
+        "title": "Aurora: Validate Form"
+      },
+      {
+        "command": "aurora.design",
+        "title": "Aurora: Open Designer"
+      },
+      {
+        "command": "aurora.restart",
+        "title": "Aurora: Restart Language Server"
       }
     ],
     "configuration": {
@@ -57,12 +69,50 @@
           "type": "string",
           "default": "",
           "description": "Path to resource_compiler.exe. Empty searches the workspace build directory and PATH."
+        },
+        "aurora.toolsDirectory": {
+          "type": "string",
+          "default": "",
+          "description": "Folder containing all four Aurora executables."
+        },
+        "aurora.schemaDirectory": {
+          "type": "string",
+          "default": "",
+          "description": "Shared .aurora.schema directory for all four tools."
+        },
+        "aurora.designerEditor.path": {
+          "type": "string",
+          "default": "",
+          "description": "Override the path to designer_editor.exe."
+        },
+        "aurora.resourceCompilerPath": {
+          "type": "string",
+          "default": "",
+          "description": "Legacy path. Prefer aurora.resourceCompiler.path."
         }
       }
-    }
+    },
+    "grammars": [
+      {
+        "language": "aurora-ui",
+        "scopeName": "source.aurora-ui",
+        "path": "./syntaxes/aurora-ui.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "aurora-ui",
+        "path": "./snippets/aurora-ui.json"
+      }
+    ]
   },
   "scripts": {
     "check": "node --check extension.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  }
 }

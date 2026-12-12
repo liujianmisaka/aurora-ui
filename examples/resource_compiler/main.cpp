@@ -25,13 +25,15 @@ int validateFile(const std::filesystem::path& input, const std::filesystem::path
         std::fprintf(stderr, "resource parse failed: %s\n", resource.error().message.c_str());
         return 1;
     }
+    auto registry = aurora::desktopRegistry();
     if (!schemas.empty()) {
-        auto registry = aurora::desktopRegistry();
         if (auto ok = registry.discoverSchemas(schemas); !ok) throw std::runtime_error(ok.error().message);
-        for (const auto& diag : registry.diagnostics(aurora::UiResource::serialize(resource->root()))) {
-            std::fprintf(stderr, "%d: %s\n", diag.line, diag.message.c_str());
-            if (diag.severity == "error") return 1;
-        }
+    }
+    std::ifstream stream(input, std::ios::binary);
+    const std::string source{std::istreambuf_iterator<char>(stream), {}};
+    for (const auto& diag : registry.diagnostics(source)) {
+        std::fprintf(stderr, "%d: %s\n", diag.line, diag.message.c_str());
+        if (diag.severity == "error") return 1;
     }
     std::printf("valid: %s (%s, %zu children)\n", input.string().c_str(),
                 resource->root().type.c_str(), resource->root().children.size());
@@ -70,17 +72,16 @@ int main(int argc, char** argv) {
         if (argc == 2 && std::string_view(argv[1]) == "--self-test") {
             return selfTest();
         }
-        if (argc == 5 && std::string_view(argv[1]) == "--validate" && std::string_view(argv[3]) == "--schema-dir")
-            return validateFile(argv[2], argv[4]);
-        if (argc == 3 && std::string_view(argv[1]) == "--validate") {
-            return validateFile(argv[2]);
-        }
-        if (argc == 3) {
+        const bool validate = argc >= 2 && std::string_view(argv[1]) == "--validate";
+        if ((argc == 3 || (argc == 5 && std::string_view(argv[3]) == "--schema-dir" && argv[4][0])) &&
+            (validate || !std::string_view(argv[1]).starts_with("--"))) {
+            const int status = validateFile(argv[validate ? 2 : 1], argc == 5 ? argv[4] : "");
+            if (status || validate) return status;
             return compileFile(argv[1], argv[2]);
         }
         std::fprintf(stderr,
-                     "usage: resource_compiler <input.aurora.ui> <output.auroraui>\n"
-                     "       resource_compiler --validate <input.aurora.ui>\n"
+                     "usage: resource_compiler <input.aurora.ui> <output.auroraui> [--schema-dir dir]\n"
+                     "       resource_compiler --validate <input.aurora.ui> [--schema-dir dir]\n"
                      "       resource_compiler --self-test\n");
         return 2;
     } catch (const std::exception& error) {

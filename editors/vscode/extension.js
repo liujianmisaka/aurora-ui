@@ -14,22 +14,42 @@ function workspaceRoot() {
     return folder ? folder.uri.fsPath : process.cwd();
 }
 
+function toolArguments() {
+    const configured = vscode.workspace.getConfiguration("aurora").get("schemaDirectory", "");
+    if (!configured) return [];
+    const folder = path.resolve(workspaceRoot(), configured);
+    if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory() ||
+        !fs.readdirSync(folder).some(entry => entry.endsWith(".aurora.schema"))) {
+        throw new Error("Generate .aurora.schema files in " + folder + " or fix aurora.schemaDirectory");
+    }
+    return ["--schema-dir", folder];
+}
+
 function resolveExecutable(configKey, name) {
-    const configured = vscode.workspace.getConfiguration("aurora").get(configKey, "");
-    if (configured && fs.existsSync(configured)) {
-        return configured;
-    }
-    const candidates = [
-        path.join(workspaceRoot(), "build", "msvc-release", "bin", name),
-        path.join(workspaceRoot(), "build", "msvc", "bin", name),
-        name
-    ];
-    for (const candidate of candidates) {
-        if (candidate === name || fs.existsSync(candidate)) {
-            return candidate;
+    const config = vscode.workspace.getConfiguration("aurora");
+    const legacy = configKey === "resourceCompiler.path" && config.get("resourceCompilerPath", "");
+    const configured = config.get(configKey, "") || legacy;
+    const folder = config.get("toolsDirectory", "");
+    const search = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
+    const candidates = [];
+    if (configured) {
+        candidates.push(path.resolve(workspaceRoot(), configured));
+        if (path.basename(configured) === configured) {
+            const file = path.extname(configured) ? configured : configured + ".exe";
+            candidates.push(...search.map(dir => path.join(dir, file)));
         }
+    } else if (folder) {
+        candidates.push(path.resolve(workspaceRoot(), folder, name));
+    } else {
+        for (const build of ["msvc-release","msvc"]) {
+            candidates.push(path.join(workspaceRoot(), "build", build, "bin", name));
+        }
+        candidates.push(path.resolve(__dirname, "../bin", name), ...search.map(dir => path.join(dir, name)));
     }
-    return name;
+    const exe = candidates.find(file => fs.existsSync(file) && fs.statSync(file).isFile());
+    if (!exe) throw new Error("Missing " + name + " at " + candidates.join(", ") +
+        ". Set aurora.toolsDirectory or aurora." + configKey + " and restart Aurora.");
+    return exe;
 }
 
 class LspClient {
@@ -45,11 +65,12 @@ class LspClient {
     }
 
     async start() {
-        this.process = cp.spawn(this.executable, [], {
+        this.process = cp.spawn(this.executable, toolArguments(), {
             stdio: ["pipe", "pipe", "pipe"],
             windowsHide: true
         });
         this.process.stdout.on("data", (chunk) => this.onData(chunk));
+        this.process.stdin.on("error", error => outputChannel.appendLine(error.message));
         this.process.stderr.on("data", (chunk) => {
             if (outputChannel) {
                 outputChannel.append(chunk.toString());
@@ -60,7 +81,7 @@ class LspClient {
                 this.onError(error);
             }
         });
-        this.process.on("exit", () => {
+        this.process.on("close", () => {
             this.ready = false;
             for (const [, pending] of this.pending) {
                 pending.reject(new Error("aurora_lsp exited"));
@@ -110,7 +131,14 @@ class LspClient {
     request(method, params) {
         const id = this.nextId++;
         return new Promise((resolve, reject) => {
-            this.pending.set(id, { resolve, reject });
+            const timeout = setTimeout(() => {
+                this.pending.delete(id);
+                reject(new Error("Timeout waiting for " + method));
+            }, 10000);
+            this.pending.set(id, {
+                resolve: value => { clearTimeout(timeout); resolve(value); },
+                reject: error => { clearTimeout(timeout); reject(error); }
+            });
             this.send({ jsonrpc: "2.0", id, method, params });
         });
     }
@@ -258,13 +286,50 @@ function formattingProvider() {
     };
 }
 
-function runTool(executable, args) {
-    const child = cp.spawn(executable, args, {
-        cwd: workspaceRoot(),
-        windowsHide: false
+function runTool(key, name, args) {
+    const exe = resolveExecutable(key, name);
+    const options = [...args, ...toolArguments()];
+    outputChannel.appendLine(exe + " " + options.join(" "));
+    return new Promise((resolve, reject) => {
+        const proc = cp.spawn(exe, options, {cwd: workspaceRoot(), windowsHide: true});
+        let errors = "";
+        proc.stdout.on("data", data => outputChannel.append(data.toString()));
+        proc.stderr.on("data", data => { errors += data.toString(); });
+        proc.on("error", reject);
+        proc.on("close", code => {
+            if (code === 0) resolve(true);
+            else reject(new Error(name + " exited " + code + " " + errors.trim()));
+        });
     });
-    child.on("error", (error) => vscode.window.showErrorMessage(`Aurora: ${error.message}`));
-    return child;
+}
+
+function report(error) {
+    outputChannel.appendLine(error.message);
+    vscode.window.showErrorMessage("Aurora UI " + error.message);
+    return false;
+}
+
+function validate(document) {
+    return runTool("resourceCompiler.path", "resource_compiler.exe", ["--validate", document.fileName]);
+}
+
+async function invoke(command, previewImage = false) {
+    const doc = activeDocument();
+    if (!doc || !doc.fileName.toLowerCase().endsWith(".aurora.ui")) return false;
+    try {
+        if (doc.isDirty && !(await doc.save())) return false;
+        const file = doc.fileName;
+        if (command === "validateForm") return await validate(doc);
+        if (command === "compile") {
+            await validate(doc);
+            return await runTool("resourceCompiler.path", "resource_compiler.exe",
+                [file, file.replace(/\.aurora\.ui$/i, ".auroraui")]);
+        }
+        const args = ["--form", file];
+        if (command === "design") return await runTool("designerEditor.path", "designer_editor.exe", args);
+        if (previewImage === true) args.push("--screenshot", file + ".preview.png");
+        return await runTool("designerPreview.path", "designer_preview.exe", args);
+    } catch (error) { return report(error); }
 }
 
 function activeDocument() {
@@ -276,20 +341,37 @@ function activeDocument() {
     return editor.document;
 }
 
+function openDocument(document) {
+    if (document.languageId === "aurora-ui" && client && client.ready) {
+        client.notify("textDocument/didOpen", {
+            textDocument: {uri: document.uri.toString(), languageId: document.languageId,
+                           version: document.version, text: document.getText()}
+        });
+    }
+}
+
 async function startClient() {
-    const executable = resolveExecutable("lsp.path", "aurora_lsp.exe");
-    client = new LspClient(executable);
-    client.onDiagnostics = publishDiagnostics;
-    client.onError = (error) => {
-        outputChannel.appendLine(`aurora_lsp error: ${error.message}`);
-        vscode.window.showErrorMessage(`Aurora LSP failed to start: ${error.message}`);
-    };
+    if (client) client.stop();
+    diagnostics.clear();
+    let instance;
     try {
-        await client.start();
-        outputChannel.appendLine(`aurora_lsp started: ${executable}`);
+        const executable = resolveExecutable("lsp.path", "aurora_lsp.exe");
+        instance = new LspClient(executable);
+        client = instance;
+        instance.onDiagnostics = params => {
+            if (client === instance) publishDiagnostics(params);
+        };
+        instance.onError = error => outputChannel.appendLine(error.message);
+        await instance.start();
+        if (instance !== client) return false;
+        outputChannel.appendLine("Started " + executable);
+        for (const document of vscode.workspace.textDocuments) openDocument(document);
+        return true;
     } catch (error) {
-        outputChannel.appendLine(`aurora_lsp initialize failed: ${error.message}`);
-        vscode.window.showErrorMessage(`Aurora LSP initialize failed: ${error.message}`);
+        if (instance !== client && instance) return false;
+        if (instance) instance.stop();
+        client = null;
+        return report(error);
     }
 }
 
@@ -297,21 +379,16 @@ function activate(context) {
     outputChannel = vscode.window.createOutputChannel("Aurora UI");
     diagnostics = vscode.languages.createDiagnosticCollection("aurora-ui");
     context.subscriptions.push(outputChannel, diagnostics);
-
-    startClient().then(() => {
-        for (const document of vscode.workspace.textDocuments) {
-            if (document.languageId === "aurora-ui" && client && client.ready) {
-                client.notify("textDocument/didOpen", {
-                    textDocument: {
-                        uri: document.uri.toString(),
-                        languageId: document.languageId,
-                        version: document.version,
-                        text: document.getText()
-                    }
-                });
-            }
-        }
-    });
+    context.subscriptions.push(vscode.commands.registerCommand("aurora.restart", startClient));
+    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(event => {
+        if (event.affectsConfiguration("aurora")) void startClient();
+    }));
+    context.subscriptions.push(vscode.workspace.onDidSaveTextDocument(doc => {
+        if (doc.languageId === "aurora-ui" && doc.uri.scheme === "file") validate(doc).catch(report);
+    }));
+    for (const command of ["preview", "compile", "design", "validateForm"]) {
+        context.subscriptions.push(vscode.commands.registerCommand("aurora." + command, arg => invoke(command, arg)));
+    }
 
     context.subscriptions.push(
         vscode.languages.registerCompletionItemProvider("aurora-ui", completionProvider(), "=", " "),
@@ -319,20 +396,12 @@ function activate(context) {
         vscode.languages.registerDocumentFormattingEditProvider("aurora-ui", formattingProvider())
     );
 
-    context.subscriptions.push(vscode.workspace.onDidOpenTextDocument((document) => {
-        if (document.languageId !== "aurora-ui" || !client || !client.ready) {
-            return;
-        }
-        client.notify("textDocument/didOpen", {
-            textDocument: {
-                uri: document.uri.toString(),
-                languageId: document.languageId,
-                version: document.version,
-                text: document.getText()
-            }
-        });
+    context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(openDocument));
+    context.subscriptions.push(vscode.workspace.onDidCloseTextDocument(doc => {
+        if (doc.languageId !== "aurora-ui") return;
+        diagnostics.delete(doc.uri);
+        if (client && client.ready) client.notify("textDocument/didClose", documentParams(doc));
     }));
-
     context.subscriptions.push(vscode.workspace.onDidChangeTextDocument((event) => {
         if (event.document.languageId !== "aurora-ui" || !client || !client.ready) {
             return;
@@ -346,33 +415,7 @@ function activate(context) {
         });
     }));
 
-    context.subscriptions.push(vscode.commands.registerCommand("aurora.preview", () => {
-        const document = activeDocument();
-        if (!document) {
-            return;
-        }
-        const executable = resolveExecutable("designerPreview.path", "designer_preview.exe");
-        outputChannel.appendLine(`Aurora preview: ${executable} --form ${document.fileName}`);
-        runTool(executable, ["--form", document.fileName]);
-    }));
-
-    context.subscriptions.push(vscode.commands.registerCommand("aurora.compile", () => {
-        const document = activeDocument();
-        if (!document) {
-            return;
-        }
-        const executable = resolveExecutable("resourceCompiler.path", "resource_compiler.exe");
-        const output = document.fileName.replace(/\.aurora\.ui$/i, ".auroraui");
-        outputChannel.appendLine(`Aurora compile: ${document.fileName} -> ${output}`);
-        const child = runTool(executable, [document.fileName, output]);
-        child.on("exit", (code) => {
-            if (code === 0) {
-                vscode.window.showInformationMessage(`Aurora: compiled ${path.basename(output)}`);
-            } else {
-                vscode.window.showErrorMessage(`Aurora compile failed (exit ${code})`);
-            }
-        });
-    }));
+    return startClient();
 }
 
 function deactivate() {

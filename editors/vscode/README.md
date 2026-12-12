@@ -1,57 +1,18 @@
-# Aurora UI VS Code extension
+# Aurora UI for VS Code
 
-Dependency-free VS Code extension for Aurora UI `.aurora.ui` resources.
+Use this extension alone in a trusted workspace. It includes the snippets and grammar from `tools/vscode-aurora`. Disable that older extension before switching. Existing `aurora.validateForm` commands, `aurora.schemaDirectory` and `aurora.resourceCompilerPath` continue to work. Compiled `.auroraui` files are binary. Edit the `.aurora.ui` sources.
 
-## Features
-
-- language registration (`aurora-ui`);
-- `aurora_lsp` JSON-RPC client:
-  - diagnostics;
-  - completion (node types + attribute context);
-  - hover;
-  - formatting;
-- commands:
-  - `Aurora: Preview Current Form` → `designer_preview.exe --form <file>`;
-  - `Aurora: Compile Current Form` → `resource_compiler.exe <file> <file>.auroraui`.
-
-## Setup
-
-1. Build Aurora UI (Release recommended):
-
-```powershell
-cmake --preset msvc-release
-cmake --build --preset msvc-release --target aurora_lsp designer_preview resource_compiler
-```
-
-2. Open this folder (`editors/vscode`) in VS Code.
-3. Press `F5` to launch an Extension Development Host, or package it:
-
-```powershell
-npm install -g @vscode/vsce
-vsce package
-```
-
-4. Open a `.aurora.ui` file.
-
-The extension auto-detects tools under:
-
-```text
-<workspace>/build/msvc-release/bin/
-<workspace>/build/msvc/bin/
-```
-
-or configure:
+For a tools ZIP opened at the kit root, build either device sample first. Add these workspace settings.
 
 ```json
 {
-  "aurora.lsp.path": "C:/path/to/aurora_lsp.exe",
-  "aurora.designerPreview.path": "C:/path/to/designer_preview.exe",
-  "aurora.resourceCompiler.path": "C:/path/to/resource_compiler.exe"
+  "aurora.toolsDirectory": "bin",
+  "aurora.schemaDirectory": "out/monitor/schema"
 }
 ```
 
-## Limitations
+For a source build use `build/msvc-release/bin`. A per-tool setting (`aurora.lsp.path`, `aurora.designerPreview.path`, `aurora.designerEditor.path` or `aurora.resourceCompiler.path`) takes precedence. An invalid override reports the attempted path. Clear it or select a valid executable. Use one workspace folder per configuration.
 
-- No semantic colors or go-to-definition in the editor client yet;
-- preview/compile tools must be built separately;
-- extension is a source tree component, not published to the Marketplace.
+Open a form to get diagnostics, completion, hover and formatting. Save validates using the configured compiler. **Validate Form**, **Preview Current Form**, **Open Designer** and **Compile Current Form** use the same schema directory. Compilation validates before writing the binary. **Restart Language Server** reloads metadata after rebuilding. Designer tools use placeholder controls. The application links the actual control factory.
+
+For local development use `code --extensionDevelopmentPath="$PWD/editors/vscode" .`. No npm dependencies are required. The archive contains the extension source. It has not been published to the Marketplace.

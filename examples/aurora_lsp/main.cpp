@@ -262,38 +262,28 @@ std::string completionPrefix(std::string_view text, int line, int character) {
     return std::string(line_text);
 }
 
-bool wantsAttributeCompletion(std::string_view text, int line, int character) {
-    if (line < 0 || character < 0) {
-        return false;
+std::string_view attributeOwner(std::string_view text, int line, int character) {
+    if (line < 0 || character < 0) return {};
+    while (line-- > 0) {
+        const auto next = text.find('\n');
+        if (next == text.npos) return {};
+        text.remove_prefix(next + 1);
     }
-    std::size_t start = 0;
-    for (int current = 0; current < line; ++current) {
-        const std::size_t next = text.find('\n', start);
-        if (next == std::string_view::npos) {
-            return false;
-        }
-        start = next + 1;
-    }
-    const std::size_t end = std::min(text.size(), start + static_cast<std::size_t>(character));
-    const std::string_view prefix = text.substr(start, end - start);
-    const std::string_view trimmed = prefix.substr(std::min(prefix.find_first_not_of(" \t"),
-                                                           prefix.size()));
-    if (trimmed.empty()) {
-        return false;
-    }
-    if (trimmed.find('=') != std::string_view::npos) {
-        return false;
-    }
-    const std::size_t space = trimmed.find(' ');
-    return space != std::string_view::npos;
+    auto before = text.substr(0, std::min(text.find('\n'), static_cast<std::size_t>(character)));
+    const auto start = before.find_first_not_of(" \t");
+    if (start == before.npos) return {};
+    before.remove_prefix(start);
+    const auto space = before.find_first_of(" \t");
+    if (space == before.npos || before.substr(before.find_last_of(" \t") + 1).contains('=')) return {};
+    return before.substr(0, space);
 }
 
-std::string attributeCompletionItems(const std::string& prefix) {
-    static const std::vector<std::string> attributes{
-        "name=", "text=", "x=", "y=", "width=", "height=", "title=", "font="};
+std::string attributeCompletionItems(const aurora::UiRegistry& registry, std::string_view type,
+                                     const std::string& prefix) {
     std::string result = "[";
     bool first = true;
-    for (const std::string& attribute : attributes) {
+    for (const auto& entry : registry.attributes(type)) {
+        const auto attribute = entry.first + "=";
         if (!prefix.empty() && !attribute.starts_with(prefix)) {
             continue;
         }
@@ -440,12 +430,11 @@ int runStdio(const aurora::UiRegistry& registry) {
                 documents.contains(uri)
                     ? completionPrefix(documents[uri], cursor_line, cursor_character)
                     : std::string{};
-            if (documents.contains(uri) &&
-                wantsAttributeCompletion(documents[uri], cursor_line, cursor_character)) {
-                sendResult(id, attributeCompletionItems(prefix));
-            } else {
-                sendResult(id, completionItems(registry, prefix));
-            }        } else if (method == "shutdown") {
+            const auto owner = documents.contains(uri)
+                ? attributeOwner(documents[uri], cursor_line, cursor_character) : std::string_view{};
+            sendResult(id, owner.empty() ? completionItems(registry, prefix)
+                                         : attributeCompletionItems(registry, owner, prefix));
+        } else if (method == "shutdown") {
             sendResult(id, "null");
         } else if (method == "exit") {
             return 0;

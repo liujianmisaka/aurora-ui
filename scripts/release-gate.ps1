@@ -87,6 +87,11 @@ Run-Step "development tools" {
 Run-Step "lsp smoke" {
     & (Join-Path $root "scripts/test-lsp.ps1") -Exe (Join-Path $buildDir "bin/aurora_lsp.exe")
 }
+Run-Step "extension static checks" { & "$PSScriptRoot/test-vscode-extension.ps1" }
+Run-Step "schema tools" {
+    $schema = (Get-Item "$root/tests/fixtures/designer/*.aurora.schema" | Select-Object -First 1).FullName
+    node "$PSScriptRoot/test-ui-tools.js" "$buildDir/bin" $schema "$root/templates" "$root/build"
+}
 if (-not $SkipInstall) {
     if (!$reference -or $Repackage) {
         $candidate = New-AuroraBatch $buildDir library $commit $null $reference

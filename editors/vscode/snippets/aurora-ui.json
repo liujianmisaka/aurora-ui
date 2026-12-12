@@ -1,0 +1,18 @@
+{
+  "Aurora form": {
+    "prefix": "aurora-form",
+    "body": [
+      "panel name=root title=\"${1:Form}\" width=640 height=420",
+      "  label text=\"${2:Name}\" x=24 y=24 width=120 height=24",
+      "  textbox text=\"\" x=150 y=24 width=240 height=28",
+      "  button text=\"${3:OK}\" x=150 y=64 width=100 height=32",
+      ""
+    ],
+    "description": "Aurora UI form skeleton"
+  },
+  "Aurora button": {
+    "prefix": "aurora-button",
+    "body": ["button text=\"${1:Button}\" x=${2:0} y=${3:0} width=${4:100} height=32"],
+    "description": "Aurora UI button"
+  }
+}

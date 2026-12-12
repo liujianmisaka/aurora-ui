@@ -816,6 +816,7 @@ int runSelfTest() {
 
 int run(int argc, char** argv) {
     auto registry = std::make_shared<aurora::UiRegistry>(aurora::desktopRegistry());
+    bool check = false;
     std::filesystem::path roundtrip;
     std::filesystem::path form_path = "designer-form.aurora.ui";
     for (int index = 1; index < argc; ++index) {
@@ -824,6 +825,8 @@ int run(int argc, char** argv) {
             form_path = argv[++index];
         } else if (argument == "--schema-dir" && index + 1 < argc) {
             if (auto ok = registry->discoverSchemas(argv[++index]); !ok) throw std::runtime_error(ok.error().message);
+        } else if (argument == "--check") {
+            check = true;
         } else if (argument == "--smoke-design" && index + 1 < argc) {
             roundtrip = argv[++index];
         } else if (argument == "--self-test") {
@@ -831,7 +834,15 @@ int run(int argc, char** argv) {
         }
     }
 
+    if (check && !std::filesystem::is_regular_file(form_path)) return 1;
     aurora::UiResource resource = loadOrCreate(form_path);
+    if (check) {
+        for (const auto& diag : registry->diagnostics(aurora::UiResource::serialize(resource.root()))) {
+            std::fprintf(stderr, "%d: %s\n", diag.line, diag.message.c_str());
+            if (diag.severity == "error") return 1;
+        }
+        return registry->build(resource.root()) ? 0 : 1;
+    }
     std::vector<aurora::UiDesigner> documents;
     std::vector<std::filesystem::path> document_paths;
     std::vector<std::string> document_titles;

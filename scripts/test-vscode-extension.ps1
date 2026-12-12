@@ -30,6 +30,13 @@ const commands = pkg.contributes.commands.map(c => c.command);
 if (!commands.includes('aurora.preview') || !commands.includes('aurora.compile')) {
     throw new Error('missing aurora.preview/aurora.compile');
 }
+for (const id of ['aurora.validateForm', 'aurora.design', 'aurora.restart']) {
+    if (!commands.includes(id)) throw new Error('missing command ' + id);
+}
+const props = pkg.contributes.configuration.properties;
+for (const setting of ['schemaDirectory','toolsDirectory','resourceCompilerPath','designerEditor.path']) {
+    if (!props['aurora.' + setting]) throw new Error('missing setting ' + setting);
+}
 console.log('vscode extension static check ok');
 "@ $dir
 if ($LASTEXITCODE -ne 0) { throw "extension static check failed" }

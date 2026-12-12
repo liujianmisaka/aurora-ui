@@ -1,0 +1,21 @@
+{
+  "scopeName": "source.aurora-ui",
+  "patterns": [
+    {
+      "match": "^\\s*#.*$",
+      "name": "comment.line.number-sign.aurora-ui"
+    },
+    {
+      "match": "^\\s*[A-Za-z_][\\w-]*\\b",
+      "name": "keyword.control.aurora-ui"
+    },
+    {
+      "match": "\\b[A-Za-z_][\\w-]*\\s*=",
+      "name": "variable.other.property.aurora-ui"
+    },
+    {
+      "match": "\"([^\"\\\\]|\\\\.)*\"",
+      "name": "string.quoted.double.aurora-ui"
+    }
+  ]
+}
