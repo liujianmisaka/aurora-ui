@@ -9,6 +9,7 @@
 |---|---|---|
 | facade | `import aurora;` | Stable |
 | core | `import aurora.core;` | Stable |
+| models | `import aurora.models;` | Stable |
 | ui | `import aurora.ui;` | Stable |
 | network | `import aurora.network;` | Preview |
 | data | `import aurora.data;` | Preview |
@@ -76,7 +77,7 @@ int main() {
 
 模型与树表：
 
-- `ItemModel`、`SortFilterProxyModel`；
+- `ItemModel`、`SortFilterProxyModel`、`ItemSelectionModel`、`asItemModel`、`asTableModel`；
 - `TableModel`、`FilteredTableModel`、`PagedTableModel`、`TableView`；
 - `TreeNode`、`TreeView`。
 
@@ -157,3 +158,15 @@ if (!aurora::abi::aurora_abi_compatible(2)) { /* reject */ }
 ```
 
 并人工评审 `cmake/api-baseline.txt` diff。
+
+## P19 扩展接口
+
+| 需求 | 入口 | 最小示例或回归 |
+|---|---|---|
+| 无窗口处理表格 | `Aurora::models`、`ItemSelectionModel` | [模型消费](../tests/consumer_models/main.cpp) |
+| 注册 UI 节点及属性 | `UiRegistry::registerType`、`UiDesigner` | [控件消费](../tests/consumer_extensions/main.cpp) |
+| 向 UIA 提供操作 | `Widget::accessibility()`、`AccessibleInfo`、`AccessibleRange` | [真实 UIA 客户端](../tests/test_uia.cpp) |
+| 查询呈现结果与回退 | `Window::setPresentationBackend`、`presentationInfo`、`resetPresentationResources` | [窗口测试](../tests/test_window.cpp) |
+| 限定服务生命周期 | `Plugin::services()`、`ServiceRegistry::registerService<T>`、`resolve<T>` | [插件测试](../tests/test_settings.cpp) |
+
+[设计、用法和兼容边界](63-P19-模块化与可扩展性计划.md)列出了回调的有效期、通知顺序和失败行为。

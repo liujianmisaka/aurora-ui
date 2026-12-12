@@ -32,52 +32,11 @@ Windows SDK，并把 include/lib 搜索路径显式传给编译/链接命令；�
 
 ## 3. 模块架构
 
-```text
-src/aurora.ixx                 聚合入口：export module aurora; export import :core; ...
-src/core/*.cpp                  module aurora; import std; 实现单元
-src/paint/*.cpp
-src/theme/*.cpp
-src/layout/*.cpp
-src/widgets/*.cpp
-src/app/*.cpp
-src/detail/native.cpp
-src/internal.ixx                 私有分区 aurora:internal（Win32/GDI+ 实现辅助）
-```
-
-命名/收集约定：
-
-- 模块接口/分区统一使用 **`.ixx`**：`src/aurora.ixx`（公共接口）+ `src/internal.ixx`（私有分区）；
-- 模块实现文件统一使用 **`.cpp`**（共 40 个）；
-- CMake 不写死文件名，按后缀收集：
-  `src/**/*.ixx` → `FILE_SET CXX_MODULES`，`src/**/*.cpp` → 静态库源文件；
-- `tests/check_module_layers.cmake` 会拒绝 `.cppm`/`.hpp`，检查 `.ixx` 接口/分区与 36 个 `.cpp` 实现单元。
-
-实现单元首部：
-
-```cpp
-module;
-
-#include <windows.h>                 // Win32/GDI+ 在 GMF
-#include <objidl.h>
-#include <gdiplus.h>
-
-module aurora;
-
-import std;
-import :internal;                    // 私有分区
-```
-
-消费者：
-
-```cpp
-#include <windows.h>
-import std;
-import aurora;
-```
-
-- 单元测试、示例、benchmark 全部使用 `import std; import aurora;`。
-- `src/aurora.ixx` 是公共 API 的 source of truth；`src/internal.ixx` 是私有分区；仓库无 `.hpp`。
-- `tests/check_module_layers.cmake` 检查 36 个实现单元的 `module aurora; import std;` 结构。
+- `src/aurora.ixx` 聚合组件。`src/aurora.core.ixx`、`src/models.ixx` 和 `src/aurora.ui.ixx` 分别是基础、模型和 UI 的主接口。`src/abi/abi.ixx` 单独提供 C ABI。
+- CMake 显式列出公开模块，按目录收集 `.cpp` 与 `src/detail/*.ixx`。新建公开接口时更新目标文件集和重导出声明。私有分区使用独立的 PRIVATE 文件集。
+- 实现单元声明所属模块，如 `module aurora.ui;`。用 `import std;` 和所需的分区。必须使用原生头时，在全局模块片段中引入。参见 [窗口呈现](../src/paint/presentation.cpp) 和 [控件绘制](../src/widgets/text_box_render.cpp)。
+- 外部项目只导入主模块，使用 `find_package(Aurora CONFIG REQUIRED COMPONENTS models)` 和 `Aurora::models` 即可单独编译模型示例。完整用法见 [示例工程](../tests/consumer_models/CMakeLists.txt)。
+- 运行 `ctest --preset msvc -R aurora_module_layers` 和 `python scripts/architecture.py` 核对模块归属、依赖方向和平台边界。
 
 ## 4. 两套预设
 
@@ -137,7 +96,7 @@ ctest --preset msvc
   VS 生成器构建目录；删除对应 `build/<preset>` 后重配置。
 - **IntelliSense 报 `module 'aurora' not found`**：clangd 无法读取 MSVC BMI；
   可先继续用 `compile_commands` 做头文件/符号索引，完整模块语义需要 MSVC 工具链。
-- **无头文件**：公共 API 在 `src/aurora.ixx`，内部辅助在 `src/internal.ixx`，测试宏在 `tests/aurora_test.inc`。
+- **无头文件**：公共 API 在 `src/aurora.ixx`，内部辅助在 `src/detail/`，测试宏在 `tests/aurora_test.inc`。
 
 ## 7. 与 GCC 16.2 的关系
 

@@ -6,20 +6,26 @@
 
 | 级别 | 范围 | 承诺 |
 |---|---|---|
-| **Stable** | `aurora.core`、`aurora.ui`、`aurora.abi` 的公开 API | 0.7.x 内保持源码兼容，跨 MINOR 请核对迁移说明 |
+| **Stable** | `aurora.core`、`aurora.models`、`aurora.ui`、`aurora.abi` 的公开 API | 0.7.x 内保持源码兼容，跨 MINOR 请核对迁移说明 |
 | **Preview** | `aurora.network` / `aurora.data` / `aurora.media` / `aurora.com` / `aurora.webview` | 可能随 MINOR 调整；文档标注 Preview |
-| **Internal** | `aurora.ui:internal`、`detail` 命名空间、未导出符号、`.cpp` 实现 | 不承诺；消费者不得使用 |
-| **Experimental** | `AURORA_BUILD_SHARED=ON` 的 C++ module DLL | 不承诺跨 DLL ABI；0.7.1 只支持静态库 |
+| **Internal** | `src/detail/*.ixx`、`detail` 命名空间、未导出符号、`.cpp` 实现 | 不承诺；消费者不得使用 |
+| **Experimental** | `AURORA_BUILD_SHARED=ON` 的 C++ module DLL | 不承诺跨 DLL ABI；0.7.2 只支持静态库 |
 
 ## 2. 版本策略
 
-0.x 阶段以同一 MINOR 为源码兼容范围。PATCH 修正实现和行为，跨 MINOR 检查迁移说明。`SameMinorVersion` 接受同一主次版本、不低于请求版本的包。0.7.1 可消费 0.7.0 的示例，拒绝 0.6.0 版本请求。尚未做出 1.0 的二进制兼容承诺。
+0.x 阶段以同一 MINOR 为源码兼容范围。PATCH 修正实现和行为，跨 MINOR 检查迁移说明。`SameMinorVersion` 接受同一主次版本、不低于请求版本的包。0.7.2 可消费 0.7.0 的示例，拒绝 0.6.0 版本请求。尚未做出 1.0 的二进制兼容承诺。
 
 ### 从 0.6.0 和 0.7.0 升级
 
 0.6.0 的 `PropertyEntry` 只有 `category`、`name`、`value` 三个成员。0.7.0 增加 `key`、`read_only`、`choices`。原三字段聚合初始化可继续使用。三变量结构化绑定 `auto& [category, name, value] = entry;` 无法编译，请改成 `entry.category`、`entry.name`、`entry.value`，避免绑定字段数量。
 
 0.7.1 保留公开方法签名、组件名及 C ABI v2。`Widget`、`DocumentView`、`TableView` 与 `TabView` 的私有状态有变化，`Toast` 覆盖既有虚函数以处理释放和键盘事件。升级时清理旧 BMI，重新编译所有 C++ 调用方并链接同一套静态库。旧 C++ 对象文件不能与新布局混用。原先按下即生效的 Toast 操作现在要求在操作区内释放，拖出会取消。
+
+### 从 0.7.1 升级
+
+清理 BMI 并重新编译所有 C++ 模块与静态库调用方。模型声明移入 `aurora.models`，原来的 `aurora.ui` 与 `aurora` 均可访问这些类型。`Widget` 的虚函数表新增 `accessibility()`，自定义控件已有同名无参函数时需检查返回类型。`ServiceRegistry` 支持模板重载，取原成员函数地址时请指定签名。C ABI v2 和插件 ABI 1 相互独立，C++ 插件也要重编。
+
+检查应用是否依赖以下行为。表格编辑被模型拒绝时只发出 `editRejected`。UI 资源对未知属性、类型和无效数值进行校验。密码框不再提供明文 UIA 文本接口。插件宿主核对清单与 DLL 描述符，详见 [P19](63-P19-模块化与可扩展性计划.md)。
 
 ## 3. C ABI
 
@@ -59,14 +65,13 @@
 ## 6. 消费者边界
 
 - 只通过 `import aurora;`、`import aurora.<component>;`、`import aurora.abi;` 使用；
-- 不得 `import :internal`；
-- 不得依赖 `src/internal.ixx` 中的类型；
+- 不导入框架私有分区，也不依赖 `src/detail` 下的实现类型。
 - 不得依赖安装目录的 `.cpp` 或私有实现。
 
 ## 7. shared DLL
 
 - `AURORA_BUILD_SHARED=ON` 仅用于开发和 facade/ABI 实验；
-- 0.7.1 发布包只包含静态库；
+- 0.7.2 发布包只包含静态库；
 - 完整 UI C++ module 跨 DLL 导出不是 P17 目标；
 - 如有需要，后续以显式 `__declspec` 导出层重新设计。
 
