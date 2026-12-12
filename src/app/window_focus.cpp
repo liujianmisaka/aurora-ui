@@ -29,12 +29,11 @@ void Window::updateImeWindows() {
     composition.ptCurrentPos = client_point;
     ::ImmSetCompositionWindow(context, &composition);
 
-    POINT screen_point = client_point;
-    ::ClientToScreen(impl_->hwnd, &screen_point);
+    // Both IMM positions are relative to the client origin.
     CANDIDATEFORM candidate{};
     candidate.dwIndex = 0;
     candidate.dwStyle = CFS_CANDIDATEPOS;
-    candidate.ptCurrentPos = screen_point;
+    candidate.ptCurrentPos = client_point;
     ::ImmSetCandidateWindow(context, &candidate);
     ::ImmReleaseContext(impl_->hwnd, context);
 }

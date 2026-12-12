@@ -197,6 +197,14 @@ void TextBox::keyPressEvent(KeyEvent& event) {
     }
     const bool shift = hasModifier(event.modifiers(), Modifier::Shift);
     const bool control = hasModifier(event.modifiers(), Modifier::Control);
+    if ((event.key() == Key::Left || event.key() == Key::Right) && !password_ && detail::needsBidi(text_)) {
+        TextLayout layout(text(), font(), 1000000.f);
+        if (layout.valid()) {
+            setCaret(layout.visualNeighbor(caret_, event.key() == Key::Right), shift);
+            event.accept();
+            return;
+        }
+    }
 
     switch (event.key()) {
         case Key::Left:

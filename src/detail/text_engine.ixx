@@ -21,6 +21,8 @@ public:
     [[nodiscard]] bool draw(void* native_dc, std::array<float, 6> transform, Rect clip,
                             Rect bounds, std::string_view utf8_text, const Font& font,
                             Color color, TextAlignment alignment, bool wrap, bool ellipsis);
+    bool drawLayout(void* native_dc, std::array<float, 6> transform, Rect clip, Point origin,
+                    void* layout, Color color, std::span<const TextStyleRange> styles);
     [[nodiscard]] bool fillRect(void* native_dc, std::array<float, 6> transform, Rect clip,
                                 Rect rect, Color color);
     [[nodiscard]] bool drawRect(void* native_dc, std::array<float, 6> transform, Rect clip,

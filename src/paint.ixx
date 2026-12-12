@@ -328,6 +328,37 @@ private:
 
 
 
+// Layout indices are UTF-16 code units, like the plain text editors.
+// Selection endpoints and hits are snapped to extended grapheme boundaries.
+struct TextStyleRange {
+    int start = 0;
+    int length = 0;
+    bool bold = false;
+    bool italic = false;
+    std::optional<Color> color;
+};
+
+class TextLayout {
+public:
+    TextLayout(std::string_view text, const Font& font, float width,
+               TextDirection direction = TextDirection::Auto, bool wrap = false,
+               TextHAlign alignment = TextHAlign::Left, std::span<const TextStyleRange> styles = {});
+    [[nodiscard]] bool valid() const noexcept;
+    [[nodiscard]] Size size() const noexcept;
+    [[nodiscard]] std::string family() const;
+    [[nodiscard]] bool systemFallback() const noexcept;
+    [[nodiscard]] int hitTest(Point local) const;
+    [[nodiscard]] Rect caretRect(int offset) const;
+    [[nodiscard]] int visualNeighbor(int offset, bool right) const;
+    [[nodiscard]] std::vector<Rect> selectionRects(int start, int end) const;
+private:
+    friend class Painter;
+    struct Impl;
+    std::shared_ptr<Impl> impl_;
+    [[nodiscard]] void* native() const;
+    [[nodiscard]] std::span<const TextStyleRange> styles() const;
+};
+
 // Immediate-mode drawing surface handed to Widget::paintEvent(). Coordinates
 
 // are in DIPs and relative to the receiving widget. The clip stack is managed
@@ -395,6 +426,8 @@ public:
     void drawPath(const Path& path, Color color, float width = 1.0f);
 
 
+
+    bool drawLayout(Point origin, const TextLayout& layout, Color color);
 
     // Text. `ellipsis` only applies when wrapping is disabled.
 

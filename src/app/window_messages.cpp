@@ -177,6 +177,7 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
             }
             paintNative(dc);
             ::EndPaint(hwnd, &paint);
+            if (impl_->focus_widget && impl_->focus_widget->wantsImeInput()) updateImeWindows();
             return 0;
         }
         case WM_ERASEBKGND:

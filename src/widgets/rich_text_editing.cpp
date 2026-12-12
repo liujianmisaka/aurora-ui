@@ -50,7 +50,11 @@ bool RichTextEditor::findText(std::string_view needle, bool match_case) {
     for (std::size_t index = 0; index + needle.size() <= flattened.size(); ++index) {
         const std::string_view candidate =
             std::string_view(flattened).substr(index, needle.size());
-        if (match_case ? candidate == needle : equalsIgnoreCase(candidate, needle)) {
+        const int first = static_cast<int>(index);
+        const int last = first + static_cast<int>(needle.size());
+        if ((match_case ? candidate == needle : equalsIgnoreCase(candidate, needle)) &&
+            detail::utf8ClusterStart(flattened, first) == first &&
+            detail::utf8ClusterStart(flattened, last) == last) {
             found = index;
             break;
         }
@@ -77,7 +81,11 @@ bool RichTextEditor::findNext(bool match_case) {
          ++index) {
         const std::string_view candidate = std::string_view(flattened).substr(
             static_cast<std::size_t>(index), needle.size());
-        if (match_case ? candidate == needle : equalsIgnoreCase(candidate, needle)) {
+        const int first = static_cast<int>(index);
+        const int last = first + static_cast<int>(needle.size());
+        if ((match_case ? candidate == needle : equalsIgnoreCase(candidate, needle)) &&
+            detail::utf8ClusterStart(flattened, first) == first &&
+            detail::utf8ClusterStart(flattened, last) == last) {
             setSelectionRange(index, index + static_cast<int>(needle.size()));
             return true;
         }

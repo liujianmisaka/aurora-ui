@@ -100,11 +100,15 @@ Rect TextArea::caretRect() const {
                                                   : textLineHeight(font()));
     const std::wstring& line = lineAt(caret_line_);
     const int column = std::clamp(caret_column_, 0, static_cast<int>(line.size()));
-    const Size prefix = measureText(wideToUtf8(line.substr(0, static_cast<std::size_t>(column))),
-                                    font());
-    const float x = effectiveDirection() == TextDirection::RightToLeft
-                        ? area.x + area.width - 8.0f - prefix.width
-                        : area.x + 8.0f + prefix.width;
+    const bool rtl = effectiveDirection() == TextDirection::RightToLeft;
+    const float width = std::max(1.f, area.width - 16.f);
+    TextLayout layout(wideToUtf8(line), font(), width, effectiveDirection(), false,
+                      rtl ? TextHAlign::Right : TextHAlign::Left);
+    float x = area.x + 8.f + layout.caretRect(column).x;
+    if (!composition_.empty()) {
+        TextLayout input(composition(), font(), width);
+        x += input.caretRect(composition_cursor_).x - (rtl ? input.size().width : 0.f);
+    }
     return {x, area.y + 8.0f + static_cast<float>(caret_line_ - scroll_line_) * line_height,
             2.0f, line_height};
 }
@@ -214,46 +218,34 @@ void TextArea::paintEvent(PaintEvent& event) {
     }
 
     const int last = std::min(lineCount(), scroll_line_ + visible);
-    const bool right_to_left = effectiveDirection() == TextDirection::RightToLeft;
+    const auto direction = effectiveDirection();
+    const bool right_to_left = direction == TextDirection::RightToLeft;
     const TextHAlign line_alignment = right_to_left ? TextHAlign::Right : TextHAlign::Left;
     for (int line = scroll_line_; line < last; ++line) {
         const float y = text_area.y + static_cast<float>(line - scroll_line_) * line_height;
         const std::wstring& content = lineAt(line);
-        if (!content.empty()) {
-            painter.drawText({text_area.x, y, text_area.width, line_height},
-                             wideToUtf8(content), font(), text_color,
+        if (content.empty()) continue;
+        const auto utf8 = wideToUtf8(content);
+        const TextLayout layout(utf8, font(), text_area.width, direction, false, line_alignment);
+        if (!painter.drawLayout({text_area.x, y}, layout, text_color)) {
+            painter.drawText({text_area.x, y, text_area.width, line_height}, utf8, font(), text_color,
                              TextAlignment{line_alignment, TextVAlign::Middle}, false, false);
         }
     }
 
     if (hasFocus() && isEnabled() && !read_only_) {
-        const std::wstring& line = lineAt(caret_line_);
-        const int column = std::clamp(caret_column_, 0, static_cast<int>(line.size()));
-        const float prefix_width =
-            painter.measureText(wideToUtf8(line.substr(0, static_cast<std::size_t>(column))), font())
-                .width;
-        const float caret_x = right_to_left ? text_area.right() - prefix_width
-                                            : text_area.x + prefix_width;
-        const float caret_y =
-            text_area.y + static_cast<float>(caret_line_ - scroll_line_) * line_height;
+        const auto caret = caretRect();
+        const auto base = boundsInWindow();
+        const float x = caret.x - base.x;
+        const float y = caret.y - base.y;
         if (!composition_.empty()) {
-            const std::string composition_text = wideToUtf8(composition_);
-            const Size composition_size = painter.measureText(composition_text, font());
-            const Rect composition_rect =
-                right_to_left
-                    ? Rect{caret_x - composition_size.width, caret_y, composition_size.width,
-                           line_height}
-                    : Rect{caret_x, caret_y, text_area.right() - caret_x, line_height};
-            painter.drawText(composition_rect, composition_text, font(),
-                             current_theme.palette.accent,
-                             TextAlignment{line_alignment, TextVAlign::Middle}, false, false);
-            painter.drawLine({composition_rect.x, caret_y + line_height - 1.0f},
-                             {composition_rect.x + composition_size.width,
-                              caret_y + line_height - 1.0f},
+            TextLayout input(composition(), font(), text_area.width);
+            const float origin = x - input.caretRect(composition_cursor_).x;
+            painter.drawLayout({origin, y}, input, current_theme.palette.accent);
+            painter.drawLine({origin, y + line_height - 1}, {origin + input.size().width, y + line_height - 1},
                              current_theme.palette.accent);
         }
-        painter.drawLine({caret_x, caret_y}, {caret_x, caret_y + line_height},
-                         current_theme.palette.text, 1.5f);
+        painter.drawLine({x, y}, {x, y + line_height}, current_theme.palette.text, 1.5f);
     }
     painter.restore();
 }
@@ -269,27 +261,11 @@ void TextArea::mousePressEvent(MouseEvent& event) {
     const int line = std::clamp(scroll_line_ + static_cast<int>((event.position().y - area.y) / line_height),
                                 0, std::max(0, lineCount() - 1));
     const std::wstring& content = lineAt(line);
-    const float target_x = effectiveDirection() == TextDirection::RightToLeft
-                               ? area.right() - event.position().x
-                               : event.position().x - area.x;
-    const auto prefixWidth = [&](int end) {
-        return measureText(wideToUtf8(std::wstring_view(content).substr(
-                               0, static_cast<std::size_t>(end))), font()).width;
-    };
-    int low = 0;
-    int high = static_cast<int>(content.size());
-    while (low < high) {
-        int middle = clusterStart(content, low + (high - low + 1) / 2);
-        if (middle == low) middle = nextGrapheme(content, low);
-        if (prefixWidth(middle) <= target_x) {
-            low = middle;
-        } else {
-            high = previousGrapheme(content, middle);
-        }
-    }
-    const int next = nextGrapheme(content, low);
-    const int column = next != low &&
-        std::abs(prefixWidth(next) - target_x) < std::abs(prefixWidth(low) - target_x) ? next : low;
+    const auto direction = effectiveDirection();
+    const bool rtl = direction == TextDirection::RightToLeft;
+    TextLayout layout(wideToUtf8(content), font(), std::max(1.f, area.width), direction, false,
+                      rtl ? TextHAlign::Right : TextHAlign::Left);
+    const int column = layout.hitTest({event.position().x - area.x, 0.5f * line_height});
     setCursorPosition(line, column);
     event.accept();
 }
@@ -318,6 +294,22 @@ void TextArea::keyPressEvent(KeyEvent& event) {
         }
     }
     const std::wstring& current = lineAt(caret_line_);
+    if ((event.key() == Key::Left || event.key() == Key::Right) && detail::needsBidi(current)) {
+        const auto direction = effectiveDirection();
+        const bool rtl = direction == TextDirection::RightToLeft;
+        const bool right = event.key() == Key::Right;
+        TextLayout layout(wideToUtf8(current), font(), std::max(1.f, rect().width - 16.f),
+                          direction, false, rtl ? TextHAlign::Right : TextHAlign::Left);
+        if (layout.valid()) {
+            const int next = layout.visualNeighbor(caret_column_, right);
+            if (next != caret_column_) setCursorPosition(caret_line_, next);
+            else if (right != rtl && caret_line_ + 1 < lineCount()) setCursorPosition(caret_line_ + 1, 0);
+            else if (right == rtl && caret_line_ > 0)
+                setCursorPosition(caret_line_ - 1, static_cast<int>(lineAt(caret_line_ - 1).size()));
+            event.accept();
+            return;
+        }
+    }
     switch (event.key()) {
         case Key::Left:
             if (caret_column_ > 0) {

@@ -306,6 +306,29 @@ bool TextEngine::draw(void* native_dc, std::array<float, 6> transform, Rect clip
     return SUCCEEDED(draw_result);
 }
 
+bool TextEngine::drawLayout(void* native_dc, std::array<float, 6> transform, Rect clip, Point origin,
+                            void* native_layout, Color color, std::span<const TextStyleRange> styles) {
+    if (!native_layout || !beginD2D(native_dc, transform, clip)) return false;
+    auto* layout = static_cast<IDWriteTextLayout*>(native_layout);
+    const auto rgba = [](Color c) {
+        return D2D1::ColorF(c.r / 255.f, c.g / 255.f, c.b / 255.f, c.a / 255.f);
+    };
+    for (const auto& run : styles) {
+        if (!run.color) continue;
+        ID2D1SolidColorBrush* brush = nullptr;
+        if (SUCCEEDED(impl_->dc_target->CreateSolidColorBrush(rgba(*run.color), &brush))) {
+            layout->SetDrawingEffect(brush, {static_cast<UINT32>(run.start), static_cast<UINT32>(run.length)});
+            brush->Release();
+        }
+    }
+    impl_->brush->SetColor(rgba(color));
+    impl_->dc_target->DrawTextLayout(D2D1::Point2F(origin.x, origin.y), layout, impl_->brush,
+                                     D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+    // Drop all target-bound brushes, including on device loss.
+    if (!styles.empty()) layout->SetDrawingEffect(nullptr, {0, std::numeric_limits<UINT32>::max()});
+    return endD2D();
+}
+
 bool TextEngine::beginD2D(void* native_dc, std::array<float, 6> transform, Rect clip) {
     if (!available() || impl_->dc_target == nullptr || impl_->brush == nullptr ||
         native_dc == nullptr) {

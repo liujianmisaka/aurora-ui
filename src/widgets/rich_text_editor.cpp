@@ -128,6 +128,7 @@ void RichTextEditor::setCaret(Position position, bool extend_selection) {
 }
 
 RichTextEditor::Position RichTextEditor::hitPosition(Point local_position) const {
+    if (auto hit = hitParagraph(local_position)) return positionAt(*hit);
     if (runs_.empty()) {
         return {0, 0};
     }
@@ -245,6 +246,7 @@ void RichTextEditor::paintEvent(PaintEvent& event) {
     painter.drawRoundedRect(area, current_theme.metrics.controlRadius,
                             hasFocus() ? current_theme.palette.accent
                                        : current_theme.palette.border);
+    if (paintParagraphs(painter)) return;
     const std::string flat = text();
     const std::vector<RichSegment> segments = buildSegments(runs_);
     const std::vector<std::pair<int, int>> lines = buildLines(flat);
@@ -523,6 +525,14 @@ void RichTextEditor::keyPressEvent(KeyEvent& event) {
         if (event.key() == Key::A) { selectAll(); event.accept(); }
         return;
     }
+    if ((event.key() == Key::Left || event.key() == Key::Right) && (!hasSelection() || shift) &&
+        detail::needsBidi(utf8ToWide(flat))) {
+        if (const auto next = visualNeighbor(cursor, event.key() == Key::Right)) {
+            setCaret(positionAt(*next), shift);
+            event.accept();
+            return;
+        }
+    }
     switch (event.key()) {
         case Key::Enter:
             insertText("\n");
@@ -539,7 +549,7 @@ void RichTextEditor::keyPressEvent(KeyEvent& event) {
             const auto [target_start, target_end] =
                 lines[static_cast<std::size_t>(target_line)];
             const int target = target_start + std::min(column, target_end - target_start);
-            setCaret(positionAt(target), hasModifier(event.modifiers(), Modifier::Shift));
+            setCaret(positionAt(target), shift);
             break;
         }
         case Key::Left:

@@ -2,7 +2,7 @@
 
 > 自研 Windows 桌面 UI 库 · **C++23** · **C++ modules** · **Win32 + GDI+** · 静态库 · **MIT**
 
-Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt**（Widget 树、布局、信号槽、主题、DPI）与 **MFC**（Win32 消息驱动），常用控件自绘，不依赖 Qt / MFC / .NET / Direct2D。
+Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt**（Widget 树、布局、信号槽、主题、DPI）与 **MFC**（Win32 消息驱动），常用控件自绘，不依赖 Qt / MFC / .NET。文本编辑使用 Windows 系统 ICU、DirectWrite 与 Direct2D。
 
 - **C++23 模块**。应用可用 `import aurora;`，也可按需链接 core、models、ui、network、data、media、com、webview。编写自定义控件可以直接继承 `Widget` 并注册到应用自己的 `UiRegistry`。
 - **MSVC 19.51 + Ninja + import std**：真实 module 接口/实现单元与标准库模块；`/std:c++latest`、`/W4 /WX`。另外提供 `compile-commands` preset（clang-cl）生成 `compile_commands.json` 供编辑器智能提示。
@@ -13,7 +13,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 
 > **当前版本 `v0.7.2`**。P19 将模型独立为无界面组件，让应用通过公开接口扩展声明式 UI、无障碍行为与插件服务。参见 [P19 设计与用法](docs/63-P19-模块化与可扩展性计划.md)、[API 策略](docs/55-API稳定性与兼容策略.md)、[支持矩阵](docs/56-P17-支持矩阵.md)。
 
-开发分支进展见 [P20–P24 路线](docs/66-P20-P24-实施路线.md)与 [P20 数据、绑定和命令](docs/67-P20-数据与应用架构.md)、[P21 桌面控件与工作区](docs/68-P21-桌面控件与工作区.md)。
+开发分支进展见 [P20–P24 路线](docs/66-P20-P24-实施路线.md)与 [P20 数据、绑定和命令](docs/67-P20-数据与应用架构.md)、[P21 桌面控件与工作区](docs/68-P21-桌面控件与工作区.md)、[P22 文本与国际化](docs/69-P22-文本与国际化.md)。
 
 ## 目录
 
@@ -551,7 +551,7 @@ aurora-ui/
 | 对象模型 | QObject 元对象 + moc | `CWnd` + 消息映射 | 纯 C++ 类，无 moc / 无反射；模板信号槽 |
 | 控件广度 | 数百个类、完整生态 | 原生控件封装 + 文档/视图/Ribbon | 基础控件、富文本、图表、属性表和可选媒体模块 |
 | 布局 | QLayout + sizePolicy | 手写 `OnSize` | Constraints + measure/arrange，简化 stretch/alignment |
-| 文本/IME | 成熟富文本、i18n、无障碍 | 原生控件 + 系统 IME | DirectWrite 布局/回退、组合串/候选窗；基础方向和组合符处理，复杂脚本有限 |
+| 文本/IME | 成熟富文本、i18n、无障碍 | 原生控件 + 系统 IME | DirectWrite 排版、系统字体回退、ICU 字素边界和段落编辑，真实输入法待实机复核 |
 | 渲染 | 多后端 + 合成器 | GDI 为主 | GDI+ 默认；D2D WIC 批处理 opt-in；DXGI GPU 呈现 / D2D HwndRenderTarget 呈现 opt-in；无 D2D 矢量绘制/合成器 |
 | 无障碍 | 完整 UIA/QML 无障碍 | 原生控件 UIA | UIA fragment + 部分 Pattern；缺屏幕阅读器验收 |
 | 框架服务 | 网络/SQL/多媒体/i18n/插件 | 文档视图/OLE/打印 | 文档视图、诊断、网络、SQLite、OLE 和媒体组件 |

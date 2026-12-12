@@ -165,6 +165,9 @@ private:
     [[nodiscard]] Position positionAt(int absolute_offset) const;
     [[nodiscard]] float caretX() const;
     [[nodiscard]] Position hitPosition(Point local_position) const;
+    [[nodiscard]] std::optional<int> hitParagraph(Point point) const;
+    bool paintParagraphs(Painter& painter);
+    std::optional<int> visualNeighbor(int offset, bool right) const;
     void setCaret(Position position, bool extend_selection);
     void applySelectionStyle(const std::function<void(TextRun&)>& edit);
     struct Snapshot {

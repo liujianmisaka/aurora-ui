@@ -16,6 +16,11 @@ constexpr float kHorizontalPadding = 10.0f;
 constexpr float kVerticalPadding = 4.0f;
 constexpr float kCaretWidth = 1.5f;
 
+// Keep the existing metrics and raster path for plain ASCII fields.
+bool needsShaping(std::wstring_view display) {
+    return std::ranges::any_of(display, [](wchar_t c) { return c > 0x7f; });
+}
+
 [[nodiscard]] float measureWidePrefix(const Font& font, std::wstring_view text) {
     if (text.empty()) {
         return 0.0f;
@@ -68,7 +73,8 @@ float TextBox::textOriginX() const {
         return text_area.x;
     }
     const std::wstring display = displayText();
-    const float total_width = measureWidePrefix(font(), display);
+    const float total_width = password_ || !needsShaping(display) ? measureWidePrefix(font(), display)
+        : TextLayout(wideToUtf8(display), font(), 1000000.f).size().width;
     if (display.empty() || total_width <= text_area.width) {
         switch (alignment_) {
             case TextHAlign::Left:
@@ -90,6 +96,11 @@ int TextBox::caretForPositionX(float x) const {
     }
     const float origin = textOriginX();
     const float target = x - origin;
+
+    if (!password_ && needsShaping(display)) {
+        TextLayout layout(wideToUtf8(display), font(), 1000000.f);
+        if (layout.valid()) return layout.hitTest({target, 0.5f * layout.size().height});
+    }
 
     // Map display-unit boundaries back to UTF-16 caret boundaries so password
     // dots (one per code point) and surrogate pairs stay consistent.
@@ -183,7 +194,12 @@ void TextBox::paintEvent(PaintEvent& event) {
     const float line_height = textLineHeight(text_font);
     const float line_top = text_area.y + (text_area.height - line_height) * 0.5f;
     const std::wstring display = displayText();
-    const float total_width = measureWidePrefix(text_font, display);
+    std::optional<TextLayout> layout;
+    if (!password_ && needsShaping(display)) {
+        layout.emplace(wideToUtf8(display), text_font, 1000000.f);
+        if (!layout->valid()) layout.reset();
+    }
+    const float total_width = layout ? layout->size().width : measureWidePrefix(text_font, display);
     const int caret_display = displayIndex(caret_);
 
     const auto prefix_width = [&](int display_index) -> float {
@@ -197,7 +213,7 @@ void TextBox::paintEvent(PaintEvent& event) {
         }
         return painter.measureText(wideToUtf8(std::wstring_view(display).substr(0, count)), text_font).width;
     };
-    const float caret_offset = prefix_width(caret_display);
+    const float caret_offset = layout ? layout->caretRect(caret_display).x : prefix_width(caret_display);
 
     // Horizontal scrolling: keep the caret inside the visible text area.
     float origin = text_area.x;
@@ -231,7 +247,13 @@ void TextBox::paintEvent(PaintEvent& event) {
 
     painter.save();
     painter.clipRect(text_area);
-    if (state.focused && hasSelection()) {
+    if (state.focused && hasSelection() && layout) {
+        for (auto box : layout->selectionRects(selectionStart(), selectionEnd())) {
+            box.x += origin;
+            box.y += line_top;
+            painter.fillRect(box, current_theme.palette.selection);
+        }
+    } else if (state.focused && hasSelection()) {
         const float selection_a = prefix_width(displayIndex(selectionStart()));
         const float selection_b = prefix_width(displayIndex(selectionEnd()));
         const Rect selection_rect{origin + selection_a, line_top, selection_b - selection_a, line_height};
@@ -242,32 +264,26 @@ void TextBox::paintEvent(PaintEvent& event) {
     if (!display.empty()) {
         const std::string display_utf8 = wideToUtf8(display);
         const Rect text_bounds{origin, line_top, total_width + 4.0f, line_height};
-        painter.drawText(text_bounds, display_utf8, text_font, text_color,
+        if (!layout || !painter.drawLayout({origin, line_top}, *layout, text_color))
+            painter.drawText(text_bounds, display_utf8, text_font, text_color,
                          TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, false);
     } else if (!placeholder_.empty()) {
         painter.drawText(text_area, wideToUtf8(placeholder_), text_font, current_theme.palette.textDisabled,
                          TextAlignment{alignment_, TextVAlign::Middle}, false, true);
     }
 
-    if (state.focused && caret_visible_ && enabled) {
+    if (state.focused && (caret_visible_ || isComposing()) && enabled) {
         float caret_x = origin + caret_offset;
         if (!composition_.empty()) {
-            const std::string composition_utf8 = wideToUtf8(composition_);
-            const float composition_width = painter.measureText(composition_utf8, text_font).width;
-            const int split = std::clamp(composition_cursor_, 0, static_cast<int>(composition_.size()));
-            const float composition_caret =
-                split == 0 ? 0.0f
-                           : painter
-                                 .measureText(wideToUtf8(std::wstring_view(composition_).substr(
-                                                 0, static_cast<std::size_t>(split))),
-                                              text_font)
-                                 .width;
-            painter.drawText({caret_x, line_top, composition_width + 4.0f, line_height}, composition_utf8,
-                             text_font, text_color, TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false,
-                             false);
+            const std::wstring preedit = password_ ? std::wstring(composition_.size(), L'\u25CF') : composition_;
+            const TextLayout input(wideToUtf8(preedit), text_font, 1000000.f);
+            const float composition_width = input.size().width;
+            const float composition_caret = input.caretRect(composition_cursor_).x;
+            painter.drawLayout({caret_x, line_top}, input, text_color);
             painter.drawLine({caret_x, line_top + line_height}, {caret_x + composition_width, line_top + line_height},
                              text_color, 1.0f);
             caret_x += composition_caret;
+            cached_caret_x_ = caret_x;
         }
         painter.drawLine({caret_x, line_top}, {caret_x, line_top + line_height}, current_theme.palette.text,
                          kCaretWidth);

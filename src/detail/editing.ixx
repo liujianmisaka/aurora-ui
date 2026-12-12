@@ -12,6 +12,13 @@ export namespace aurora::detail {
     return character >= 0xDC00 && character <= 0xDFFF;
 }
 
+inline bool needsBidi(std::wstring_view text) {
+    return std::ranges::any_of(text, [](wchar_t c) {
+        return (c >= 0x0590 && c <= 0x08ff) || (c >= 0xfb1d && c <= 0xfdff) ||
+               (c >= 0xfe70 && c <= 0xfefc) || (c >= 0x200f && c <= 0x2069);
+    });
+}
+std::vector<int> clusterStops(std::wstring_view text);
 int clusterStart(std::wstring_view text, int offset);
 int previousGrapheme(std::wstring_view text, int offset);
 int nextGrapheme(std::wstring_view text, int offset);

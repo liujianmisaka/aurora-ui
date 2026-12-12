@@ -413,6 +413,21 @@ void Painter::drawPath(const Path& path, Color color, float width) {
     impl_->graphics->DrawPath(&impl_->pen, &path.impl_->path);
 }
 
+bool Painter::drawLayout(Point origin, const TextLayout& layout, Color color) {
+    if (!layout.valid() || !impl_->graphics) return false;
+    impl_->flushD2DFrame();
+    Gdiplus::Matrix matrix;
+    if (impl_->graphics->GetTransform(&matrix) != Gdiplus::Ok) return false;
+    std::array<float, 6> transform{};
+    matrix.GetElements(transform.data());
+    HDC dc = impl_->graphics->GetHDC();
+    if (!dc) return false;
+    const bool drawn = detail::TextEngine::instance().drawLayout(
+        dc, transform, impl_->clip, origin, layout.native(), color, layout.styles());
+    impl_->graphics->ReleaseHDC(dc);
+    return drawn;
+}
+
 void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Color color, TextAlignment alignment,
                        bool wrap, bool ellipsis) {
     if (bounds.isEmpty() || text.empty() || color.a == 0) {

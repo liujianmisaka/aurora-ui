@@ -39,7 +39,10 @@ struct Boundaries {
         utext_close(&utf8);
     }
     int floor(int position) const {
-        return ubrk_isBoundary(iter, position) ? position : std::max(0, ubrk_preceding(iter, position));
+        // preceding() can normalize an interior surrogate to its leading
+        // unit *before* moving. Walk back from the next boundary instead.
+        (void)ubrk_following(iter, position);
+        return std::max(0, ubrk_previous(iter));
     }
 };
 }  // namespace
@@ -53,6 +56,13 @@ std::vector<int> graphemeBoundaries(std::string_view text) {
 }
 
 namespace detail {
+
+std::vector<int> clusterStops(std::wstring_view text) {
+    Boundaries cursor(text);
+    std::vector<int> stops;
+    for (int i = ubrk_first(cursor.iter); i != UBRK_DONE; i = ubrk_next(cursor.iter)) stops.push_back(i);
+    return stops;
+}
 
 int clusterStart(std::wstring_view text, int offset) {
     const auto size = static_cast<int>(text.size());
