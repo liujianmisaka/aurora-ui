@@ -1,0 +1,151 @@
+# 60 · API 参考（库消费入口）
+
+> 面向使用 `find_package(Aurora)` 的消费者。稳定性分级与兼容承诺见
+> [docs/55](55-API稳定性与兼容策略.md)，支持矩阵见 [docs/56](56-P17-支持矩阵.md)。
+
+## 1. 模块
+
+| 模块 | 导入 | 稳定性 |
+|---|---|---|
+| facade | `import aurora;` | Stable |
+| core | `import aurora.core;` | Stable |
+| ui | `import aurora.ui;` | Stable |
+| network | `import aurora.network;` | Preview |
+| data | `import aurora.data;` | Preview |
+| media | `import aurora.media;` | Preview |
+| com | `import aurora.com;` | Preview |
+| webview | `import aurora.webview;` | Preview |
+| C ABI | `import aurora.abi;` | Stable |
+
+## 2. 核心类型（core）
+
+- `Point` / `Size` / `Rect` / `Insets`：DIP 几何；
+- `Color` / `ColorRole`；
+- `Font` / `FontWeight`；
+- `TextAlignment` / `TextDirection`；
+- `Result<T>` / `Status` / `Error` / `ErrorCode`；
+- `Signal<...>` / `Connection` / `ScopedConnection`；
+- `Timer` / `Animation` / `Easing`；
+- `Translator` / `tr()`；
+- `TrayIcon`（通知区图标，信号 `clicked` / `doubleClicked` / `rightClicked`）。
+
+## 3. 应用与窗口（ui）
+
+```cpp
+aurora::Application app("MyApp");
+aurora::WindowOptions options{.title = "MyApp", .size = {900.0f, 640.0f}};
+aurora::Window window(options);
+window.content().emplaceChild<aurora::Label>("Hello");
+return app.run();
+```
+
+常用：
+
+- `Application`：单实例、消息循环、`post`、`processEvents`、主题；
+- `Window`：顶层窗口、DPI、`renderToImage`、`saveScreenshot`、`print`、UIA；
+- `Widget`：树、几何、可见性、焦点、事件、`update`、`deleteLater`；
+- `Painter`：GDI+ 绘制、文本、图片、Path、渐变；
+- `Theme` / `StyleSheet`：亮/暗/高对比度；
+- `WindowOptions`：`direct2d_text`、`d2d_present`、`dxgi_present`、`d2d_widgets`。
+
+## 4. 布局与控件（ui）
+
+布局：
+
+- `BoxLayout` / `GridLayout` / `FlowLayout`；
+- `Widget::setLayout<T>`、`layoutStretch`、`layoutAlignment`、边距。
+
+基础控件：
+
+- `Panel`、`Label`、`Button`、`CheckBox`、`RadioButton`；
+- `ProgressBar`、`Slider`、`GroupBox`、`Separator`、`Spacer`、`StatusBar`；
+- `ToolBar`、`MenuBar`、`Ribbon`、`TabView`。
+
+文本与滚动：
+
+- `TextBox`、`TextArea`、`RichTextLabel`、`RichTextEditor`；
+- `ScrollBar`、`ScrollView`、`ListBox`、`ComboBox`。
+
+模型与树表：
+
+- `ItemModel`、`SortFilterProxyModel`；
+- `TableModel`、`FilteredTableModel`、`PagedTableModel`、`TableView`；
+- `TreeNode`、`TreeView`。
+
+对话框与日期：
+
+- `Dialog`、`MessageDialog`、`FileDialog`、`PrintPreviewDialog`；
+- `DatePicker`、`DateRangePicker`。
+
+P16 新增/增强：
+
+- `PropertyGrid`：可编辑属性表，支持 bool/choice/内联文本编辑；
+- `Notification`：内置通知条；
+- `Toast`：瞬时通知卡，支持 action/timeout；
+- `DockContainer`：四向停靠 + Fill + 分隔条拖动；
+- `Wizard`、`WizardPage`。
+
+## 5. 诊断与错误
+
+- 可恢复错误返回 `Result<T>` / `Status`；
+- 构造期致命错误抛 `std::runtime_error`；
+- `Error::win32` / `win32ErrorMessage`；
+- `Application::post` 可跨线程投递到 UI 线程；
+- 异步 HTTP `completed` 在 Application 安装 dispatcher 后回到 UI 线程；
+- 取消的 HTTP 请求不 emit `completed`。
+
+## 6. 生命周期约定
+
+- Widget 树由父 `unique_ptr` 拥有；
+- `Window` / `Widget` / `Application` / `Timer` 不可拷贝；
+- `Signal::connect` 返回 `Connection`；RAII 用 `ScopedConnection`；
+- 在信号回调内销毁自身使用 `deleteLater()`；
+- 动画对象必须比 Widget 活得久（或由 Widget 持有）；
+- 主题/DPI 变化会在 paint 时重新解析角色色。
+
+## 7. 可选模块
+
+### network
+
+`HttpClient`（同步/异步）、`HttpRequestHandle`、`WebSocket`、代理/超时/重定向。
+
+### data
+
+`SqliteDatabase`：打开/执行/查询/事务；错误通过 `Result` 返回。
+
+### media
+
+`AudioPlayer`、`VideoPlayer`：打开失败通过 `lastError()` 暴露；设备/编解码缺失不应崩溃。
+
+### com
+
+`ComApartment`、`OleAutomation`；COM/OLE 边界。
+
+### webview
+
+`WebView2` widget；需要 WebView2 Runtime + SDK；不可用时显式 `isAvailable()==false`。
+
+## 8. C ABI
+
+```cpp
+import aurora.abi;
+if (!aurora::abi::aurora_abi_compatible(2)) { /* reject */ }
+```
+
+稳定边界：版本、兼容性、shared 标记、插件 ABI。不依赖 C++ module 实现。
+
+## 9. 消费者示例
+
+- `tests/consumer_minimal`：facade；
+- `tests/consumer_components`：core + ui；
+- `tests/consumer_abi`：C ABI。
+
+## 10. 变更检查
+
+修改公共 module 后：
+
+```powershell
+.\scripts\api-baseline.ps1 -Update
+```
+
+并人工评审 `cmake/api-baseline.txt` diff。

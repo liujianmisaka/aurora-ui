@@ -27,7 +27,7 @@ build/<preset>/lib/aurora_abi.lib           稳定 C ABI
 CPack ZIP：
 
 ```text
-build/msvc-release/package/aurora-ui-0.6.0-win64.zip
+build/msvc-release/package/aurora-ui-0.7.0-win64.zip
 ```
 
 ## 2. 安装
@@ -126,10 +126,10 @@ target_link_libraries(app PRIVATE Aurora::aurora_abi)
 
 ## 7. 版本
 
-当前 `0.6.0`：
+当前 `0.7.0`：
 
-- CMake `project(VERSION 0.6.0)`；
-- 发布字符串 `0.6.0`；
+- CMake `project(VERSION 0.7.0)`；
+- 发布字符串 `0.7.0`；
 - API baseline：`cmake/api-baseline.txt`；
 - 支持矩阵：[docs/56](56-P17-支持矩阵.md)。
 
@@ -142,5 +142,6 @@ target_link_libraries(app PRIVATE Aurora::aurora_abi)
 - [ ] ZIP 解压后 consumer 可 `find_package`；
 - [ ] 无测试/示例/构建中间物进入安装包；
 - [ ] SBOM/manifest 已生成。
+
 
 

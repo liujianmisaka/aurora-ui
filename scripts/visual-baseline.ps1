@@ -12,6 +12,34 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
+Add-Type -AssemblyName System.Drawing
+
+# PNG byte hashes are sensitive to encoder metadata/compression choices. The
+# fallback compares decoded pixels so a pixel-identical image with different
+# PNG bytes is not a false failure.
+function Get-PixelHash([string]$path) {
+    $bitmap = New-Object System.Drawing.Bitmap -ArgumentList $path
+    try {
+        $rect = New-Object System.Drawing.Rectangle -ArgumentList 0, 0, $bitmap.Width, $bitmap.Height
+        $data = $bitmap.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly,
+                                 [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $bytes = New-Object byte[] ($data.Stride * $data.Height)
+            [System.Runtime.InteropServices.Marshal]::Copy($data.Scan0, $bytes, 0, $bytes.Length)
+        } finally {
+            $bitmap.UnlockBits($data)
+        }
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $hash = [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '')
+        } finally {
+            $sha.Dispose()
+        }
+        return "$($bitmap.Width)x$($bitmap.Height):$hash"
+    } finally {
+        $bitmap.Dispose()
+    }
+}
 $buildDir = Join-Path $root "build/$Preset"
 $gallery = Join-Path $buildDir "bin/gallery.exe"
 if (-not (Test-Path $gallery)) {
@@ -70,7 +98,13 @@ foreach ($image in $images) {
     }
     $actual = (Get-FileHash -Algorithm SHA256 $image.FullName).Hash
     if ($actual -ne $expected[$image.Name]) {
-        $failures += "changed screenshot: $($image.Name)"
+        $referencePath = Join-Path (Join-Path $root "docs/screenshots") $image.Name
+        if ((Test-Path $referencePath) -and
+            ((Get-PixelHash $image.FullName) -eq (Get-PixelHash $referencePath))) {
+            Write-Host "visual baseline: $($image.Name) PNG bytes differ but pixels are identical"
+        } else {
+            $failures += "changed screenshot: $($image.Name)"
+        }
     }
 }
 foreach ($name in $expected.Keys) {

@@ -1071,9 +1071,16 @@ struct PropertyEntry {
     std::string category;
     std::string name;
     std::string value;
+    // Optional stable lookup key; falls back to name.
+    std::string key;
+    bool read_only = false;
+    // Non-empty turns the row into a cycling choice editor.
+    std::vector<std::string> choices;
 };
 
-// Read-only property grid: category headers plus name/value rows.
+// Editable property grid without reflection or code generation: category
+// headers plus name/value rows. Bool and choice rows activate on click; text
+// rows open an inline TextBox.
 class PropertyGrid final : public Widget {
 public:
     PropertyGrid();
@@ -1083,24 +1090,48 @@ public:
     [[nodiscard]] const std::vector<PropertyEntry>& properties() const noexcept {
         return properties_;
     }
+    [[nodiscard]] int propertyCount() const noexcept {
+        return static_cast<int>(properties_.size());
+    }
+
+    [[nodiscard]] std::string value(std::string_view key) const;
+    bool setValue(std::string_view key, std::string value, bool emit_change = true);
+
     [[nodiscard]] int selectedIndex() const noexcept { return selected_; }
     void setSelectedIndex(int index);
+
+    // Activates the editor for a row: bool/choice toggles, text starts editing.
+    void activate(int index);
+    void beginEdit(int index);
+    void commitEdit();
+    void cancelEdit();
+
+    void setRowHeight(float height);
+    [[nodiscard]] float rowHeight() const noexcept { return row_height_; }
 
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
 
     Signal<void(int)> selectionChanged;
+    Signal<void(const std::string&, const std::string&)> valueChanged;
 
 protected:
     void mousePressEvent(MouseEvent& event) override;
+    void mouseDoubleClickEvent(MouseEvent& event) override;
     void keyPressEvent(KeyEvent& event) override;
 
 private:
-    [[nodiscard]] std::vector<int> rowOrder() const;
-    [[nodiscard]] float rowHeight() const;
+    [[nodiscard]] int rowAt(Point point) const;
+    [[nodiscard]] Rect rowRect(int item_index) const;
+    [[nodiscard]] int nextSelected(int direction) const;
+    void finishEdit(bool commit);
 
     std::vector<PropertyEntry> properties_;
     int selected_ = -1;
+    float row_height_ = 30.0f;
+    TextBox* editor_ = nullptr;
+    int editing_index_ = -1;
+    Connection editor_submitted_;
 };
 
 enum class NotificationSeverity : std::uint8_t { Info, Success, Warning, Error };
@@ -1466,6 +1497,62 @@ private:
 
 }  // namespace aurora
 
+// ===== widgets/toast.hpp =====
+namespace aurora {
+
+// Lightweight transient notification card. Parent owns the widget; present()
+// shows it and starts the auto-dismiss timer. It never deletes itself so the
+// caller keeps full ownership.
+class Toast final : public Widget {
+public:
+    explicit Toast(std::string message, std::chrono::milliseconds duration = std::chrono::milliseconds{4000});
+    ~Toast() override = default;
+
+    void setTitle(std::string title);
+    [[nodiscard]] const std::string& title() const noexcept { return title_; }
+
+    void setMessage(std::string message);
+    [[nodiscard]] const std::string& message() const noexcept { return message_; }
+
+    void setActionText(std::string text);
+    [[nodiscard]] const std::string& actionText() const noexcept { return action_text_; }
+
+    void setDuration(std::chrono::milliseconds duration) noexcept { duration_ = duration; }
+
+    // Shows the toast and starts the auto-dismiss timer when duration > 0.
+    void present();
+    // Hides the toast (idempotent) and emits dismissed once.
+    void dismiss();
+    // Programmatic equivalent of clicking the action text.
+    void activateAction();
+
+    [[nodiscard]] bool isPresented() const noexcept { return presented_; }
+
+    Signal<void()> actionTriggered;
+    Signal<void()> dismissed;
+
+    [[nodiscard]] Size sizeHint() const override;
+    void paintEvent(PaintEvent& event) override;
+
+protected:
+    void mousePressEvent(MouseEvent& event) override;
+
+private:
+    [[nodiscard]] Rect actionRect() const noexcept;
+    [[nodiscard]] bool hasAction() const noexcept { return !action_text_.empty(); }
+
+    std::string title_;
+    std::string message_;
+    std::string action_text_;
+    std::chrono::milliseconds duration_{4000};
+    bool presented_ = false;
+    bool dismiss_emitted_ = false;
+    Timer timer_;
+    Connection timer_connection_;
+};
+
+}  // namespace aurora
+
 // ===== widgets/ribbon.hpp =====
 namespace aurora {
 
@@ -1594,6 +1681,7 @@ private:
 
 
 }  // export
+
 
 
 

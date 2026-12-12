@@ -51,11 +51,17 @@ namespace {
     if (class_name == "ListBox") {
         return UIA_ListControlTypeId;
     }
-    if (class_name == "TableView") {
+    if (class_name == "TableView" || class_name == "PropertyGrid") {
         return UIA_TableControlTypeId;
     }
     if (class_name == "TreeView") {
         return UIA_TreeControlTypeId;
+    }
+    if (class_name == "Toast" || class_name == "Notification") {
+        return UIA_TextControlTypeId;
+    }
+    if (class_name == "DockContainer") {
+        return UIA_PaneControlTypeId;
     }
     if (class_name == "TabView") {
         return UIA_TabControlTypeId;

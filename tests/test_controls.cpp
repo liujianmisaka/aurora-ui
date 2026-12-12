@@ -617,6 +617,36 @@ TEST_CASE("controls.pdf_export") {
     std::filesystem::remove(path);
 }
 
+TEST_CASE("controls.toast_lifecycle") {
+    ui::Window window(makeOptions());
+    auto& toast = window.content().emplaceChild<ui::Toast>("Board archived", std::chrono::milliseconds{5000});
+    toast.setTitle("Aurora Notes");
+    toast.setActionText("Undo");
+    toast.setGeometry({40.0f, 40.0f, 360.0f, 78.0f});
+    int dismissed = 0;
+    int actions = 0;
+    const ui::Connection dismissed_connection = toast.dismissed.connect([&] { ++dismissed; });
+    const ui::Connection action_connection = toast.actionTriggered.connect([&] { ++actions; });
+    CHECK(!toast.isPresented());
+    toast.present();
+    CHECK(toast.isPresented());
+    CHECK(toast.isVisible());
+    const ui::Image image = window.renderToImage(1.0f);
+    REQUIRE(!image.isNull());
+    toast.dismiss();
+    CHECK(!toast.isPresented());
+    CHECK(!toast.isVisible());
+    CHECK_EQ(dismissed, 1);
+    toast.dismiss();
+    CHECK_EQ(dismissed, 1);
+    toast.present();
+    toast.activateAction();
+    CHECK_EQ(actions, 1);
+    CHECK(!toast.isVisible());
+    (void)dismissed_connection;
+    (void)action_connection;
+}
+
 TEST_CASE("controls.print_pagination") {
     ui::Window window(makeOptions());
     window.setSize({320.0f, 1200.0f});
@@ -1177,6 +1207,37 @@ TEST_CASE("controls.property_grid") {
     CHECK_EQ(grid.selectedIndex(), 2);
     grid.setSelectedIndex(-1);
     CHECK_EQ(grid.selectedIndex(), 0);
+    REQUIRE(!window.renderToImage(1.0f).isNull());
+    (void)connection;
+}
+
+TEST_CASE("controls.property_grid_editing") {
+    ui::Window window(makeOptions());
+    auto& grid = window.content().emplaceChild<ui::PropertyGrid>();
+    grid.setGeometry({20.0f, 20.0f, 360.0f, 180.0f});
+    grid.setProperties({{"General", "Name", "Aurora", "name"},
+                        {"General", "Visible", "true", "visible"},
+                        {"General", "Mode", "Light", "mode", false, {"Light", "Dark"}},
+                        {"General", "ReadOnly", "fixed", "readonly", true}});
+    std::string changed_key;
+    std::string changed_value;
+    const ui::Connection connection =
+        grid.valueChanged.connect([&](const std::string& key, const std::string& value) {
+            changed_key = key;
+            changed_value = value;
+        });
+    CHECK_EQ(grid.propertyCount(), 4);
+    grid.activate(1);
+    CHECK_EQ(grid.value("visible"), std::string("false"));
+    CHECK_EQ(changed_key, std::string("visible"));
+    grid.activate(2);
+    CHECK_EQ(grid.value("mode"), std::string("Dark"));
+    CHECK(!grid.setValue("readonly", "changed"));
+    grid.beginEdit(0);
+    window.dispatchTextInput("Beta");
+    window.dispatchKeyPress(ui::Key::Enter);
+    CHECK_EQ(grid.value("name"), std::string("Beta"));
+    CHECK_EQ(changed_key, std::string("name"));
     REQUIRE(!window.renderToImage(1.0f).isNull());
     (void)connection;
 }

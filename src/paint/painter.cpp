@@ -1001,7 +1001,7 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
             const Gdiplus::GraphicsState state = impl_->graphics->Save();
             impl_->graphics->ResetTransform();
             impl_->graphics->SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
-            impl_->graphics->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+            impl_->graphics->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             impl_->graphics->DrawImage(
                 cached.get(),
                 Gdiplus::RectF(static_cast<float>(std::lround(corner.X)),
@@ -1010,7 +1010,7 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
             impl_->graphics->Restore(state);
             return;
         }
-        auto bitmap = std::make_shared<Gdiplus::Bitmap>(pixel_width, pixel_height, PixelFormat32bppPARGB);
+        auto bitmap = std::make_shared<Gdiplus::Bitmap>(pixel_width, pixel_height, PixelFormat32bppARGB);
         if (bitmap->GetLastStatus() == Gdiplus::Ok) {
             Gdiplus::Graphics cache_graphics(bitmap.get());
             cache_graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
@@ -1028,7 +1028,7 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
             const Gdiplus::GraphicsState state = impl_->graphics->Save();
             impl_->graphics->ResetTransform();
             impl_->graphics->SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
-            impl_->graphics->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+            impl_->graphics->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             impl_->graphics->DrawImage(
                 bitmap.get(),
                 Gdiplus::RectF(static_cast<float>(std::lround(corner.X)),
@@ -1158,6 +1158,8 @@ void clearPainterCaches() noexcept {
 }
 
 }  // namespace aurora::detail
+
+
 
 
 

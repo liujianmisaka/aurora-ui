@@ -15,7 +15,7 @@ TEST_CASE("settings.api_abi_freeze") {
     CHECK_EQ(aurora::abi::aurora_plugin_abi_version(), 1u);
     CHECK(aurora::abi::aurora_abi_compatible(2));
     CHECK(!aurora::abi::aurora_abi_compatible(3));
-    CHECK_EQ(std::string(aurora::abi::aurora_abi_version_string()), std::string("0.6.0"));
+    CHECK_EQ(std::string(aurora::abi::aurora_abi_version_string()), std::string("0.7.0"));
 }
 
 TEST_CASE("settings.ini_roundtrip") {
@@ -377,4 +377,5 @@ TEST_CASE("settings.plugin_sdk_sample") {
     CHECK_EQ(std::string(descriptor->name), std::string("aurora-sample-plugin"));
     CHECK_EQ(std::string(descriptor->version), std::string("1.0.0"));
 }
+
 

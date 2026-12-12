@@ -29,7 +29,7 @@
 - 文本/IME/Undo/Redo/基础 BiDi；
 - UIA provider 与 audit 工具；
 - network/data/media/com/webview 可选模块；
-- 292 用例 / 2,471 checks、CTest 18/18、release gate；
+- 295 用例 / 2,498 checks、CTest 18/18、release gate；
 - 静态/组件 consumer、CMake package、SBOM、文档门禁。
 
 ## 3. 主要差距
@@ -100,4 +100,5 @@
 5. 设计器/工具链；
 6. GPU/文本缓存；
 7. 屏幕阅读器与实机矩阵。
+
 

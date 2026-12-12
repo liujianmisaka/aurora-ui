@@ -467,6 +467,47 @@ TEST_CASE("uia.table_view_selection_pattern") {
     automation->Release();
 }
 
+TEST_CASE("uia.property_toast_dock_types") {
+    ui::Window window(makeOptions());
+    auto& grid = window.content().emplaceChild<ui::PropertyGrid>();
+    grid.setName("Accessible property grid");
+    grid.setGeometry({10.0f, 10.0f, 200.0f, 120.0f});
+    grid.setProperties({{"General", "Name", "Aurora", "name"}});
+    auto& toast = window.content().emplaceChild<ui::Toast>("Saved");
+    toast.setName("Accessible toast");
+    toast.setGeometry({10.0f, 140.0f, 200.0f, 60.0f});
+    toast.present();
+    auto& docks = window.content().emplaceChild<ui::DockContainer>();
+    docks.setName("Accessible docks");
+    docks.setGeometry({220.0f, 10.0f, 120.0f, 180.0f});
+
+    IUIAutomation* automation = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&automation))) ||
+        automation == nullptr) {
+        return;
+    }
+    IUIAutomationElement* root = nullptr;
+    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
+        root != nullptr) {
+        const auto check_type = [&](const wchar_t* name, CONTROLTYPEID expected) {
+            IUIAutomationElement* element = findByName(automation, root, name);
+            CHECK(element != nullptr);
+            if (element != nullptr) {
+                CONTROLTYPEID type = 0;
+                CHECK(SUCCEEDED(element->get_CurrentControlType(&type)));
+                CHECK_EQ(type, expected);
+                element->Release();
+            }
+        };
+        check_type(L"Accessible property grid", UIA_TableControlTypeId);
+        check_type(L"Accessible toast", UIA_TextControlTypeId);
+        check_type(L"Accessible docks", UIA_PaneControlTypeId);
+        root->Release();
+    }
+    automation->Release();
+}
+
 TEST_CASE("uia.tree_view_selection_and_expand") {
     ui::Window window(makeOptions());
     auto& tree = window.content().emplaceChild<ui::TreeView>();
