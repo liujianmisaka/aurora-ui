@@ -1023,3 +1023,35 @@ TEST_CASE("uia.p19.custom_control_without_provider_changes") {
     root->Release();
     client->Release();
 }
+
+TEST_CASE("uia.p19.password_field_revokes_text_access") {
+    ui::Window window(makeOptions());
+    auto& box = window.content().emplaceChild<ui::TextBox>("test value");
+    box.setGeometry({10, 10, 200, 30});
+    box.setName("Private");
+    IUIAutomation* client = nullptr;
+    REQUIRE(SUCCEEDED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                        IID_PPV_ARGS(&client))) && client);
+    IUIAutomationElement* root = nullptr;
+    REQUIRE(SUCCEEDED(client->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) && root);
+    auto* element = findByName(client, root, L"Private");
+    REQUIRE(element != nullptr);
+    IUIAutomationValuePattern* value = nullptr;
+    REQUIRE(SUCCEEDED(element->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value))) && value);
+    box.setPassword(true);
+    BOOL password = FALSE;
+    CHECK(SUCCEEDED(element->get_CurrentIsPassword(&password)) && password);
+    CHECK(!box.accessibility().text);
+    BSTR text = nullptr;
+    const auto result = value->get_CurrentValue(&text);
+    CHECK(FAILED(result) || ::SysStringLen(text) == 0);
+    ::SysFreeString(text);
+    value->Release();
+    IUIAutomationTextPattern* pattern = nullptr;
+    (void)element->GetCurrentPatternAs(UIA_TextPatternId, IID_PPV_ARGS(&pattern));
+    CHECK(pattern == nullptr);
+    if (pattern) pattern->Release();
+    element->Release();
+    root->Release();
+    client->Release();
+}

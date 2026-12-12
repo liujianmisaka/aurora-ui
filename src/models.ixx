@@ -109,6 +109,8 @@ private:
 class ItemSelectionModel final {
 public:
     explicit ItemSelectionModel(std::shared_ptr<ItemModel> model = nullptr);
+    ItemSelectionModel(ItemSelectionModel&& other);
+    ItemSelectionModel& operator=(ItemSelectionModel&& other);
 
     void setModel(std::shared_ptr<ItemModel> model);
     [[nodiscard]] std::shared_ptr<ItemModel> model() const noexcept { return model_; }
@@ -171,7 +173,7 @@ public:
     // Emitted when row/cell data changes; TableView refreshes automatically.
 
     void notifyChanged() { changed.emit(); }
-    // A reset announces invalidation and always ends with one changed event.
+    // Legacy consumers only subscribe to changed.
     void notifyReset() { changed.emit(); }
 
     Signal<void()> changed;

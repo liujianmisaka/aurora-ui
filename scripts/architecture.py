@@ -13,17 +13,26 @@ def inspect(root, package=None):
     stats = Counter()
     modules = {}
     edges = {}
+    references = {}
+    exports = {}
     sources = sorted(p for p in (root / "src").rglob("*") if p.suffix in (".ixx", ".cpp"))
     for path in sources:
         name = path.relative_to(root / "src").as_posix()
         text = path.read_text(encoding="utf-8-sig")
-        unit = re.search(r"^(?:export\s+)?module\s+([\w.:]+);", text, re.M)
+        unit = re.search(r"^[ \t]*(?:export\s+)?module\s+([\w.:]+);", text, re.M)
         if not unit:
             errors.append(f"{name}: missing module declaration")
             continue
         module = unit[1]
         owner = module.split(":")[0]
-        imports = re.findall(r"^(?:export\s+)?import\s+([\w.:]+);", text, re.M)
+        imports = re.findall(r"^[ \t]*(?:export\s+)?import\s+([\w.:]+);", text, re.M)
+        references[name] = {owner + i if i.startswith(":") else i for i in imports if i != "std"}
+        if owner in ("aurora.core", "aurora.models", "aurora.network", "aurora.data"):
+            if any(dep not in (owner, "aurora.core") for dep in imports if dep.startswith("aurora")):
+                errors.append(f"{name}: dependency outside headless layer")
+        if owner == "aurora.ui" and any(dep not in ("aurora.core", "aurora.models")
+                                         for dep in imports if dep.startswith("aurora")):
+            errors.append(f"{name}: UI depends on optional service")
         stats["duplicate_imports"] += len(imports) - len(set(imports))
         if len(imports) != len(set(imports)):
             errors.append(f"{name}: duplicate imports")
@@ -44,14 +53,21 @@ def inspect(root, package=None):
             errors.append(f"{name}: native dependency outside platform code")
         if path.suffix == ".ixx":
             private = name.startswith("detail/")
-            if not private and (native):
+            if not private and native:
                 errors.append(f"{name}: public module exposes implementation dependencies")
             if module in modules:
                 errors.append(f"{name}: duplicate interface {module}")
             modules[module] = name
-            edges[module] = {owner + i if i.startswith(":") else i for i in imports if i != "std"}
-            if owner in ("aurora.core", "aurora.models") and any(i.startswith("aurora.ui") for i in imports):
-                errors.append(f"{name}: core depends on UI")
+            edges[module] = references[name]
+            exports[module] = set(re.findall(r"^[ \t]*export\s+import\s+([\w.:]+);", text, re.M))
+    for name, deps in references.items():
+        for dep in deps - modules.keys():
+            errors.append(f"{name}: missing interface {dep}")
+    if "aurora.models" not in exports.get("aurora.ui", set()):
+        errors.append("aurora.ui must re-export aurora.models")
+    for primary in ("core", "ui", "network", "data", "media", "com", "webview"):
+        if "aurora." + primary not in exports.get("aurora", set()):
+            errors.append("facade missing aurora." + primary)
     for partition, count in stats.copy().items():
         if partition.startswith("users:") and count == stats["ui_units"]:
             errors.append(f"{partition}: private partition imported everywhere")

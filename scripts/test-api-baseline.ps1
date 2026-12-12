@@ -16,15 +16,21 @@ foreach ($crlf in @($false, $true)) {
     }
     & "$PSScriptRoot/api-baseline.ps1" @check
 }
-$file = "$copy/src/abi/abi.ixx"
-$text = [IO.File]::ReadAllText($file)
-$changed = $text.Replace("aurora_abi_version() noexcept;", "aurora_abi_version(int) noexcept;")
-if ($text -ceq $changed) { throw "mutation did not change the signature" }
-[IO.File]::WriteAllText($file, $changed)
-try {
-    & "$PSScriptRoot/api-baseline.ps1" @check 6>$null
-    throw "changed API incorrectly accepted"
-} catch {
-    if ($_.Exception.Message -notlike "public API baseline changed*") { throw }
+function Test-RejectedInterface([string]$Path, [string]$Before, [string]$After) {
+    $text = [IO.File]::ReadAllText($Path)
+    $changed = $text.Replace($Before, $After)
+    if ($text -ceq $changed) { throw "mutation did not change $Path" }
+    [IO.File]::WriteAllText($Path, $changed)
+    try {
+        & "$PSScriptRoot/api-baseline.ps1" @check 6>$null
+        throw "changed API incorrectly accepted in $Path"
+    } catch {
+        if ($_.Exception.Message -notlike "public API baseline changed*") { throw }
+    } finally {
+        [IO.File]::WriteAllText($Path, $text)
+    }
 }
-Write-Host "API controls passed: UTF-8 LF, BOM CRLF and rejected signature mutation"
+Test-RejectedInterface "$copy/src/abi/abi.ixx" "aurora_abi_version() noexcept;" "aurora_abi_version(int) noexcept;"
+Test-RejectedInterface "$copy/src/app.ixx" "void show();" "void show(int);"
+Test-RejectedInterface "$copy/src/models.ixx" "void selectRow(int row" "void selectRow(long row"
+Write-Host "API controls passed: UTF-8 LF, BOM CRLF and rejected C ABI, window and model mutations"

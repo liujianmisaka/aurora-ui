@@ -63,6 +63,8 @@ $installPrefix = Join-Path $buildDir ("stage-" + [guid]::NewGuid().ToString("N")
 Run-Step "install" { cmake --install $buildDir --prefix $installPrefix }
 
 Run-Step "architecture" {
+    python -B "$PSScriptRoot/test-architecture.py"
+    if ($LASTEXITCODE -ne 0) { throw "Architecture negative controls failed" }
     python "$PSScriptRoot/architecture.py" --package (Join-Path $packageDir "aurora-ui-$releaseVersion-win64.zip")
     if ($LASTEXITCODE -ne 0) { throw "Architecture or package inventory check failed" }
 }

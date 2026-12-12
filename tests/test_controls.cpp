@@ -841,6 +841,13 @@ TEST_CASE("controls.rich_text_editor_image") {
     editor.insertImage(image, {16.0f, 16.0f});
     CHECK_EQ(editor.runs().size(), 1u);
     CHECK(editor.runs().front().image.has_value());
+    editor.selectAll();
+    editor.setSelectionBold(true);
+    editor.setSelectionItalic(true);
+    editor.setSelectionColor(ui::Color{255, 0, 0});
+    REQUIRE(editor.runs().size() == 1u);
+    CHECK(editor.runs().front().image.has_value());
+    CHECK_EQ(editor.runs().front().image_size.width, 16.0f);
     const ui::Image rendered = window.renderToImage(1.0f);
     REQUIRE(!rendered.isNull());
     CHECK_EQ(rendered.pixelAt(35, 35), ui::Color::fromRgb(0, 200, 0));
@@ -2162,4 +2169,18 @@ TEST_CASE("controls.p18.toast_action_is_keyboard_accessible_and_cancellable") {
     toast.activateAction();
     CHECK_EQ(actions, 3);
     CHECK_EQ(dismissals, 3);
+}
+
+TEST_CASE("rich_editor.p19.run_boundaries") {
+    ui::RichTextEditor editor;
+    editor.setRuns({ui::TextRun{.text = "abc", .bold = true}});
+    editor.setSelectionRange(1, 1);
+    editor.insertText("X");
+    CHECK_EQ(editor.text(), "aXbc");
+    REQUIRE(editor.runs().size() == 3u);
+    CHECK(editor.runs().back().bold);
+    editor.backspace();
+    CHECK_EQ(editor.text(), "abc");
+    editor.backspace();
+    CHECK_EQ(editor.text(), "bc");
 }

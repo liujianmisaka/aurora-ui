@@ -30,6 +30,7 @@ struct AccessibleInfo {
     std::optional<bool> expanded;
     std::function<void(bool)> expand;
     std::function<std::string()> text;
+    bool password = false;
     bool value_pattern = false;
     std::function<void(std::string)> set_text;
     // Text ranges use UTF-16 offsets, as in the platform provider.

@@ -88,6 +88,8 @@ jobs:
             cmake/msvc-toolchain.cmake
             tests/consumer_minimal/
             tests/consumer_components/
+            tests/consumer_models/
+            tests/consumer_extensions/
             tests/consumer_abi/
             tests/consumer_upgrade/
             tests/consumer_webview/

@@ -151,6 +151,22 @@ void SortFilterProxyModel::sort(int column, bool ascending) {
 ItemSelectionModel::ItemSelectionModel(std::shared_ptr<ItemModel> model)
     : model_(std::move(model)) { observe(); }
 
+ItemSelectionModel::ItemSelectionModel(ItemSelectionModel&& other) {
+    *this = std::move(other);
+}
+
+ItemSelectionModel& ItemSelectionModel::operator=(ItemSelectionModel&& other) {
+    if (this == &other) return *this;
+    model_ = std::move(other.model_);
+    other.observe();  // Disconnect subscriptions that captured the old address.
+    current_row_ = std::exchange(other.current_row_, -1);
+    selected_ = std::move(other.selected_);
+    currentChanged = std::move(other.currentChanged);
+    selectionChanged = std::move(other.selectionChanged);
+    observe();
+    return *this;
+}
+
 void ItemSelectionModel::observe() {
     model_reset_ = ScopedConnection();
     model_changed_ = ScopedConnection();
@@ -159,9 +175,9 @@ void ItemSelectionModel::observe() {
     model_changed_ = model_->changed.connect([this] {
         const int count = std::max(0, model_->rowCount());
         const bool drop_current = current_row_ >= count;
-        if (drop_current) current_row_ = -1;
+        if (drop_current) current_row_ = count - 1;
         const auto removed = std::erase_if(selected_, [count](int row) { return row >= count; });
-        if (drop_current) currentChanged.emit(-1);
+        if (drop_current) currentChanged.emit(current_row_);
         if (removed) selectionChanged.emit();
     });
 }

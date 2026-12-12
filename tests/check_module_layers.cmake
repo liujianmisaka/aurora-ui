@@ -2,6 +2,7 @@
 #
 # Layers:
 #   aurora.core     core / i18n / system / animation
+#   aurora.models   headless model, proxy and selection
 #   aurora.ui       events / paint / theme / layout / widget / controls /
 #                   model_view / app / dialog / document / resources
 #   aurora.network  HTTP/WebSocket

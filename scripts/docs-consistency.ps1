@@ -54,9 +54,9 @@ if ($ResultsDir) {
     if ([int]$suite.failures -or [int]$suite.tests -le 0 -or $unit -match '\[  FAILED  \]') {
         $errors.Add("failing or missing tests in gate results")
     }
-    if ($unit -match '(?im)^\[.*SKIP.*\].*\.p18\.' -or
+    if ($unit -match '(?im)^\[.*SKIP.*\].*\.p1[89]\.' -or
         @($suite.testcase | Where-Object { $_.status -eq 'notrun' -and $_.name -ne 'aurora_ole_clipboard' }).Count) {
-        $errors.Add("unexpected skip in P18 results")
+        $errors.Add("unexpected skip in P18/P19 results")
     }
     Write-Host "Current run: $($counts[1]) cases, $($counts[2]) checks, $($counts[3]) unit skips. CTest $($suite.tests) total, $($suite.skipped) skipped"
 }

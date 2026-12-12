@@ -909,7 +909,7 @@ TEST_CASE("model_view.p19.one_invalidation_per_reset") {
     ui::ItemSelectionModel rows(proxy);
     rows.selectRow(3);
     proxy->setFilter([&](ui::ItemIndex index) { ++visited; return index.row < 2; });
-    CHECK(rows.currentRow() < 2);
+    CHECK_EQ(rows.currentRow(), 1);
     CHECK(rows.selectedRows().empty());
     rows.selectRow(0);
     ui::TableView view;
@@ -957,4 +957,49 @@ TEST_CASE("model_view.p19.shared_selection_and_legacy_bridge") {
     CHECK(second.model()->cellText(0, 0) == "delta");
     CHECK(second.model()->setCellText(0, 0, "updated"));
     CHECK(model->text({3, 0}).value_or("") == "updated");
+}
+
+TEST_CASE("model_view.p19.selection_move_rebinds_observers") {
+    auto source = std::make_shared<P7RowModel>();
+    ui::ItemSelectionModel rows(source);
+    rows.selectRow(1);
+    auto moved = std::move(rows);
+    CHECK(moved.isRowSelected(1));
+    source->notifyReset();
+    CHECK(moved.selectedRows().empty());
+    CHECK_EQ(moved.currentRow(), -1);
+}
+
+TEST_CASE("model_view.p19.edit_requires_model_acceptance") {
+    ui::Window window(makeOptions());
+    auto& view = window.content().emplaceChild<ui::TableView>();
+    view.setGeometry({10, 10, 320, 180});
+    view.setModel(std::make_shared<TestTableModel>());
+    view.setEditable(true);
+    int committed = 0;
+    int rejected = 0;
+    view.cellEdited.connect([&](int, int, std::string) { ++committed; });
+    view.editRejected.connect([&](int, int) { ++rejected; });
+    view.beginEdit(0, 0);
+    view.commitEdit();
+    CHECK_EQ(committed, 0);
+    CHECK_EQ(rejected, 1);
+    view.currentChanged.connect([&](int) { view.setModel(std::shared_ptr<ui::TableModel>{}); });
+    view.beginEdit(1, 0);
+    CHECK(!view.model());
+}
+
+TEST_CASE("model_view.p19.manual_refresh_preserves_shared_row") {
+    ui::TableView first, second;
+    auto table = std::make_shared<TestTableModel>();
+    auto model = ui::asItemModel(table);
+    first.setModel(model);
+    second.setModel(model);
+    REQUIRE(second.setSelectionModel(first.selectionModel()).has_value());
+    first.setCurrentRow(2);
+    table->rows = 1;
+    first.refresh();
+    CHECK_EQ(first.currentRow(), 0);
+    CHECK_EQ(second.currentRow(), 0);
+    CHECK_EQ(first.selectionModel()->currentRow(), 0);
 }

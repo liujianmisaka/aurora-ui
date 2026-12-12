@@ -9,7 +9,7 @@ import aurora.models;
 import :paint;
 import :theme;
 import :widget;
-import :controls;
+import :text_controls;
 
 export {
 // ===== widgets/model_view.hpp =====

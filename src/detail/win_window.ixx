@@ -7,7 +7,7 @@ import std;
 import aurora.core;
 import :events;
 import :widget;
-import :controls;
+import :advanced_controls;
 
 export namespace aurora::detail {
 

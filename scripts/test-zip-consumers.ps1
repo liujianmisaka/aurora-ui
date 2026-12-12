@@ -38,7 +38,8 @@ try {
     $env:NUGET_PACKAGES = "$work/profile/.nuget/packages"
     New-Item -ItemType Directory -Path $env:NUGET_PACKAGES | Out-Null
     $env:WEBVIEW2_USER_DATA_FOLDER = "$work/profile/browser"
-    foreach ($name in @("consumer_webview","consumer_upgrade","consumer_minimal","consumer_components","consumer_abi")) {
+    foreach ($name in @("consumer_webview","consumer_upgrade","consumer_minimal","consumer_components",
+                         "consumer_models","consumer_extensions","consumer_abi")) {
         $src = "$work/$name"
         Copy-Item -Recurse -LiteralPath "$source/tests/$name" -Destination $src
         $build = "$src/out"

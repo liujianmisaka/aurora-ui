@@ -1,7 +1,8 @@
 // Aurora UI compatibility facade: `import aurora;` keeps the pre-P10 API.
 //
 // P10 module layers:
-//   aurora.core     core/events/i18n/system/animation
+//   aurora.core     core/i18n/system/animation
+//   aurora.models   headless models, re-exported through aurora.ui
 //   aurora.ui       paint/theme/layout/widget/controls/model_view/app/dialog/document/resources
 //   aurora.network  HTTP/WebSocket
 //   aurora.data     SQLite

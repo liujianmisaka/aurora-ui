@@ -7,7 +7,8 @@ export module aurora.ui:uia_providers;
 import std;
 import :widget;
 import :app;
-import :controls;
+import :advanced_controls;
+import :containers;
 import :model_view;
 
 export namespace aurora::detail {

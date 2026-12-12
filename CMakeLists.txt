@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 4.2)
 set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
 
 project(AuroraUI
-    VERSION 0.7.1
+    VERSION 0.7.2
     DESCRIPTION "Aurora UI - a modern C++23 Windows UI toolkit (C++ modules + import std)"
     LANGUAGES CXX)
 set(AURORA_VERSION_SUFFIX "")
@@ -74,7 +74,7 @@ target_compile_definitions(aurora_build_options INTERFACE
 # plus a separate stable C ABI module `aurora.abi`, built with Ninja + MSVC.
 #
 # Sources are collected by suffix, not by hard-coded paths:
-#   src/*.ixx            primary module + layered public partitions + private internal
+#   src/*.ixx            primary modules and public partitions
 #   src/*.cpp            module implementation units
 #   src/detail/*.ixx    private partitions, excluded from installed targets
 #
@@ -85,9 +85,10 @@ target_compile_definitions(aurora_build_options INTERFACE
 # ---------------------------------------------------------------------------
 # C++ module components (P10)
 #
-#   aurora_core     core/events moved to ui? core, i18n, system, animation
+#   aurora_core     core, i18n, system, animation
+#   aurora_models   headless model, proxy and selection
 #   aurora_ui       paint/theme/layout/widget/controls/model_view/app/dialog/
-#                   document/resources + private :internal
+#                   document/resources + private domain partitions
 #   aurora_network  HTTP/WebSocket
 #   aurora_data     SQLite
 #   aurora_media    audio/video
@@ -102,6 +103,10 @@ target_compile_definitions(aurora_build_options INTERFACE
 set(AURORA_CORE_MODULES
     src/aurora.core.ixx
     src/core.ixx
+    src/types.ixx
+    src/error.ixx
+    src/strings.ixx
+    src/signal.ixx
     src/i18n.ixx
     src/system.ixx
     src/animation.ixx)
@@ -121,6 +126,13 @@ set(AURORA_UI_MODULES
     src/layout.ixx
     src/widget.ixx
     src/controls.ixx
+    src/basic_controls.ixx
+    src/text_controls.ixx
+    src/advanced_controls.ixx
+    src/containers.ixx
+    src/application.ixx
+    src/deployment.ixx
+    src/printing.ixx
     src/model_view.ixx
     src/plugins.ixx
     src/app.ixx

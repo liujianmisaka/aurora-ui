@@ -1,163 +1,16 @@
-// Aurora UI public module partition: Application and Window.
-module;
-#include <cstddef>
 export module aurora.ui:app;
 
 import std;
-import :events;
 import aurora.core;
+import :events;
 import :paint;
 import :theme;
 import :widget;
+import :application;
+import :printing;
 
 export {
-// ===== app/application.hpp =====
-
 namespace aurora {
-
-
-
-class Window;
-
-
-
-namespace detail {
-
-struct ApplicationPrivate;
-
-}
-
-
-
-// Owns process-wide UI state: DPI awareness, GDI+, the window class, the active
-
-// theme and the message loop. Exactly one Application may exist at a time.
-
-class Application {
-
-public:
-
-    explicit Application(std::string name = "Aurora UI");
-
-    ~Application();
-
-
-
-    Application(const Application&) = delete;
-
-    Application& operator=(const Application&) = delete;
-
-    Application(Application&&) = delete;
-
-    Application& operator=(Application&&) = delete;
-
-
-
-    // Runs the message loop until quit() is called (or the last window closes,
-
-    // when quitOnLastWindowClosed() is true). Returns the process exit code.
-
-    [[nodiscard]] int run();
-
-    void quit(int exit_code = 0);
-
-    [[nodiscard]] bool isRunning() const noexcept;
-
-    [[nodiscard]] int exitCode() const noexcept;
-
-
-
-    [[nodiscard]] std::string_view name() const noexcept;
-
-    [[nodiscard]] static Application* instance() noexcept;
-
-
-
-    void setTheme(Theme theme);
-
-    [[nodiscard]] const Theme& theme() const noexcept;
-
-    void setLanguage(std::string language);
-
-    [[nodiscard]] std::string language() const;
-
-    void saveSettings(Settings& settings) const;
-
-    [[nodiscard]] bool restoreSettings(Settings& settings);
-
-
-
-    void setQuitOnLastWindowClosed(bool enabled) noexcept;
-
-    [[nodiscard]] bool quitOnLastWindowClosed() const noexcept;
-
-
-
-    [[nodiscard]] std::span<Window* const> windows() const noexcept;
-
-
-
-    // Pumps all currently queued messages without blocking. Returns the number
-
-    // of messages dispatched. Also drives Timer callbacks.
-
-    int processEvents();
-
-
-
-    // Queues a callback to run from the event loop, after the current event
-
-    // has been fully dispatched. Use this for deferred widget/tree deletion
-
-    // (deleting a widget from inside its own signal handler is unsupported).
-
-    void post(std::move_only_function<void()> task);
-
-
-
-    Signal<void()> aboutToQuit;
-
-    Signal<void()> themeChanged;
-
-
-
-private:
-
-    friend class Window;
-
-    friend struct detail::ApplicationPrivate;
-
-
-
-    struct Impl;
-
-    std::unique_ptr<Impl> impl_;
-
-
-
-    void registerWindow(Window& window);
-
-    void unregisterWindow(Window& window);
-
-    void onLastWindowClosed();
-
-    void applyThemeToAllWindows();
-
-    void processPostedTasks();
-
-};
-
-
-
-}  // namespace aurora
-
-
-
-// ===== app/window.hpp =====
-
-namespace aurora {
-
-
 
 class Application;
 
@@ -167,15 +20,11 @@ struct Theme;
 
 class Widget;
 
-
-
 namespace detail {
 
 struct WindowPrivate;
 
 }
-
-
 
 enum class WindowFrame : std::uint8_t {
 
@@ -184,8 +33,6 @@ enum class WindowFrame : std::uint8_t {
     Borderless,  // WS_POPUP, used by combo boxes, menus and custom chrome
 
 };
-
-
 
 enum class WindowBackdrop : std::uint8_t { None, Mica, Acrylic };
 
@@ -256,50 +103,6 @@ struct WindowOptions {
 
 };
 
-
-
-// Page geometry for print pagination/preview (pixels at 96 DPI).
-struct PrintPageSettings {
-    Size page_size{794.0f, 1123.0f};  // A4 portrait at 96 DPI
-    Insets margins{48.0f, 48.0f, 48.0f, 48.0f};
-    // 0-based inclusive page range; last_page < 0 means "to the end".
-    int first_page = 0;
-    int last_page = -1;
-    int copies = 1;
-};
-
-struct PrinterInfo {
-    std::string name;
-    bool is_default = false;
-};
-
-// Installed Windows printers (Win32 spooler enumeration).
-std::vector<PrinterInfo> enumeratePrinters();
-
-struct DeploymentCheck {
-    std::string name;
-    bool required = true;
-    bool present = false;
-    std::string detail;
-};
-
-struct DeploymentReport {
-    std::vector<DeploymentCheck> checks;
-    [[nodiscard]] bool ready() const {
-        return std::all_of(checks.begin(), checks.end(),
-                           [](const DeploymentCheck& check) {
-                               return !check.required || check.present;
-                           });
-    }
-};
-
-// Deployment dependency inspection for portable/MSIX installs.
-class Deployment {
-public:
-    static DeploymentReport inspect();
-    static std::vector<std::string> missingRequiredDependencies();
-};
-
 // Top-level native window. A Window owns a Widget tree (see content()) but is
 
 // itself not a Widget: native lifetime and widget lifetime stay decoupled.
@@ -312,8 +115,6 @@ public:
 
     virtual ~Window();
 
-
-
     Window(const Window&) = delete;
 
     Window& operator=(const Window&) = delete;
@@ -321,8 +122,6 @@ public:
     Window(Window&&) = delete;
 
     Window& operator=(Window&&) = delete;
-
-
 
     // -- Native window ------------------------------------------------------
 
@@ -344,8 +143,6 @@ public:
 
     [[nodiscard]] void* nativeHandle() const noexcept;
 
-
-
     // -- Content ------------------------------------------------------------
 
     [[nodiscard]] Widget& content();
@@ -353,8 +150,6 @@ public:
     [[nodiscard]] const Widget& content() const;
 
     void setContent(std::unique_ptr<Widget> content);
-
-
 
     // -- Properties ---------------------------------------------------------
 
@@ -393,8 +188,6 @@ public:
 
     [[nodiscard]] Point screenToContent(Point screen_point) const;
 
-
-
     [[nodiscard]] int dpi() const noexcept;
 
     [[nodiscard]] float scale() const noexcept;
@@ -425,8 +218,6 @@ public:
     // Called by Application when the theme changes.
 
     void applyTheme();
-
-
 
     // -- Rendering / capture ------------------------------------------------
 
@@ -477,8 +268,6 @@ public:
     [[nodiscard]] std::vector<Image> renderPrintPages(const PrintPageSettings& settings,
                                                       float scale_override = 1.0f);
 
-
-
     // -- Programmatic input (automation, tests, deterministic screenshots) ---
 
     void dispatchMouseMove(Point position, Modifier modifiers = Modifier::None);
@@ -507,21 +296,15 @@ public:
 
     void dispatchComposition(std::string_view utf8_text, int cursor = 0);
 
-
-
     [[nodiscard]] Widget* widgetAt(Point position);
 
     [[nodiscard]] Widget* focusWidget() const noexcept;
-
-
 
     // -- Repaint requests ---------------------------------------------------
 
     void update();
 
     void update(Rect dirty);
-
-
 
     // -- Modal support (Dialogs) --------------------------------------------
 
@@ -543,8 +326,6 @@ public:
 
     [[nodiscard]] bool isModal() const noexcept;
 
-
-
     Signal<void()> closed;
 
     Signal<void(Size)> resized;
@@ -559,8 +340,6 @@ public:
 
     Signal<void(Key, Modifier)> keyPressed;
 
-
-
 protected:
 
     // Called when the user requests a close (WM_CLOSE / close()). Accepting
@@ -568,8 +347,6 @@ protected:
     // destroys the native window; ignoring keeps it open.
 
     virtual void closeEvent(CloseEvent& event);
-
-
 
 private:
 
@@ -581,21 +358,15 @@ private:
 
     friend class Timer;
 
-
-
     struct Impl;
 
     std::unique_ptr<Impl> impl_;
-
-
 
     // Single native message entrance (Win32 values; see window.cpp).
 
     std::intptr_t nativeMessage(void* native_window, unsigned int message, std::uintptr_t wparam,
 
                                 std::intptr_t lparam);
-
-
 
     // Paints the widget tree into a Gdiplus::Graphics (passed as void*).
 
@@ -604,8 +375,6 @@ private:
     [[nodiscard]] Status renderIntoRegion(Image& target, Rect dirty, float scale_override);
 
     void updateImeWindows();
-
-
 
     // Widget notifications.
 
@@ -626,8 +395,6 @@ private:
     // (no virtual calls / repaints on the dying widget).
 
     void widgetBeingDestroyed(Widget& widget);
-
-
 
     // Painting / layout.
 
@@ -655,8 +422,6 @@ private:
 
     void requestFocusTraversal(bool backwards);
 
-
-
     // Input dispatch (shared by native and synthetic paths).
 
     void mouseMove(Point position, Modifier modifiers);
@@ -677,8 +442,6 @@ private:
 
     void compositionChanged(std::string_view utf8_text, int cursor);
 
-
-
     void setWindowActive(bool active);
 
     void destroyNative();
@@ -690,24 +453,4 @@ private:
 };
 
 }  // namespace aurora
-
-
-
 }  // export
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

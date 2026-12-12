@@ -7,7 +7,8 @@ import aurora.core;
 import :paint;
 import :theme;
 import :widget;
-import :controls;
+import :basic_controls;
+import :printing;
 import :app;
 
 export {

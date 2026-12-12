@@ -1,0 +1,155 @@
+// Editor creation, validation, commit and cancellation.
+module aurora.ui;
+
+import std;
+
+namespace aurora {
+
+void TableView::beginEdit(int row, int column) {
+    if (!editable_ || model_ == nullptr || row < 0 || row >= model_->rowCount()) {
+        return;
+    }
+    if (column < 0 || column >= model_->columnCount()) {
+        return;
+    }
+    finishEditing(false);
+    const auto target = model_;
+    setCurrentRow(row);
+    // Selection listeners can unbind the model, change the row, or start an edit.
+    if (!editable_ || target != model_ || current_row_ != row || edit_row_ >= 0 ||
+        row >= target->rowCount() || column >= target->columnCount()) return;
+    edit_row_ = row;
+    edit_column_ = column;
+    if (editor_factory_) {
+        editor_session_ = std::make_shared<int>(0);
+        const std::weak_ptr<int> session = editor_session_;
+        CellEditorContext context{
+            row, column, model_->cellText(row, column),
+            [this, row, column, session](std::string value) {
+                if (!session.expired()) {
+                    finishEditingWithValue(row, column, std::move(value));
+                }
+            },
+            [this, session] {
+                if (!session.expired()) {
+                    finishEditing(false);
+                }
+            }};
+        std::unique_ptr<Widget> custom = editor_factory_(context);
+        if (session.expired()) {
+            return;
+        }
+        if (!custom) {
+            editor_session_.reset();
+            edit_row_ = -1;
+            edit_column_ = -1;
+            return;
+        }
+        custom_editor_ = &addChild(std::move(custom));
+        custom_editor_->setGeometry(cellRect(row, column));
+        custom_editor_->setFocus();
+        update();
+        return;
+    }
+    editor_ = &emplaceChild<TextBox>(model_->cellText(row, column));
+    editor_->setGeometry(cellRect(row, column));
+    editor_->submitted.connect([this] { commitEdit(); });
+    editor_->setFocus();
+    update();
+}
+
+void TableView::finishEditingWithValue(int row, int column, std::string value) {
+    editor_session_.reset();
+    if (custom_editor_ != nullptr) {
+        custom_editor_->hide();
+        custom_editor_->deleteLater();
+        custom_editor_ = nullptr;
+    }
+    edit_row_ = -1;
+    edit_column_ = -1;
+    if (auto target = model_; target && row >= 0 && column >= 0) {
+        if (edit_validator_ && !edit_validator_(row, column, value)) {
+            editRejected.emit(row, column);
+            update();
+            return;
+        }
+        if (target != model_ || row >= target->rowCount() || column >= target->columnCount()) return;
+        const bool accepted = target->setCellText(row, column, value);
+        if (target != model_) return;
+        if (!accepted) {
+            editRejected.emit(row, column);
+        } else {
+            refresh();
+            cellEdited.emit(row, column, value);
+        }
+    }
+    update();
+}
+
+void TableView::setCellEditorFactory(CellEditorFactory factory) {
+    editor_factory_ = std::move(factory);
+    finishEditing(false);
+}
+
+void TableView::clearCellEditorFactory() {
+    editor_factory_ = {};
+    finishEditing(false);
+}
+
+void TableView::setCellPainter(CellPainter painter) {
+    cell_painter_ = std::move(painter);
+    update();
+}
+
+void TableView::clearCellPainter() {
+    cell_painter_ = {};
+    update();
+}
+
+void TableView::finishEditing(bool commit) {
+    editor_session_.reset();
+    if (custom_editor_ != nullptr) {
+        custom_editor_->hide();
+        custom_editor_->deleteLater();
+        custom_editor_ = nullptr;
+        edit_row_ = -1;
+        edit_column_ = -1;
+        update();
+        return;
+    }
+    if (editor_ == nullptr) {
+        return;
+    }
+    TextBox* editor = editor_;
+    editor_ = nullptr;
+    const std::string value = editor->text();
+    const int row = edit_row_;
+    const int column = edit_column_;
+    edit_row_ = -1;
+    edit_column_ = -1;
+    editor->hide();
+    editor->deleteLater();
+    if (commit) {
+        finishEditingWithValue(row, column, value);
+    } else {
+        update();
+    }
+}
+
+void TableView::setCellEditValidator(CellEditValidator validator) {
+    edit_validator_ = std::move(validator);
+}
+
+void TableView::clearCellEditValidator() {
+    edit_validator_ = {};
+}
+
+void TableView::commitEdit() {
+    finishEditing(true);
+}
+
+void TableView::cancelEdit() {
+    finishEditing(false);
+}
+
+}  // namespace aurora

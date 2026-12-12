@@ -474,6 +474,10 @@ public:
             return S_OK;
         }
         switch (property_id) {
+            case UIA_IsPasswordPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = widget_->accessibility().password ? VARIANT_TRUE : VARIANT_FALSE;
+                return S_OK;
             case UIA_NamePropertyId:
                 value->vt = VT_BSTR;
                 {

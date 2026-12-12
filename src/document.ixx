@@ -4,7 +4,8 @@ export module aurora.ui:document;
 import std;
 import aurora.core;
 import :widget;
-import :controls;
+import :basic_controls;
+import :text_controls;
 
 export {
 namespace aurora {
