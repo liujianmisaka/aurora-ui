@@ -26,7 +26,7 @@ module=aurora.ui:events file=src/events.ixx sha256=10d114f4699a704f296b224d6cb52
 module=aurora.core:i18n file=src/i18n.ixx sha256=99dae3cd318d4466484f809f8b614a68335dc0fe567cab9c503acdcda0432d26
 module=aurora.ui:layout file=src/layout.ixx sha256=b4367beebefb9be7a6e50b8e2454f0aad54e0f848c7ce274db17574ba485a264
 module=aurora.media file=src/media.ixx sha256=b74e73d01dcb4510b6256e9b8ff1bd2812585fbd0b5a3768373bc63090e0449b
-module=aurora.ui:model_view file=src/model_view.ixx sha256=f736f4b345d9f6eff34e97188c19be3f9e2507ec26eb42bf484e556d7f358b9e
+module=aurora.ui:model_view file=src/model_view.ixx sha256=41597f75bcc2589ec37d4978a3f59289180465e7c11645e730072ee199ccf09c
 module=aurora.models file=src/models.ixx sha256=182446f9c7cd2103a2ceba2b1fb82c3bad23225b3c76818cf4994dfd55fe9326
 module=aurora.network file=src/network.ixx sha256=dbcf28a290846e302365765ff1a96d072ecfcd5938e8d45930fd8ec78b36fda6
 module=aurora.ui:paint file=src/paint.ixx sha256=5f98531af39bf492079883b81fb56839886989cb4f7539528d64128235a8606d

@@ -1069,3 +1069,61 @@ TEST_CASE("uia.p19.password_field_revokes_text_access") {
     root->Release();
     client->Release();
 }
+
+TEST_CASE("uia.p26.held_row_reports_clipped_scrolled_and_removed_states") {
+    class Rows final : public ui::TableModel {
+    public:
+        int count = 12;
+        int rowCount() const override { return count; }
+        int columnCount() const override { return 1; }
+        std::string cellText(int row, int) const override { return "record-" + std::to_string(row); }
+        std::optional<std::string> rowKey(int row) const override { return cellText(row, 0); }
+    };
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    auto model = std::make_shared<Rows>();
+    table.setName("Scrolling records");
+    table.setGeometry({10, 10, 300, 112});
+    table.setModel(model);
+    table.setCurrentRow(1);
+
+    IUIAutomation* client = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&client))))
+        SKIP_TEST("UI Automation unavailable");
+    IUIAutomationElement* root = nullptr;
+    REQUIRE(SUCCEEDED(client->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) && root);
+    auto* view = findByName(client, root, L"Scrolling records");
+    REQUIRE(view);
+    IUIAutomationSelectionPattern* selection = nullptr;
+    REQUIRE(SUCCEEDED(view->GetCurrentPatternAs(UIA_SelectionPatternId, IID_PPV_ARGS(&selection))) && selection);
+    IUIAutomationElementArray* selected = nullptr;
+    REQUIRE(SUCCEEDED(selection->GetCurrentSelection(&selected)) && selected);
+    IUIAutomationElement* row = nullptr;
+    REQUIRE(SUCCEEDED(selected->GetElement(0, &row)) && row);
+    IUIAutomationSelectionItemPattern* action = nullptr;
+    REQUIRE(SUCCEEDED(row->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(&action))) && action);
+    const auto expectOffscreen = [&](BOOL expected) {
+        BOOL actual = !expected;
+        CHECK(SUCCEEDED(row->get_CurrentIsOffscreen(&actual)));
+        CHECK_EQ(actual != FALSE, expected != FALSE);
+    };
+    expectOffscreen(FALSE);
+    table.setSize({300, 80});
+    expectOffscreen(FALSE);  // 18 DIP of the selected row are visible.
+    window.dispatchWheel({40, 55}, -2);
+    CHECK_EQ(table.visibleRowRange().first, 2);
+    expectOffscreen(TRUE);   // Behind the header, but its logical bounds still exist.
+    window.dispatchWheel({40, 55}, 2);
+    expectOffscreen(FALSE);
+    model->count = 1;
+    model->notifyChanged();
+    CHECK(FAILED(action->Select()));
+    CHECK(table.currentRow() != 1);
+    action->Release();
+    row->Release();
+    selected->Release();
+    selection->Release();
+    view->Release();
+    root->Release();
+    client->Release();
+}

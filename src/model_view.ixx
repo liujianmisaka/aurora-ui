@@ -213,7 +213,11 @@ protected:
 
 
 
+    void resizeEvent(ResizeEvent& event) override;
+
 private:
+    void positionEditor();
+    void columnsChanged();
 
     [[nodiscard]] int rowAt(Point position) const;
 
@@ -233,7 +237,13 @@ private:
 
     [[nodiscard]] float columnXForVisual(int visual_column) const;
 
-    [[nodiscard]] float frozenWidth() const;
+    struct ColumnLayout {
+        int visual;
+        int column;
+        Rect logical;
+        Rect band;  // Frozen or scrolling partition, in table-local coordinates.
+    };
+    [[nodiscard]] std::vector<ColumnLayout> visibleColumns() const;
 
     [[nodiscard]] int visualColumnAtX(float x) const;
 
@@ -248,6 +258,9 @@ private:
 
 
     std::shared_ptr<TableModel> model_;
+
+    // A coordinate captured across a user callback is only valid for this revision.
+    std::size_t model_revision_ = 0;
 
     CellEditValidator edit_validator_;
 

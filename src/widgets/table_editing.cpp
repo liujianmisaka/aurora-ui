@@ -12,12 +12,14 @@ void TableView::beginEdit(int row, int column) {
     if (column < 0 || column >= model_->columnCount()) {
         return;
     }
-    finishEditing(false);
     const auto target = model_;
+    const auto revision = model_revision_;
+    finishEditing(false);
+    if (revision != model_revision_) return;
     setCurrentRow(row);
     // Selection listeners can unbind the model, change the row, or start an edit.
     if (!editable_ || target != model_ || current_row_ != row || edit_row_ >= 0 ||
-        row >= target->rowCount() || column >= target->columnCount()) return;
+        revision != model_revision_ || row >= target->rowCount() || column >= target->columnCount()) return;
     edit_row_ = row;
     edit_column_ = column;
     if (editor_factory_) {
@@ -46,15 +48,18 @@ void TableView::beginEdit(int row, int column) {
             return;
         }
         custom_editor_ = &addChild(std::move(custom));
-        custom_editor_->setGeometry(cellRect(row, column));
-        custom_editor_->setFocus();
+        positionEditor();
+        if (custom_editor_ && custom_editor_->isVisible()) custom_editor_->setFocus();
         update();
         return;
     }
     editor_ = &emplaceChild<TextBox>(model_->cellText(row, column));
-    editor_->setGeometry(cellRect(row, column));
-    editor_->submitted.connect([this] { commitEdit(); });
-    editor_->setFocus();
+    // deleteLater keeps a retired child alive until the next event loop turn.
+    editor_->submitted.connect([this, source = editor_] {
+        if (editor_ == source) commitEdit();
+    });
+    positionEditor();
+    if (editor_ && editor_->isVisible()) editor_->setFocus();
     update();
 }
 
@@ -68,6 +73,7 @@ void TableView::finishEditingWithValue(int row, int column, std::string value) {
     edit_row_ = -1;
     edit_column_ = -1;
     if (auto target = model_; target && row >= 0 && column >= 0) {
+        const auto revision = model_revision_;
         const auto key = item_model_->rowKey(row);
         if (edit_validator_ && !edit_validator_(row, column, value)) {
             editRejected.emit(row, column);
@@ -75,7 +81,7 @@ void TableView::finishEditingWithValue(int row, int column, std::string value) {
             return;
         }
         if (target != model_ || row >= target->rowCount() || column >= target->columnCount()) return;
-        if (key && item_model_->rowKey(row) != key) {
+        if (revision != model_revision_ || (key && item_model_->rowKey(row) != key)) {
             editRejected.emit(row, column);
             return;
         }

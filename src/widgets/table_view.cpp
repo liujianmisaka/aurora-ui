@@ -28,6 +28,7 @@ void TableView::setModel(std::shared_ptr<ItemModel> model) {
 
 void TableView::bindModels(std::shared_ptr<TableModel> table, std::shared_ptr<ItemModel> items) {
     finishEditing(false);
+    ++model_revision_;
     model_changed_connection_ = ScopedConnection();
     model_ = std::move(table);
     item_model_ = std::move(items);
@@ -49,6 +50,7 @@ void TableView::bindModels(std::shared_ptr<TableModel> table, std::shared_ptr<It
                     update(rowRect(row));
                 return;
             }
+            ++model_revision_;
             finishEditing(false);
             first_visible_row_ = std::clamp(first_visible_row_, 0, std::max(0, model_->rowCount() - 1));
             update();
@@ -124,8 +126,36 @@ Rect TableView::cellRect(int row, int column) const {
     return {columnXForVisual(visualColumnForModel(column)), y, width, row_height_};
 }
 
+void TableView::resizeEvent(ResizeEvent& event) {
+    Widget::resizeEvent(event);
+    columnsChanged();
+}
+
+void TableView::positionEditor() {
+    Widget* editor = custom_editor_ ? custom_editor_ : editor_;
+    if (!editor) return;
+
+    const Rect area = rect();
+    const Rect body{area.x, area.y + kHeaderHeight, area.width, area.height - kHeaderHeight};
+    const Rect row = rowRect(edit_row_).intersected(body);
+    // A viewport change must not finish an edit. Keep the same child and draft
+    // even while the cell is entirely outside its section of the viewport.
+    if (!row.isEmpty()) {
+        for (const auto& slot : visibleColumns()) {
+            if (slot.column != edit_column_) continue;
+            const Rect bounds = slot.logical.intersected(slot.band).intersected(row);
+            if (bounds.isEmpty()) break;
+            editor->setGeometry(bounds);
+            if (editor == custom_editor_ || editor == editor_) editor->show();
+            return;
+        }
+    }
+    editor->hide();
+}
+
 void TableView::refresh() {
     // Row numbers may now refer to different records.
+    ++model_revision_;
     finishEditing(false);
     clampCurrentRow();
     update();
@@ -149,6 +179,7 @@ void TableView::applyCurrentRow(int row) {
     current_row_ = clamped;
     scrollToCurrent();
     if (first_visible_row_ != previous_first) {
+        positionEditor();
         update();
     } else {
         if (previous_row >= 0) {
@@ -163,6 +194,7 @@ void TableView::applyCurrentRow(int row) {
 
 void TableView::setRowHeight(float row_height) {
     row_height_ = std::max(16.0f, row_height);
+    positionEditor();
     update();
 }
 
@@ -251,22 +283,7 @@ void TableView::paintEvent(PaintEvent& event) {
                                  : 0;
     clampCurrentRow();
 
-    struct VisibleColumn {
-        int column = 0;
-        float x = 0.0f;
-        float width = 0.0f;
-    };
-    std::vector<VisibleColumn> visible_columns;
-    visible_columns.reserve(static_cast<std::size_t>(std::max(0, columns)));
-    for (int visual = 0; visual < columns; ++visual) {
-        const int column = modelColumnForVisual(visual);
-        const float column_x = columnXForVisual(visual);
-        const float column_width = columnWidthFor(column);
-        if (column_x + column_width <= area.x || column_x >= area.right()) {
-            continue;
-        }
-        visible_columns.push_back(VisibleColumn{column, column_x, column_width});
-    }
+    const auto visible_columns = visibleColumns();
 
     // Header
     const Rect header{area.x, area.y, area.width, kHeaderHeight};
@@ -276,14 +293,13 @@ void TableView::paintEvent(PaintEvent& event) {
     if (model_ != nullptr && columns > 0) {
         for (std::size_t visual_index = 0; visual_index < visible_columns.size();
              ++visual_index) {
-            const VisibleColumn& visible_column = visible_columns[visual_index];
-            const int column = visible_column.column;
-            const float column_x = visible_column.x;
-            const float column_width = visible_column.width;
-            const float visible_x = std::max(column_x, area.x);
-            const Rect cell{visible_x, area.y,
-                            std::min(column_x + column_width, area.right()) - visible_x,
-                            kHeaderHeight};
+            const auto& slot = visible_columns[visual_index];
+            const int column = slot.column;
+            const Rect cell{slot.logical.x, area.y, slot.logical.width, kHeaderHeight};
+            if (frozen_columns_ > 0) {
+                painter.save();
+                painter.clipRect(slot.band);
+            }
             std::string title = model_->headerText(column);
             if (sorting_enabled_ && sort_column_ == column) {
                 title += sort_ascending_ ? "  ↑" : "  ↓";
@@ -296,6 +312,7 @@ void TableView::paintEvent(PaintEvent& event) {
                                  {cell.right() - 0.5f, header.bottom() - 6.0f},
                                  current_theme.palette.separator);
             }
+            if (frozen_columns_ > 0) painter.restore();
         }
     }
 
@@ -319,14 +336,13 @@ void TableView::paintEvent(PaintEvent& event) {
             } else if (row % 2 != 0) {
                 painter.fillRect(row_rect, current_theme.palette.surfaceAlt);
             }
-            for (const VisibleColumn& visible_column : visible_columns) {
-                const int column = visible_column.column;
-                const float column_x = visible_column.x;
-                const float column_width = visible_column.width;
-                const float visible_x = std::max(column_x, area.x);
-                const Rect cell{visible_x, row_rect.y,
-                                std::min(column_x + column_width, area.right()) - visible_x,
-                                row_height_};
+            for (const auto& slot : visible_columns) {
+                const int column = slot.column;
+                const Rect cell{slot.logical.x, row_rect.y, slot.logical.width, row_height_};
+                if (frozen_columns_ > 0) {
+                    painter.save();
+                    painter.clipRect(slot.band);
+                }
                 const std::string cell_text = model_->cellText(row, column);
                 const Rect cell_content = cell.deflated(Insets::all(kCellPadding));
                 if (item_delegate_) {
@@ -344,6 +360,7 @@ void TableView::paintEvent(PaintEvent& event) {
                                      table_style.font.value_or(current_theme.fonts.body), color,
                                      TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
                 }
+                if (frozen_columns_ > 0) painter.restore();
             }
         }
     }
@@ -424,10 +441,18 @@ void TableView::mouseDoubleClickEvent(MouseEvent& event) {
         const int visual = visualColumnAtX(event.position().x);
         if (visual >= 0) {
             const int column = modelColumnForVisual(visual);
+            // Selection and activation can both replace the model synchronously.
+            const auto target = model_;
+            const auto revision = model_revision_;
+            const auto key = target->rowKey(row);
+            const auto stillCurrent = [&] {
+                return revision == model_revision_ && model_ == target && current_row_ == row &&
+                       row < target->rowCount() && column < target->columnCount() && target->rowKey(row) == key;
+            };
             setCurrentRow(row);
-            rowActivated.emit(row);
-            if (editable_ && model_ != nullptr) {
-                beginEdit(row, column);
+            if (stillCurrent()) {
+                rowActivated.emit(row);
+                if (editable_ && stillCurrent()) beginEdit(row, column);
             }
         }
         event.accept();
@@ -447,6 +472,7 @@ void TableView::wheelEvent(WheelEvent& event) {
     const int visible_rows = std::max(1, static_cast<int>((rect().height - kHeaderHeight) / row_height_));
     const int max_first = std::max(0, model_->rowCount() - visible_rows);
     first_visible_row_ = std::clamp(first_visible_row_ - static_cast<int>(event.deltaY()), 0, max_first);
+    positionEditor();
     update();
     event.accept();
 }

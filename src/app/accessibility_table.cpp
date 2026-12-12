@@ -99,10 +99,16 @@ public:
                 value->vt = VT_BOOL;
                 value->boolVal = table_->isEnabled() ? VARIANT_TRUE : VARIANT_FALSE;
                 return S_OK;
-            case UIA_IsOffscreenPropertyId:
+            case UIA_IsOffscreenPropertyId: {
+                // rowRect is logical, even for rows scrolled behind the header.
+                // The virtual range can also include a look-ahead row.
+                const auto [first, count] = table_->visibleRowRange();
+                const bool in_view = table_->isVisible() && row_ >= first && row_ < first + count &&
+                                     !table_->rowRect(row_).intersected(table_->rect()).isEmpty();
                 value->vt = VT_BOOL;
-                value->boolVal = table_->rowRect(row_).isEmpty() ? VARIANT_TRUE : VARIANT_FALSE;
+                value->boolVal = in_view ? VARIANT_FALSE : VARIANT_TRUE;
                 return S_OK;
+            }
             case UIA_BoundingRectanglePropertyId: {
                 const Rect bounds = table_->boundsInWindow();
                 const Rect row = table_->rowRect(row_);

@@ -26,16 +26,6 @@ float TableView::columnOffsetForVisual(int visual_column) const {
     return offset;
 }
 
-float TableView::frozenWidth() const {
-    const int columns = model_ != nullptr ? model_->columnCount() : 0;
-    const int frozen = std::clamp(frozen_columns_, 0, columns);
-    float width = 0.0f;
-    for (int index = 0; index < frozen; ++index) {
-        width += columnWidthFor(modelColumnForVisual(index));
-    }
-    return width;
-}
-
 float TableView::maxHorizontalOffset() const {
     const int columns = model_ != nullptr ? model_->columnCount() : 0;
     float total = 0.0f;
@@ -46,57 +36,53 @@ float TableView::maxHorizontalOffset() const {
 }
 
 float TableView::columnXForVisual(int visual_column) const {
-    const int columns = model_ != nullptr ? model_->columnCount() : 0;
-    const int frozen = std::clamp(frozen_columns_, 0, columns);
-    const float area_x = rect().x;
-    if (visual_column < frozen) {
-        return area_x + columnOffsetForVisual(visual_column);
+    return rect().x + columnOffsetForVisual(visual_column) -
+           (visual_column < frozen_columns_ ? 0.0f : horizontal_offset_);
+}
+
+std::vector<TableView::ColumnLayout> TableView::visibleColumns() const {
+    std::vector<ColumnLayout> result;
+    const int count = model_ ? model_->columnCount() : 0;
+    const int frozen = std::clamp(frozen_columns_, 0, count);
+    const Rect area = rect();
+    const float split = std::min(area.right(), area.x + columnOffsetForVisual(frozen));
+    const Rect pinned{area.x, area.y, split - area.x, area.height};
+    const Rect scrolling{split, area.y, area.right() - split, area.height};
+    float offset = 0;
+    for (int visual = 0; visual < count; ++visual) {
+        const int column = modelColumnForVisual(visual);
+        const float width = columnWidthFor(column);
+        const Rect band = visual < frozen ? pinned : scrolling;
+        const float x = area.x + offset - (visual < frozen ? 0.0f : horizontal_offset_);
+        const Rect logical{x, area.y, width, area.height};
+        if (!logical.intersected(band).isEmpty()) result.push_back({visual, column, logical, band});
+        offset += width;
     }
-    return area_x + frozenWidth() +
-           (columnOffsetForVisual(visual_column) - frozenWidth()) - horizontal_offset_;
+    return result;
 }
 
 int TableView::visualColumnAtX(float x) const {
-    const int columns = model_ != nullptr ? model_->columnCount() : 0;
-    if (columns == 0) {
-        return -1;
+    for (const auto& slot : visibleColumns()) {
+        if (slot.logical.intersected(slot.band).contains(Point{x, rect().y})) return slot.visual;
     }
-    const int frozen = std::clamp(frozen_columns_, 0, columns);
-    const float area_x = rect().x;
-    if (x < area_x) {
-        return -1;
-    }
-    if (x < area_x + frozenWidth()) {
-        for (int visual = 0; visual < frozen; ++visual) {
-            const float column_x = columnXForVisual(visual);
-            if (x < column_x + columnWidthFor(modelColumnForVisual(visual))) {
-                return visual;
-            }
-        }
-        return frozen - 1;
-    }
-    const float scrolled_x = x - area_x - frozenWidth() + horizontal_offset_;
-    float offset = 0.0f;
-    for (int visual = frozen; visual < columns; ++visual) {
-        const float width = columnWidthFor(modelColumnForVisual(visual));
-        if (scrolled_x < offset + width) {
-            return visual;
-        }
-        offset += width;
-    }
-    return columns - 1;
+    return -1;
+}
+
+void TableView::columnsChanged() {
+    horizontal_offset_ = std::clamp(horizontal_offset_, 0.0f, maxHorizontalOffset());
+    positionEditor();
+    update();
 }
 
 void TableView::setFrozenColumnCount(int count) {
     const int columns = model_ != nullptr ? model_->columnCount() : 0;
     frozen_columns_ = std::clamp(count, 0, columns);
-    horizontal_offset_ = std::clamp(horizontal_offset_, 0.0f, maxHorizontalOffset());
-    update();
+    columnsChanged();
 }
 
 void TableView::setHorizontalOffset(float offset) {
-    horizontal_offset_ = std::clamp(offset, 0.0f, maxHorizontalOffset());
-    update();
+    horizontal_offset_ = offset;
+    columnsChanged();
 }
 
 void TableView::ensureColumnOrder() const {
@@ -137,13 +123,13 @@ void TableView::moveColumn(int from_visual, int to_visual) {
     const int moved = column_order_[static_cast<std::size_t>(from_visual)];
     column_order_.erase(column_order_.begin() + from_visual);
     column_order_.insert(column_order_.begin() + to_visual, moved);
-    update();
+    columnsChanged();
 }
 
 void TableView::resetColumnOrder() {
     column_order_.clear();
     ensureColumnOrder();
-    update();
+    columnsChanged();
 }
 
 std::vector<int> TableView::columnOrder() const {
@@ -158,7 +144,7 @@ void TableView::setColumnWidth(int column, float width) {
     }
     column_widths_.resize(static_cast<std::size_t>(columns), 0.0f);
     column_widths_[static_cast<std::size_t>(column)] = width;
-    update();
+    columnsChanged();
 }
 
 float TableView::columnWidth(int column) const {
@@ -167,7 +153,7 @@ float TableView::columnWidth(int column) const {
 
 void TableView::resetColumnWidths() {
     column_widths_.clear();
-    update();
+    columnsChanged();
 }
 
 }  // namespace aurora
