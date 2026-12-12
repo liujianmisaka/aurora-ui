@@ -111,8 +111,7 @@ public:
                 return S_OK;
             case UIA_IsOffscreenPropertyId:
                 value->vt = VT_BOOL;
-                value->boolVal = cellBounds().isEmpty() ? VARIANT_TRUE
-                                                                             : VARIANT_FALSE;
+                value->boolVal = !table_->isVisible() || cellBounds().isEmpty() ? VARIANT_TRUE : VARIANT_FALSE;
                 return S_OK;
             case UIA_BoundingRectanglePropertyId: {
                 const Rect table_bounds = table_->boundsInWindow();
@@ -341,7 +340,7 @@ private:
         return model && row_ < model->rowCount() && column_ < model->columnCount();
     }
     Rect cellBounds() const {
-        if (!properties_) return static_cast<TableView*>(table_)->cellBounds(row_, column_);
+        if (!properties_) return WindowPrivate::tableCellRect(*static_cast<TableView*>(table_), row_, column_);
         const Rect row = WindowPrivate::propertyRowRect(*properties_, row_);
         const float name_width = row.width * 0.48f;
         return column_ == 0 ? Rect{row.x, row.y, name_width, row.height}

@@ -210,12 +210,12 @@ protected:
     void wheelEvent(WheelEvent& event) override;
 
     void keyPressEvent(KeyEvent& event) override;
-
-
-
     void resizeEvent(ResizeEvent& event) override;
 
 private:
+    friend struct detail::WindowPrivate;
+    [[nodiscard]] Rect visibleRowRect(int row) const;
+    [[nodiscard]] Rect visibleCellRect(int row, int column) const;
     void positionEditor();
     void columnsChanged();
 

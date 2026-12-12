@@ -1075,7 +1075,7 @@ TEST_CASE("uia.p26.held_row_reports_clipped_scrolled_and_removed_states") {
     public:
         int count = 12;
         int rowCount() const override { return count; }
-        int columnCount() const override { return 1; }
+        int columnCount() const override { return 4; }
         std::string cellText(int row, int) const override { return "record-" + std::to_string(row); }
         std::optional<std::string> rowKey(int row) const override { return cellText(row, 0); }
     };
@@ -1086,6 +1086,8 @@ TEST_CASE("uia.p26.held_row_reports_clipped_scrolled_and_removed_states") {
     table.setGeometry({10, 10, 300, 112});
     table.setModel(model);
     table.setCurrentRow(1);
+    for (int c = 0; c < 4; ++c) table.setColumnWidth(c, 160);
+    table.setFrozenColumnCount(1);
 
     IUIAutomation* client = nullptr;
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&client))))
@@ -1102,12 +1104,22 @@ TEST_CASE("uia.p26.held_row_reports_clipped_scrolled_and_removed_states") {
     REQUIRE(SUCCEEDED(selected->GetElement(0, &row)) && row);
     IUIAutomationSelectionItemPattern* action = nullptr;
     REQUIRE(SUCCEEDED(row->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(&action))) && action);
+    IUIAutomationGridPattern* grid = nullptr;
+    REQUIRE(SUCCEEDED(view->GetCurrentPatternAs(UIA_GridPatternId, IID_PPV_ARGS(&grid))) && grid);
+    IUIAutomationElement* cell = nullptr;
+    REQUIRE(SUCCEEDED(grid->GetItem(1, 1, &cell)) && cell);
     const auto expectOffscreen = [&](BOOL expected) {
         BOOL actual = !expected;
         CHECK(SUCCEEDED(row->get_CurrentIsOffscreen(&actual)));
         CHECK_EQ(actual != FALSE, expected != FALSE);
+        CHECK(SUCCEEDED(cell->get_CurrentIsOffscreen(&actual)));
+        CHECK_EQ(actual != FALSE, expected != FALSE);
     };
     expectOffscreen(FALSE);
+    table.setHorizontalOffset(160);
+    BOOL covered = FALSE;
+    CHECK(SUCCEEDED(cell->get_CurrentIsOffscreen(&covered)) && covered);
+    table.setHorizontalOffset(100);
     table.setSize({300, 80});
     expectOffscreen(FALSE);  // 18 DIP of the selected row are visible.
     window.dispatchWheel({40, 55}, -2);
@@ -1119,6 +1131,8 @@ TEST_CASE("uia.p26.held_row_reports_clipped_scrolled_and_removed_states") {
     model->notifyChanged();
     CHECK(FAILED(action->Select()));
     CHECK(table.currentRow() != 1);
+    cell->Release();
+    grid->Release();
     action->Release();
     row->Release();
     selected->Release();

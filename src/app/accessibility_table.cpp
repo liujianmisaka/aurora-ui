@@ -100,18 +100,14 @@ public:
                 value->boolVal = table_->isEnabled() ? VARIANT_TRUE : VARIANT_FALSE;
                 return S_OK;
             case UIA_IsOffscreenPropertyId: {
-                // rowRect is logical, even for rows scrolled behind the header.
-                // The virtual range can also include a look-ahead row.
-                const auto [first, count] = table_->visibleRowRange();
-                const bool in_view = table_->isVisible() && row_ >= first && row_ < first + count &&
-                                     !table_->rowRect(row_).intersected(table_->rect()).isEmpty();
+                const bool in_view = table_->isVisible() && !WindowPrivate::tableRowRect(*table_, row_).isEmpty();
                 value->vt = VT_BOOL;
                 value->boolVal = in_view ? VARIANT_FALSE : VARIANT_TRUE;
                 return S_OK;
             }
             case UIA_BoundingRectanglePropertyId: {
                 const Rect bounds = table_->boundsInWindow();
-                const Rect row = table_->rowRect(row_);
+                const Rect row = WindowPrivate::tableRowRect(*table_, row_);
                 const Point screen = window_.contentToScreen({bounds.x + row.x, bounds.y + row.y});
                 const float scale = window_.scale();
                 const double values[4] = {screen.x * scale, screen.y * scale, row.width * scale,
@@ -186,7 +182,7 @@ public:
             return E_INVALIDARG;
         }
         const Rect bounds = table_->boundsInWindow();
-        const Rect row = table_->rowRect(row_);
+        const Rect row = WindowPrivate::tableRowRect(*table_, row_);
         const Point screen = window_.contentToScreen({bounds.x + row.x, bounds.y + row.y});
         const float scale = window_.scale();
         rect->left = screen.x * scale;

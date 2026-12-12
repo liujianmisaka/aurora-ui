@@ -8,6 +8,7 @@ import aurora.core;
 import :events;
 import :widget;
 import :advanced_controls;
+import :model_view;
 
 export namespace aurora::detail {
 
@@ -20,6 +21,12 @@ inline constexpr wchar_t kTopLevelWindowClass[] = L"AuroraUI.TopLevelWindow";
 
 // Native trampoline and access to implementation details shared by UIA providers.
 struct WindowPrivate {
+    static Rect tableRowRect(const TableView& table, int row) {
+        return table.visibleRowRect(row);
+    }
+    static Rect tableCellRect(const TableView& table, int row, int column) {
+        return table.visibleCellRect(row, column);
+    }
     static Rect propertyRowRect(PropertyGrid& grid, int row) {
         return grid.rowRect(row);
     }

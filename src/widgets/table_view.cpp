@@ -115,15 +115,9 @@ void TableView::setEditable(bool editable) {
 }
 
 Rect TableView::cellRect(int row, int column) const {
-    const Rect area = rect();
-    const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 1;
-    if (column < 0 || column >= columns) {
-        return {};
-    }
-    const float width = columnWidthFor(column);
-    const float y = area.y + kHeaderHeight +
-                    static_cast<float>(row - first_visible_row_) * row_height_;
-    return {columnXForVisual(visualColumnForModel(column)), y, width, row_height_};
+    const Rect bounds = rowRect(row);
+    if (bounds.isEmpty() || column < 0 || column >= model_->columnCount()) return {};
+    return {columnXForVisual(visualColumnForModel(column)), bounds.y, columnWidthFor(column), bounds.height};
 }
 
 void TableView::resizeEvent(ResizeEvent& event) {
@@ -131,26 +125,32 @@ void TableView::resizeEvent(ResizeEvent& event) {
     columnsChanged();
 }
 
+Rect TableView::visibleRowRect(int row) const {
+    const Rect area = rect();
+    const Rect body{area.x, area.y + kHeaderHeight, area.width, area.height - kHeaderHeight};
+    return rowRect(row).intersected(body);
+}
+
+Rect TableView::visibleCellRect(int row, int column) const {
+    const Rect bounds = visibleRowRect(row);
+    if (bounds.isEmpty()) return {};
+    for (const auto& slot : visibleColumns()) {
+        if (slot.column == column) return slot.logical.intersected(slot.band).intersected(bounds);
+    }
+    return {};
+}
+
 void TableView::positionEditor() {
     Widget* editor = custom_editor_ ? custom_editor_ : editor_;
     if (!editor) return;
-
-    const Rect area = rect();
-    const Rect body{area.x, area.y + kHeaderHeight, area.width, area.height - kHeaderHeight};
-    const Rect row = rowRect(edit_row_).intersected(body);
-    // A viewport change must not finish an edit. Keep the same child and draft
-    // even while the cell is entirely outside its section of the viewport.
-    if (!row.isEmpty()) {
-        for (const auto& slot : visibleColumns()) {
-            if (slot.column != edit_column_) continue;
-            const Rect bounds = slot.logical.intersected(slot.band).intersected(row);
-            if (bounds.isEmpty()) break;
-            editor->setGeometry(bounds);
-            if (editor == custom_editor_ || editor == editor_) editor->show();
-            return;
-        }
+    // Hiding a scrolled-out editor retains the same child and its draft.
+    const Rect bounds = visibleCellRect(edit_row_, edit_column_);
+    if (bounds.isEmpty()) {
+        editor->hide();
+        return;
     }
-    editor->hide();
+    editor->setGeometry(bounds);
+    if (editor == custom_editor_ || editor == editor_) editor->show();
 }
 
 void TableView::refresh() {
@@ -284,18 +284,23 @@ void TableView::paintEvent(PaintEvent& event) {
     clampCurrentRow();
 
     const auto visible_columns = visibleColumns();
+    const Rect dirty = event.dirtyRect();
+    // Custom painters have always been allowed to draw across cell and row
+    // edges. Only the built-in renderer is known to stay within its cell.
+    const bool bounded = !item_delegate_ && !cell_painter_;
 
     // Header
     const Rect header{area.x, area.y, area.width, kHeaderHeight};
     painter.fillRect(header, current_theme.palette.surfaceAlt);
     painter.drawLine({area.x, header.bottom() - 0.5f}, {area.right(), header.bottom() - 0.5f},
                      current_theme.palette.separator);
-    if (model_ != nullptr && columns > 0) {
+    if (model_ && columns > 0 && !dirty.intersected(header).isEmpty()) {
         for (std::size_t visual_index = 0; visual_index < visible_columns.size();
              ++visual_index) {
             const auto& slot = visible_columns[visual_index];
             const int column = slot.column;
             const Rect cell{slot.logical.x, area.y, slot.logical.width, kHeaderHeight};
+            if (cell.intersected(slot.band).intersected(dirty).isEmpty()) continue;
             if (frozen_columns_ > 0) {
                 painter.save();
                 painter.clipRect(slot.band);
@@ -322,6 +327,7 @@ void TableView::paintEvent(PaintEvent& event) {
         for (int row = first_visible_row_; row < last_row; ++row) {
             const Rect row_rect{area.x, row_area_top + (row - first_visible_row_) * row_height_, area.width,
                                 row_height_};
+            if (bounded && row_rect.intersected(dirty).isEmpty()) continue;
             if (isGroupRow(row)) {
                 painter.fillRect(row_rect, current_theme.palette.surfaceAlt);
                 painter.drawText(row_rect.deflated(Insets::all(5)), model_->cellText(row, 0),
@@ -339,6 +345,7 @@ void TableView::paintEvent(PaintEvent& event) {
             for (const auto& slot : visible_columns) {
                 const int column = slot.column;
                 const Rect cell{slot.logical.x, row_rect.y, slot.logical.width, row_height_};
+                if (bounded && cell.intersected(slot.band).intersected(dirty).isEmpty()) continue;
                 if (frozen_columns_ > 0) {
                     painter.save();
                     painter.clipRect(slot.band);
