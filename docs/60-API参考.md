@@ -184,3 +184,9 @@ if (!aurora::abi::aurora_abi_compatible(2)) { /* reject */ }
 ## P25 应用侧控件包
 
 [独立模块](../templates/controls/device.controls.ixx)通过 `Aurora::core` 和 `Aurora::ui` 链接。调用 `UiRegistry::registerType` 声明工厂和数值属性，用 `registerBinding` 注册数据写入与校验，再用 `exportSchema` 导出同源属性描述。[监控](../templates/monitor/main.cpp)和[设置](../templates/settings/main.cpp)分别配置 CMake，运行时共用这一套注册代码。工具只读取元数据。详见[构建、调试与迁移](../templates/README.md)。
+
+## P26 表格滚动与编辑
+
+- `TableView::cellBounds(row, column)` 接受模型列索引。`rowRect` 与 `cellBounds` 返回有效项在表格内的逻辑位置。滚动出视口或被固定列遮挡时矩形仍可非空。无效行列返回空矩形。
+- 滚动、改宽和调整列顺序会重新定位编辑器。完全离屏时先隐藏，返回后仍可继续输入。切换模型、刷新结构或收到当前编辑单元格的数据变化通知会结束该次编辑且不写入草稿。应用应及时发出模型通知。自定义编辑器使用创建时收到的提交或取消回调，编辑结束后旧回调失效。
+- 默认绘制只读取脏区内需要显示的内容。自定义 `ItemDelegate` 或 `CellPainter` 仍可能收到相邻行的绘制请求，以保留跨行绘制效果。冻结区与可滚动区各自裁剪。参见[表格回归用例](../tests/test_table_viewport.cpp)。
