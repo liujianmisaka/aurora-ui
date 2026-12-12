@@ -138,7 +138,7 @@ int TextBox::caretForPositionX(float x) const {
             best_index = low + 1;
         }
     }
-    return caret_at[static_cast<std::size_t>(best_index)];
+    return detail::clusterStart(text_, caret_at[static_cast<std::size_t>(best_index)]);
 }
 
 void TextBox::paintEvent(PaintEvent& event) {

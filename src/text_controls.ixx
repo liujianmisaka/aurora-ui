@@ -11,6 +11,9 @@ import :widget;
 export {
 namespace aurora {
 
+// UTF-8 byte offsets including the initial zero and the end of the string.
+[[nodiscard]] std::vector<int> graphemeBoundaries(std::string_view text);
+
 struct TextRun {
     std::string text;
     std::optional<Color> color;
@@ -64,14 +67,32 @@ private:
     TextHAlign alignment_ = TextHAlign::Left;
 };
 
-// Minimal editable rich-text field: runs are edited as a single paragraph and
-// new text inherits the current bold/italic/color style. Full selection-based
-// formatting is intentionally out of scope for this first editor.
+struct ParagraphFormat {
+    ListStyle list = ListStyle::None;
+    TextDirection direction = TextDirection::Auto;
+    TextHAlign alignment = TextHAlign::Left;
+    float indent = 0.f;
+};
+
+struct RichParagraph {
+    std::vector<TextRun> runs;
+    ParagraphFormat format;
+};
+
+// UTF-8 offsets are normalized to character boundaries across styled runs.
 class RichTextEditor final : public Widget {
 public:
     [[nodiscard]] AccessibleInfo accessibility() override;
     RichTextEditor();
     ~RichTextEditor() override = default;
+
+    void setParagraphs(std::vector<RichParagraph> paragraphs);
+    [[nodiscard]] std::vector<RichParagraph> paragraphs() const;
+    bool setParagraphFormat(int index, ParagraphFormat format);
+    bool undo() { return history_.undo(); }
+    bool redo() { return history_.redo(); }
+    [[nodiscard]] bool canUndo() const { return history_.canUndo(); }
+    [[nodiscard]] bool canRedo() const { return history_.canRedo(); }
 
     void setRuns(std::vector<TextRun> runs);
     [[nodiscard]] const std::vector<TextRun>& runs() const noexcept { return runs_; }
@@ -146,6 +167,16 @@ private:
     [[nodiscard]] Position hitPosition(Point local_position) const;
     void setCaret(Position position, bool extend_selection);
     void applySelectionStyle(const std::function<void(TextRun&)>& edit);
+    struct Snapshot {
+        std::vector<TextRun> runs;
+        std::vector<ParagraphFormat> formats;
+        Position caret, anchor;
+    };
+    Snapshot snapshot() const;
+    void record(Snapshot before);
+    void splice(int first, int last, TextRun replacement);
+    std::vector<ParagraphFormat> formats_;
+    UndoStack history_{100};
     void ensureRun();
     void notifyChanged();
 

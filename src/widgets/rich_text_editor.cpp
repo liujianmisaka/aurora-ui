@@ -119,7 +119,7 @@ float RichTextEditor::caretX() const {
 }
 
 void RichTextEditor::setCaret(Position position, bool extend_selection) {
-    const Position clamped = clampPosition(position);
+    const Position clamped = positionAt(absoluteOffset(position));
     if (!extend_selection) {
         anchor_ = clamped;
     }
@@ -514,9 +514,15 @@ void RichTextEditor::mouseReleaseEvent(MouseEvent& event) {
 }
 
 void RichTextEditor::keyPressEvent(KeyEvent& event) {
-    ensureRun();
-    caret_ = clampPosition(caret_);
-    TextRun& run = runs_[static_cast<std::size_t>(caret_.run)];
+    const bool shift = hasModifier(event.modifiers(), Modifier::Shift);
+    const int cursor = absoluteOffset(caret_);
+    const auto flat = text();
+    if (hasModifier(event.modifiers(), Modifier::Control)) {
+        if (event.key() == Key::Z && (shift ? redo() : undo())) event.accept();
+        if (event.key() == Key::Y && redo()) event.accept();
+        if (event.key() == Key::A) { selectAll(); event.accept(); }
+        return;
+    }
     switch (event.key()) {
         case Key::Enter:
             insertText("\n");
@@ -537,41 +543,32 @@ void RichTextEditor::keyPressEvent(KeyEvent& event) {
             break;
         }
         case Key::Left:
-            if (caret_.offset > 0) {
-                caret_.offset = static_cast<int>(
-                    previousUtf8Offset(run.text, static_cast<std::size_t>(caret_.offset)));
-            } else if (caret_.run > 0) {
-                caret_ = {caret_.run - 1,
-                          static_cast<int>(runs_[static_cast<std::size_t>(caret_.run - 1)].text.size())};
-            }
+            setCaret(positionAt(!shift && hasSelection() ? selectionStart() :
+                static_cast<int>(previousUtf8Offset(flat, cursor))), shift);
             break;
         case Key::Right:
-            if (caret_.offset < static_cast<int>(run.text.size())) {
-                caret_.offset = static_cast<int>(
-                    nextUtf8Offset(run.text, static_cast<std::size_t>(caret_.offset)));
-            } else if (caret_.run + 1 < static_cast<int>(runs_.size())) {
-                caret_ = {caret_.run + 1, 0};
-            }
+            setCaret(positionAt(!shift && hasSelection() ? selectionEnd() :
+                static_cast<int>(nextUtf8Offset(flat, cursor))), shift);
             break;
         case Key::Home:
-            caret_ = {0, 0};
+            setCaret(positionAt(0), shift);
             break;
         case Key::End:
-            caret_ = {static_cast<int>(runs_.size()) - 1,
-                      static_cast<int>(runs_.back().text.size())};
+            setCaret(positionAt(static_cast<int>(flat.size())), shift);
             break;
         case Key::Backspace:
             backspace();
             break;
-        case Key::Delete:
-            if (caret_.offset < static_cast<int>(run.text.size())) {
-                const std::size_t next =
-                    nextUtf8Offset(run.text, static_cast<std::size_t>(caret_.offset));
-                run.text.erase(static_cast<std::size_t>(caret_.offset),
-                               next - static_cast<std::size_t>(caret_.offset));
-                notifyChanged();
+        case Key::Delete: {
+            const int end = hasSelection() ? selectionEnd() :
+                static_cast<int>(nextUtf8Offset(flat, cursor));
+            if (end > selectionStart()) {
+                auto before = snapshot();
+                splice(selectionStart(), end, {});
+                record(std::move(before));
             }
             break;
+        }
         default:
             Widget::keyPressEvent(event);
             return;
@@ -595,8 +592,7 @@ void RichTextEditor::compositionEvent(CompositionEvent& event) {
         return;
     }
     composition_ = utf8ToWide(event.text());
-    composition_cursor_ =
-        std::clamp(event.cursor(), 0, static_cast<int>(composition_.size()));
+    composition_cursor_ = detail::clusterStart(composition_, event.cursor());
     update();
     event.accept();
 }
@@ -607,6 +603,8 @@ void RichTextEditor::focusInEvent(FocusEvent& event) {
 }
 
 void RichTextEditor::focusOutEvent(FocusEvent& event) {
+    composition_.clear();
+    composition_cursor_ = 0;
     Widget::focusOutEvent(event);
     update();
 }

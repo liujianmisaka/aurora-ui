@@ -43,11 +43,7 @@ std::string TextBox::composition() const {
 void TextBox::setText(std::string text) {
     std::wstring wide = utf8ToWide(text);
     if (max_length_ > 0 && static_cast<int>(wide.size()) > max_length_) {
-        int cut = max_length_;
-        if (cut > 0 && cut < static_cast<int>(wide.size()) && isLowSurrogate(wide[static_cast<std::size_t>(cut)]) &&
-            isHighSurrogate(wide[static_cast<std::size_t>(cut) - 1])) {
-            --cut;
-        }
+        const int cut = detail::clusterStart(wide, max_length_);
         wide.resize(static_cast<std::size_t>(cut));
     }
     if (wide == text_) {
@@ -85,6 +81,10 @@ void TextBox::setReadOnly(bool read_only) {
         return;
     }
     read_only_ = read_only;
+    if (read_only) {
+        composition_.clear();
+        composition_cursor_ = 0;
+    }
     update();
 }
 
@@ -108,11 +108,7 @@ void TextBox::setAlignment(TextHAlign alignment) {
 void TextBox::setMaxLength(int max_length) {
     max_length_ = max_length;
     if (max_length_ > 0 && static_cast<int>(text_.size()) > max_length_) {
-        int cut = max_length_;
-        if (cut > 0 && cut < static_cast<int>(text_.size()) && isLowSurrogate(text_[static_cast<std::size_t>(cut)]) &&
-            isHighSurrogate(text_[static_cast<std::size_t>(cut) - 1])) {
-            --cut;
-        }
+        const int cut = detail::clusterStart(text_, max_length_);
         text_.resize(static_cast<std::size_t>(cut));
         caret_ = std::min(caret_, static_cast<int>(text_.size()));
         anchor_ = std::min(anchor_, static_cast<int>(text_.size()));
@@ -139,28 +135,11 @@ void TextBox::selectRange(int start, int end) {
 }
 
 int TextBox::previousCaretPosition(int from) const {
-    if (from <= 0) {
-        return 0;
-    }
-    int position = from - 1;
-    if (position > 0 && isLowSurrogate(text_[static_cast<std::size_t>(position)]) &&
-        isHighSurrogate(text_[static_cast<std::size_t>(position) - 1])) {
-        --position;
-    }
-    return position;
+    return detail::previousGrapheme(text_, from);
 }
 
 int TextBox::nextCaretPosition(int from) const {
-    const int length = static_cast<int>(text_.size());
-    if (from >= length) {
-        return length;
-    }
-    int position = from + 1;
-    if (position < length && isLowSurrogate(text_[static_cast<std::size_t>(position)]) &&
-        isHighSurrogate(text_[static_cast<std::size_t>(position) - 1])) {
-        ++position;
-    }
-    return position;
+    return detail::nextGrapheme(text_, from);
 }
 
 void TextBox::mousePressEvent(MouseEvent& event) {
@@ -303,6 +282,8 @@ void TextBox::textInputEvent(TextInputEvent& event) {
     if (printable.empty()) {
         return;
     }
+    composition_.clear();
+    composition_cursor_ = 0;
     insertWideText(printable);
     event.accept();
 }
@@ -312,8 +293,8 @@ void TextBox::compositionEvent(CompositionEvent& event) {
         return;
     }
     composition_ = utf8ToWide(event.text());
-    const int length = static_cast<int>(composition_.size());
-    composition_cursor_ = std::clamp(event.cursor(), 0, length);
+    composition_cursor_ = detail::clusterStart(composition_, event.cursor());
+    event.accept();
     restartBlink();
     update();
 }
@@ -343,7 +324,7 @@ void TextBox::cancelInteraction() {
 }
 
 void TextBox::setCaret(int position, bool extend_selection) {
-    const int clamped = std::clamp(position, 0, static_cast<int>(text_.size()));
+    const int clamped = detail::clusterStart(text_, position);
     caret_ = clamped;
     if (!extend_selection) {
         anchor_ = clamped;
@@ -375,12 +356,7 @@ void TextBox::insertWideText(std::wstring_view wide_text) {
         if (remaining <= 0) {
             inserted.clear();
         } else if (static_cast<int>(inserted.size()) > remaining) {
-            int cut = remaining;
-            if (cut > 0 && cut < static_cast<int>(inserted.size()) &&
-                isLowSurrogate(inserted[static_cast<std::size_t>(cut)]) &&
-                isHighSurrogate(inserted[static_cast<std::size_t>(cut) - 1])) {
-                --cut;
-            }
+            const int cut = detail::clusterStart(inserted, remaining);
             inserted.resize(static_cast<std::size_t>(cut));
         }
     }

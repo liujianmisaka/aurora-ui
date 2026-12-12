@@ -191,7 +191,7 @@ if(AURORA_BUILD_SHARED OR AURORA_TOOLING_ONLY)
     aurora_apply_default_flags(aurora)
     target_link_libraries(aurora PUBLIC
         gdiplus user32 gdi32 ole32 oleaut32 uuid shell32 comdlg32 comctl32
-        uxtheme dwmapi imm32 dwrite d2d1 d3d11 dxgi uiautomationcore
+        uxtheme dwmapi imm32 icu dwrite d2d1 d3d11 dxgi uiautomationcore
         windowscodecs winhttp ws2_32 winspool winmm vfw32 dbghelp msimg32)
     set(AURORA_WEBVIEW_TARGET aurora)
 else()
@@ -222,7 +222,7 @@ else()
         MODULES ${AURORA_UI_MODULES}
         SOURCES ${AURORA_UI_SOURCES}
         LINKS aurora_core aurora_models gdiplus user32 gdi32 ole32 oleaut32 uuid shell32
-              comdlg32 comctl32 uxtheme dwmapi imm32 dwrite d2d1 d3d11 dxgi
+              comdlg32 comctl32 uxtheme dwmapi imm32 icu dwrite d2d1 d3d11 dxgi
               uiautomationcore windowscodecs winspool msimg32)
     target_sources(aurora_ui PRIVATE FILE_SET implementation TYPE CXX_MODULES FILES ${AURORA_PRIVATE_MODULES})
     aurora_component(aurora_network

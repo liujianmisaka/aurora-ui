@@ -8,10 +8,6 @@ namespace aurora {
 
 namespace {
 
-bool sameStyle(const TextRun& run, bool bold, bool italic, const std::optional<Color>& color) {
-    return run.bold == bold && run.italic == italic && run.color == color;
-}
-
 char lowerAscii(char value) {
     return value >= 'A' && value <= 'Z' ? static_cast<char>(value - 'A' + 'a') : value;
 }
@@ -32,6 +28,11 @@ bool equalsIgnoreCase(std::string_view left, std::string_view right) {
 
 void RichTextEditor::setRuns(std::vector<TextRun> runs) {
     runs_ = std::move(runs);
+    for (auto& run : runs_) if (run.image) run.text = "\xEF\xBF\xBC";
+    formats_.assign(1 + std::ranges::count(text(), '\n'), ParagraphFormat{list_style_, direction_});
+    composition_.clear();
+    composition_cursor_ = 0;
+    history_.clear();
     anchor_ = caret_ = {0, 0};
     update();
 }
@@ -90,33 +91,33 @@ int RichTextEditor::replaceAll(std::string_view needle, std::string_view replace
         return 0;
     }
     const std::string flattened = text();
-    std::string result;
-    int count = 0;
-    std::size_t index = 0;
-    while (index < flattened.size()) {
-        const std::string_view remaining = std::string_view(flattened).substr(index);
-        const bool match =
-            remaining.size() >= needle.size() &&
-            (match_case ? remaining.substr(0, needle.size()) == needle
-                        : equalsIgnoreCase(remaining.substr(0, needle.size()), needle));
-        if (match) {
-            result += replacement;
-            index += needle.size();
-            ++count;
-        } else {
-            result += flattened[index];
-            ++index;
+    const auto stops = graphemeBoundaries(flattened);
+    std::vector<int> matches;
+    int end = 0;
+    for (const int start : stops) {
+        if (start < end || start + needle.size() > flattened.size()) continue;
+        const int limit = start + static_cast<int>(needle.size());
+        if (!std::binary_search(stops.begin(), stops.end(), limit)) continue;
+        const auto candidate = std::string_view(flattened).substr(start, needle.size());
+        if (match_case ? candidate == needle : equalsIgnoreCase(candidate, needle)) {
+            matches.push_back(start);
+            end = limit;
         }
     }
-    if (count > 0) {
-        runs_.clear();
-        runs_.push_back(TextRun{.text = std::move(result), .color = color_, .bold = bold_,
-                                .italic = italic_});
-        caret_ = positionAt(static_cast<int>(text().size()));
-        anchor_ = caret_;
-        notifyChanged();
+    if (matches.empty()) return 0;
+    auto before = snapshot();
+    const std::string copy(replacement);
+    for (const int start : std::views::reverse(matches)) {
+        const auto at = positionAt(start);
+        int index = at.run;
+        if (at.offset == static_cast<int>(runs_[index].text.size()) && index + 1 < static_cast<int>(runs_.size()))
+            ++index;
+        const auto& style = runs_[index];
+        splice(start, start + static_cast<int>(needle.size()),
+               {.text = copy, .color = style.color, .bold = style.bold, .italic = style.italic});
     }
-    return count;
+    record(std::move(before));
+    return static_cast<int>(matches.size());
 }
 
 std::string RichTextEditor::text() const {
@@ -172,7 +173,7 @@ RichTextEditor::Position RichTextEditor::positionAt(int absolute_offset) const {
     if (runs_.empty()) {
         return {0, 0};
     }
-    int remaining = std::clamp(absolute_offset, 0, static_cast<int>(text().size()));
+    int remaining = detail::utf8ClusterStart(text(), absolute_offset);
     for (int index = 0; index < static_cast<int>(runs_.size()); ++index) {
         const int length = static_cast<int>(runs_[static_cast<std::size_t>(index)].text.size());
         if (remaining <= length) {
@@ -231,6 +232,7 @@ void RichTextEditor::clearSelection() {
 }
 
 void RichTextEditor::applySelectionStyle(const std::function<void(TextRun&)>& edit) {
+    auto before = snapshot();
     const int anchor = absoluteOffset(anchor_);
     const int caret = absoluteOffset(caret_);
     const auto [start, end] = std::minmax(anchor, caret);
@@ -260,7 +262,7 @@ void RichTextEditor::applySelectionStyle(const std::function<void(TextRun&)>& ed
     }
     runs_ = std::move(result);
     setSelectionRange(anchor, caret);
-    notifyChanged();
+    record(std::move(before));
 }
 
 void RichTextEditor::setSelectionBold(bool bold) {
@@ -278,86 +280,50 @@ void RichTextEditor::setSelectionColor(std::optional<Color> color) {
     applySelectionStyle([color](TextRun& run) { run.color = color; });
 }
 
-void RichTextEditor::insertText(std::string text) {
-    if (text.empty()) {
-        return;
-    }
-    ensureRun();
-    caret_ = clampPosition(caret_);
-    TextRun& run = runs_[static_cast<std::size_t>(caret_.run)];
-    const int length = static_cast<int>(text.size());
-    if (!run.image && sameStyle(run, bold_, italic_, color_)) {
-        run.text.insert(static_cast<std::size_t>(caret_.offset), text);
-        caret_.offset += length;
-    } else {
-        int index = caret_.run;
-        if (caret_.offset > 0) {
-            ++index;
-            if (!run.image && caret_.offset < static_cast<int>(run.text.size())) {
-                // Insertion may reallocate the vector. Finish accessing run first.
-                TextRun tail = run;
-                tail.text.erase(0, static_cast<std::size_t>(caret_.offset));
-                run.text.resize(static_cast<std::size_t>(caret_.offset));
-                runs_.insert(runs_.begin() + index, std::move(tail));
-            }
-        }
-        runs_.insert(runs_.begin() + index, TextRun{.text = std::move(text),
-                     .color = color_, .bold = bold_, .italic = italic_});
-        caret_ = {index, length};
-    }
-    anchor_ = caret_;
-    notifyChanged();
+void RichTextEditor::insertText(std::string value) {
+    if (value.empty()) return;
+    auto before = snapshot();
+    splice(selectionStart(), selectionEnd(), {.text = std::move(value),
+           .color = color_, .bold = bold_, .italic = italic_});
+    record(std::move(before));
 }
 
 void RichTextEditor::insertImage(Image image, Size image_size) {
-    if (image.isNull()) {
-        return;
-    }
+    if (image.isNull()) return;
     const Size size = image_size.isEmpty() ? image.size() : image_size;
-    runs_.push_back(TextRun{.text = "\xEF\xBF\xBC", .color = {}, .bold = bold_,
-                            .italic = italic_, .image = std::move(image),
-                            .image_size = size});
-    caret_ = {static_cast<int>(runs_.size()) - 1, static_cast<int>(runs_.back().text.size())};
-    anchor_ = caret_;
-    notifyChanged();
+    auto before = snapshot();
+    splice(selectionStart(), selectionEnd(), {.text = "\xEF\xBF\xBC", .bold = bold_,
+           .italic = italic_, .image = std::move(image), .image_size = size});
+    record(std::move(before));
 }
 
 void RichTextEditor::setListStyle(ListStyle style) {
     list_style_ = style;
+    for (auto& format : formats_) format.list = style;
     update();
 }
 
 void RichTextEditor::setTextDirection(TextDirection direction) {
     direction_ = direction;
+    for (auto& format : formats_) format.direction = direction;
     update();
 }
 
 void RichTextEditor::backspace() {
-    if (runs_.empty()) return;
-    caret_ = clampPosition(caret_);
-    while (caret_.offset == 0 && caret_.run > 0) {
-        --caret_.run;
-        caret_.offset = static_cast<int>(runs_[static_cast<std::size_t>(caret_.run)].text.size());
-    }
-    if (caret_.offset == 0) return;
-    TextRun& run = runs_[static_cast<std::size_t>(caret_.run)];
-    const auto end = static_cast<std::size_t>(caret_.offset);
-    const auto previous = detail::previousUtf8Offset(run.text, end);
-    run.text.erase(previous, end - previous);
-    caret_.offset = static_cast<int>(previous);
-    if (run.image || run.text.empty()) {
-        const int offset = absoluteOffset({caret_.run, 0});
-        runs_.erase(runs_.begin() + caret_.run);
-        caret_ = positionAt(offset);
-    }
-    anchor_ = caret_;
-    notifyChanged();
+    const int end = selectionEnd();
+    const int begin = hasSelection() ? selectionStart() :
+        static_cast<int>(detail::previousUtf8Offset(text(), end));
+    if (begin == end) return;
+    auto before = snapshot();
+    splice(begin, end, {});
+    record(std::move(before));
 }
 
 void RichTextEditor::clear() {
-    runs_.clear();
-    anchor_ = caret_ = {0, 0};
-    notifyChanged();
+    if (runs_.empty()) return;
+    auto before = snapshot();
+    splice(0, static_cast<int>(text().size()), {});
+    record(std::move(before));
 }
 
 }  // namespace aurora

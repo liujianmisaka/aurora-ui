@@ -8,56 +8,9 @@ namespace aurora {
 
 namespace {
 
-bool isHighSurrogate(wchar_t character) {
-    return character >= 0xD800 && character <= 0xDBFF;
-}
-
-bool isLowSurrogate(wchar_t character) {
-    return character >= 0xDC00 && character <= 0xDFFF;
-}
-
-bool isCombiningMark(wchar_t character) {
-    const std::uint32_t code = static_cast<std::uint32_t>(character);
-    return (code >= 0x0300 && code <= 0x036F) || (code >= 0x1AB0 && code <= 0x1AFF) ||
-           (code >= 0x1DC0 && code <= 0x1DFF) || (code >= 0x20D0 && code <= 0x20FF) ||
-           (code >= 0xFE20 && code <= 0xFE2F);
-}
-
-// UTF-16 offsets are public. Never put the caret between a base and its
-// combining marks or in a surrogate pair, including after vertical movement.
-int clusterStart(const std::wstring& line, int position) {
-    if (position == static_cast<int>(line.size())) {
-        return position;
-    }
-    while (position > 0 && isCombiningMark(line[static_cast<std::size_t>(position)])) {
-        --position;
-    }
-    if (position > 0 && isLowSurrogate(line[static_cast<std::size_t>(position)]) &&
-        isHighSurrogate(line[static_cast<std::size_t>(position - 1)])) {
-        --position;
-    }
-    return position;
-}
-
-int previousGrapheme(const std::wstring& line, int position) {
-    return position > 0 ? clusterStart(line, position - 1) : 0;
-}
-
-int nextGrapheme(const std::wstring& line, int position) {
-    const int length = static_cast<int>(line.size());
-    if (position >= length) {
-        return length;
-    }
-    int next = position + 1;
-    if (next < length && isHighSurrogate(line[static_cast<std::size_t>(position)]) &&
-        isLowSurrogate(line[static_cast<std::size_t>(next)])) {
-        ++next;
-    }
-    while (next < length && isCombiningMark(line[static_cast<std::size_t>(next)])) {
-        ++next;
-    }
-    return next;
-}
+using detail::clusterStart;
+using detail::previousGrapheme;
+using detail::nextGrapheme;
 
 std::vector<std::wstring> splitLines(const std::wstring& wide) {
     std::vector<std::wstring> lines;
@@ -161,9 +114,9 @@ void TextArea::compositionEvent(CompositionEvent& event) {
         return;
     }
     composition_ = utf8ToWide(event.text());
-    composition_cursor_ =
-        std::clamp(event.cursor(), 0, static_cast<int>(composition_.size()));
+    composition_cursor_ = detail::clusterStart(composition_, event.cursor());
     scrollToCursor();
+    event.accept();
     update();
 }
 
@@ -174,6 +127,10 @@ void TextArea::setPlaceholder(std::string placeholder) {
 
 void TextArea::setReadOnly(bool read_only) {
     read_only_ = read_only;
+    if (read_only) {
+        composition_.clear();
+        composition_cursor_ = 0;
+    }
     update();
 }
 

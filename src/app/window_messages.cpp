@@ -319,18 +319,21 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
             if (input_context != nullptr) {
                 const auto composition_string = [&](DWORD kind) {
                     const LONG bytes = ::ImmGetCompositionStringW(input_context, kind, nullptr, 0);
-                    if (bytes <= 0) {
+                    if (bytes <= 0 || bytes % sizeof(wchar_t) != 0) {
                         return std::wstring();
                     }
                     std::wstring text(static_cast<std::size_t>(bytes) / sizeof(wchar_t), L'\0');
-                    ::ImmGetCompositionStringW(input_context, kind, text.data(), bytes);
+                    const LONG actual = ::ImmGetCompositionStringW(input_context, kind, text.data(), bytes);
+                    if (actual < 0 || actual > bytes) return std::wstring{};
+                    text.resize(static_cast<std::size_t>(actual) / sizeof(wchar_t));
                     return text;
                 };
                 if ((lparam & GCS_RESULTSTR) != 0) {
                     const std::wstring result = composition_string(GCS_RESULTSTR);
                     compositionChanged({}, 0);
                     textInput(wideToUtf8(result));
-                } else if ((lparam & GCS_COMPSTR) != 0) {
+                }
+                if ((lparam & (GCS_COMPSTR | GCS_CURSORPOS)) != 0) {
                     const std::wstring composing = composition_string(GCS_COMPSTR);
                     const LONG cursor = ::ImmGetCompositionStringW(input_context, GCS_CURSORPOS, nullptr, 0);
                     compositionChanged(wideToUtf8(composing), static_cast<int>(std::max<LONG>(cursor, 0)));

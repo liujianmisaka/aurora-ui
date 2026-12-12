@@ -93,7 +93,7 @@ $deps = & $dumpbin /dependents $exe.FullName 2>$null |
     ForEach-Object { ($_ -split "\s+")[-1] } |
     Sort-Object -Unique
 
-$systemPattern = "^(kernel32|user32|gdi32|gdiplus|dwmapi|imm32|dwrite|d2d1|d3d11|dxgi|uiautomationcore|msimg32|ole32|oleaut32|shell32|comdlg32|comctl32|uxtheme|windowscodecs|winhttp|ws2_32|winspool|winmm|vfw32|dbghelp|advapi32|rpcrt4|shlwapi|version|ntdll|api-ms-win-.*|ucrtbase|msvcrt)\.dll$"
+$systemPattern = "^(kernel32|user32|gdi32|gdiplus|dwmapi|imm32|icu|dwrite|d2d1|d3d11|dxgi|uiautomationcore|msimg32|ole32|oleaut32|shell32|comdlg32|comctl32|uxtheme|windowscodecs|winhttp|ws2_32|winspool|winmm|vfw32|dbghelp|advapi32|rpcrt4|shlwapi|version|ntdll|api-ms-win-.*|ucrtbase|msvcrt)\.dll$"
 $vcRuntimePattern = "^(msvcp140.*|vcruntime140.*|concrt140)\.dll$"
 
 $vcDir = $null

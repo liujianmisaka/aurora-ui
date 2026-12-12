@@ -35,6 +35,7 @@ $sbom = [ordered]@{
     systemDependencies = @(
         @{ name = "WinHTTP"; component = "winhttp.dll" },
         @{ name = "Direct2D"; component = "d2d1.dll" },
+        @{ name = "Windows ICU"; component = "icu.dll" },
         @{ name = "DirectWrite"; component = "dwrite.dll" },
         @{ name = "D3D11"; component = "d3d11.dll" },
         @{ name = "Winsqlite3"; component = "winsqlite3.dll" },

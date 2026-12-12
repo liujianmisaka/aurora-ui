@@ -12,27 +12,12 @@ export namespace aurora::detail {
     return character >= 0xDC00 && character <= 0xDFFF;
 }
 
-inline std::size_t previousUtf8Offset(const std::string& text, std::size_t offset) {
-    if (offset == 0) {
-        return 0;
-    }
-    --offset;
-    while (offset > 0 && (static_cast<unsigned char>(text[offset]) & 0xC0U) == 0x80U) {
-        --offset;
-    }
-    return offset;
-}
-
-inline std::size_t nextUtf8Offset(const std::string& text, std::size_t offset) {
-    if (offset >= text.size()) {
-        return text.size();
-    }
-    ++offset;
-    while (offset < text.size() && (static_cast<unsigned char>(text[offset]) & 0xC0U) == 0x80U) {
-        ++offset;
-    }
-    return offset;
-}
+int clusterStart(std::wstring_view text, int offset);
+int previousGrapheme(std::wstring_view text, int offset);
+int nextGrapheme(std::wstring_view text, int offset);
+int utf8ClusterStart(std::string_view text, int offset);
+std::size_t previousUtf8Offset(std::string_view text, std::size_t offset);
+std::size_t nextUtf8Offset(std::string_view text, std::size_t offset);
 
 // Limit the bypass to the current editor paint, including IME overlays.
 struct EditableTextScope {
