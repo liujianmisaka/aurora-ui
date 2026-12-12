@@ -14,6 +14,9 @@ public:
         }
     }
 
+    std::optional<std::string> rowKey(int row) const override { return source_->rowKey(row); }
+    std::shared_ptr<ItemModel> items() const { return source_; }
+
     [[nodiscard]] int rowCount() const override {
         return source_ != nullptr ? source_->rowCount() : 0;
     }
@@ -56,6 +59,7 @@ public:
     explicit TableItemAdapter(std::shared_ptr<TableModel> model) : table_(std::move(model)) {
         connection_ = table_->changed.connect([this] { notifyChanged(); });
     }
+    std::optional<std::string> rowKey(int row) const override { return table_->rowKey(row); }
     int rowCount() const override { return table_->rowCount(); }
     int columnCount() const override { return table_->columnCount(); }
     std::optional<std::string> data(const ItemIndex& index, ItemRole role) const override {
@@ -82,6 +86,8 @@ private:
 }  // namespace
 
 std::shared_ptr<ItemModel> asItemModel(std::shared_ptr<TableModel> table) {
+    if (const auto adapter = std::dynamic_pointer_cast<ItemModelTableAdapter>(table))
+        return adapter->items();
     return table ? std::make_shared<TableItemAdapter>(std::move(table)) : nullptr;
 }
 

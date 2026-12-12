@@ -31,6 +31,10 @@ int FilteredTableModel::sourceRow(int visible_row) const { return proxy_.sourceR
 int FilteredTableModel::rowCount() const { return proxy_.rowCount(); }
 int FilteredTableModel::columnCount() const { return proxy_.columnCount(); }
 
+std::optional<std::string> FilteredTableModel::rowKey(int row) const {
+    return proxy_.rowKey(row);
+}
+
 std::string FilteredTableModel::cellText(int row, int column) const {
     return proxy_.text({row, column}).value_or("");
 }

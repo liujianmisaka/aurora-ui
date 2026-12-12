@@ -35,7 +35,24 @@ void TableView::bindModels(std::shared_ptr<TableModel> table, std::shared_ptr<It
     first_visible_row_ = 0;
     setSelectionModel(nullptr).value();
     if (model_) {
-        model_changed_connection_ = model_->changed.connect([this] { refresh(); });
+        model_changed_connection_ = model_->changed.connect([this] {
+            // The adapter can be notified before the shared selection. Do not
+            // write old coordinates back into that selection during dispatch.
+            const auto change = item_model_->activeChange();
+            if (change.kind == ItemChangeKind::Cells) {
+                const int end = change.firstRow + change.count;
+                if (edit_row_ >= change.firstRow && edit_row_ < end &&
+                    edit_column_ >= change.firstColumn && edit_column_ <= change.lastColumn)
+                    finishEditing(false);
+                const auto [first, count] = visibleRowRange();
+                for (int row = std::max(first, change.firstRow); row < std::min(first + count, end); ++row)
+                    update(rowRect(row));
+                return;
+            }
+            finishEditing(false);
+            first_visible_row_ = std::clamp(first_visible_row_, 0, std::max(0, model_->rowCount() - 1));
+            update();
+        });
     }
     update();
 }

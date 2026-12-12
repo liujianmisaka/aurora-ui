@@ -68,12 +68,17 @@ void TableView::finishEditingWithValue(int row, int column, std::string value) {
     edit_row_ = -1;
     edit_column_ = -1;
     if (auto target = model_; target && row >= 0 && column >= 0) {
+        const auto key = item_model_->rowKey(row);
         if (edit_validator_ && !edit_validator_(row, column, value)) {
             editRejected.emit(row, column);
             update();
             return;
         }
         if (target != model_ || row >= target->rowCount() || column >= target->columnCount()) return;
+        if (key && item_model_->rowKey(row) != key) {
+            editRejected.emit(row, column);
+            return;
+        }
         const bool accepted = target->setCellText(row, column, value);
         if (target != model_) return;
         if (!accepted) {

@@ -23,6 +23,19 @@ struct ItemIndex {
     bool operator==(const ItemIndex&) const = default;
 };
 
+// Describes the current changed emission. Rows and columns are zero-based.
+// A move's destination is the first row of the block after the move.
+enum class ItemChangeKind { All, Cells, Insert, Remove, Move, Reset };
+struct ItemChange {
+    ItemChangeKind kind = ItemChangeKind::All;
+    int firstRow = 0;
+    int count = 0;
+    int firstColumn = -1;
+    int lastColumn = -1;
+    std::optional<ItemRole> role;
+    int destination = -1;
+};
+
 class ItemModel {
 public:
     ItemModel() = default;
@@ -52,15 +65,27 @@ public:
         return data(index, ItemRole::Display);
     }
 
-    void notifyChanged() { changed.emit(); }
-    // A reset announces invalidation and always ends with one changed event.
-    void notifyReset() {
-        reset.emit();
-        changed.emit();
-    }
+    // Keyed models return a unique immutable key for every record. Override
+    // rowForKey with an index for large stores. A missing key maps to -1.
+    [[nodiscard]] virtual std::optional<std::string> rowKey(int row) const;
+    [[nodiscard]] virtual int rowForKey(std::string_view key) const;
+    [[nodiscard]] ItemChange activeChange() const noexcept { return *change_; }
+    void notifyCellsChanged(ItemIndex first, ItemIndex last,
+                            std::optional<ItemRole> role = {});
+    void notifyRowsInserted(int first, int count);
+    void notifyRowsRemoved(int first, int count);
+    void notifyRowsMoved(int first, int count, int destination);
+    void notifyChanged() { publish({}); }
+    void notifyReset() { publish({.kind = ItemChangeKind::Reset}); }
 
     Signal<void()> changed;
     Signal<void()> reset;
+
+protected:
+    void publish(ItemChange change);
+
+private:
+    std::shared_ptr<ItemChange> change_ = std::make_shared<ItemChange>();
 };
 
 // Sorting/filtering proxy over an ItemModel. Visible rows are stored in a
@@ -91,9 +116,16 @@ public:
     bool setData(const ItemIndex& index, ItemRole role, std::string value) override;
     [[nodiscard]] std::optional<std::string> headerData(int column) const override;
     void sort(int column, bool ascending) override;
+    std::optional<std::string> rowKey(int row) const override;
+    int rowForKey(std::string_view key) const override;
 
 private:
     void rebuild();
+    void reindex();
+    bool before(int a, int b) const;
+    void sourceChanged(ItemChange change);
+    void adjustCells(ItemChange change);
+    void readKey(int row);
 
     std::shared_ptr<ItemModel> source_;
     RowFilter filter_;
@@ -101,8 +133,8 @@ private:
     bool sort_ascending_ = true;
     std::vector<int> rows_;
     ScopedConnection source_changed_;
-    ScopedConnection source_reset_;
-    bool pending_reset_ = false;
+    std::vector<int> inverse_;
+    std::vector<std::string> keys_;
 };
 
 // Row selection model shared by multiple views.
@@ -130,6 +162,9 @@ private:
     std::shared_ptr<ItemModel> model_;
     int current_row_ = -1;
     std::vector<int> selected_;
+    std::optional<std::string> current_key_;
+    std::unordered_map<int, std::string> selected_keys_;
+    void reconcile();
     void observe();
     ScopedConnection model_changed_;
     ScopedConnection model_reset_;
@@ -152,6 +187,8 @@ public:
     [[nodiscard]] virtual int rowCount() const = 0;
 
     [[nodiscard]] virtual int columnCount() const = 0;
+
+    [[nodiscard]] virtual std::optional<std::string> rowKey(int) const { return {}; }
 
     [[nodiscard]] virtual std::string cellText(int row, int column) const = 0;
 
@@ -199,6 +236,7 @@ public:
 
     [[nodiscard]] int rowCount() const override;
     [[nodiscard]] int columnCount() const override;
+    [[nodiscard]] std::optional<std::string> rowKey(int row) const override;
     [[nodiscard]] std::string cellText(int row, int column) const override;
     [[nodiscard]] std::string headerText(int column) const override;
     void sort(int column, bool ascending) override;
@@ -228,6 +266,7 @@ public:
 
     [[nodiscard]] int rowCount() const override;
     [[nodiscard]] int columnCount() const override;
+    [[nodiscard]] std::optional<std::string> rowKey(int row) const override;
     [[nodiscard]] std::string cellText(int row, int column) const override;
     [[nodiscard]] std::string headerText(int column) const override;
     void sort(int column, bool ascending) override;

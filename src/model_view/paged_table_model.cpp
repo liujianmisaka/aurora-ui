@@ -65,6 +65,11 @@ int PagedTableModel::columnCount() const {
     return source_ != nullptr ? source_->columnCount() : 0;
 }
 
+std::optional<std::string> PagedTableModel::rowKey(int row) const {
+    const int index = sourceRow(row);
+    return index < 0 || !source_ ? std::nullopt : source_->rowKey(index);
+}
+
 std::string PagedTableModel::cellText(int row, int column) const {
     const int mapped = sourceRow(row);
     return mapped >= 0 ? source_->cellText(mapped, column) : std::string{};
