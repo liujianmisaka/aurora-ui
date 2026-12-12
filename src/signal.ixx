@@ -43,10 +43,9 @@ public:
     ~Connection() = default;
 
     void disconnect() {
-        if (auto state = state_.lock()) {
-            state->deactivate();
-        }
-        state_.reset();
+        // Releasing a capture may destroy the object containing this handle.
+        auto token = std::move(state_);
+        if (auto state = token.lock()) state->deactivate();
     }
 
     [[nodiscard]] bool connected() const {
@@ -101,7 +100,9 @@ public:
     Connection connect(std::move_only_function<void(Args...)> slot) {
         auto state = std::make_shared<Slot>();
         state->callback = std::move(slot);
-        impl()->slots.push_back(state);
+        auto owner = impl();
+        state->owner = owner;
+        owner->slots.push_back(state);
         return Connection(std::weak_ptr<detail::SlotState>(state));
     }
 
@@ -130,12 +131,10 @@ public:
         if (!impl_) {
             return;
         }
-        for (auto& slot : impl_->slots) {
-            if (slot) {
-                slot->deactivate();
-            }
-        }
-        impl_->slots.clear();
+        // Detach the whole list before any capture can run its destructor.
+        std::vector<std::shared_ptr<Slot>> detached;
+        detached.swap(impl_->slots);
+        for (auto& slot : detached) slot->alive = false;
     }
 
     [[nodiscard]] std::size_t size() const {
@@ -154,19 +153,24 @@ public:
     [[nodiscard]] bool empty() const { return size() == 0; }
 
 private:
-    struct Slot final : detail::SlotState {
-        std::move_only_function<void(Args...)> callback;
-
-        void deactivate() override {
-            // Do NOT destroy the callback here: a slot may call disconnect()
-            // on itself while its callable is on the stack. emit() compacts
-            // dead slots after the snapshot is released.
-            alive = false;
-        }
-    };
-
+    struct Slot;
     struct Impl {
         std::vector<std::shared_ptr<Slot>> slots;
+    };
+
+    struct Slot final : detail::SlotState {
+        std::move_only_function<void(Args...)> callback;
+        std::weak_ptr<Impl> owner;
+
+        void deactivate() override {
+            if (!alive) return;
+            alive = false;
+            // A quiet signal may never emit again. Unlink now. The current
+            // Connection::disconnect and any active snapshots keep us alive.
+            if (auto state = owner.lock()) {
+                std::erase_if(state->slots, [this](const auto& slot) { return slot.get() == this; });
+            }
+        }
     };
 
     [[nodiscard]] std::shared_ptr<Impl> impl() {

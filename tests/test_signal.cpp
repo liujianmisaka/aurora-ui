@@ -256,3 +256,40 @@ TEST_CASE("signal.connection_outlives_signal") {
     CHECK_EQ(calls, 0);
     connection.disconnect();  // must not crash
 }
+
+TEST_CASE("signal.p25.quiet_signal_releases_scoped_captures_without_an_emit") {
+    Signal<void()> quiet;
+    int retained = 0;
+    for (int i = 0; i < 1024; ++i) {
+        auto page = std::make_shared<int>(i);
+        std::weak_ptr<int> weak = page;
+        {
+            ScopedConnection scoped = quiet.connect([page] { (void)*page; });
+            page.reset();
+        }
+        if (!weak.expired()) ++retained;
+    }
+    CHECK_EQ(retained, 0);
+    CHECK(quiet.empty());
+}
+
+TEST_CASE("signal.p25.disconnect_all_while_emitting_preserves_running_capture") {
+    Signal<void()> signal;
+    auto page = std::make_shared<int>(42);
+    std::weak_ptr<int> weak = page;
+    int observed = 0;
+    Connection first = signal.connect([&, page] {
+        signal.disconnectAll();
+        CHECK(!weak.expired());
+        observed = *page;
+        signal.connect([&] { ++observed; });
+    });
+    signal.connect([&] { observed = -1; });
+    page.reset();
+    signal.emit();
+    CHECK_EQ(observed, 42);
+    CHECK(!first.connected());
+    CHECK(weak.expired());
+    signal.emit();
+    CHECK_EQ(observed, 43);
+}
