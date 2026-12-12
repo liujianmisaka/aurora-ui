@@ -16,7 +16,11 @@ constexpr int rows = 100000, visible = height / row_height, columns = width / ce
 constexpr int repeats = 120;
 constexpr unsigned selected_color = 0x2460a8;
 
+enum class Scenario { Jump, Sequential, Repeated, Updates };
+
 struct Table {
+    Scenario scenario = Scenario::Jump;
+    int generation = 0;
     int first = 0, selected = -1;
     int touched = 0;
     void select(int y) { selected = first + y / row_height; }
@@ -30,7 +34,10 @@ struct Table {
             const auto fg = row == selected ? 0xffffffu : 0x202934u;
             for (int col = 0; col < columns; ++col) {
                 char label[20]{};
-                std::snprintf(label, sizeof(label), "D%05d-%02d", row, col);
+                int value = row;
+                if (scenario == Scenario::Repeated) value = row % 4;
+                if (scenario == Scenario::Updates) value = (row + generation * 101 + col * 17) % rows;
+                std::snprintf(label, sizeof(label), "D%05d-%02d", value, col);
                 paint(col * cell_width, i * row_height, bg, fg, label);
                 ++touched;
             }
@@ -52,8 +59,9 @@ int measure(const char* framework, Clock::time_point start, Host& host) {
     click.reserve(repeats);
     unsigned checksum = 0;
     for (int i = -12; i < repeats; ++i) {
-        const int offset = ((i + 12) * 7919) % (rows - visible + 1);
+        const int offset = table.scenario == Scenario::Jump ? ((i + 12) * 7919) % (rows - visible + 1) : i + 12;
         const auto before_scroll = Clock::now();
+        table.generation = i + 12;
         table.first = offset;
         if (!host.frame()) return 3;
         const double scroll_ms = duration(before_scroll);

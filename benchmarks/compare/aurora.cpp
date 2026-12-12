@@ -39,9 +39,16 @@ struct Host {
     unsigned rgb(int x, int y) const { return image.pixelAt(x, y).argb() & 0xffffffu; }
 };
 
-int main() {
+int main(int argc, char** argv) {
     const auto start = bench::Clock::now();
     ui::Application app("Aurora comparison");
     Host host;
+    if (argc == 2) {
+        const std::string_view scenario(argv[1]);
+        if (scenario == "sequential") host.table.scenario = bench::Scenario::Sequential;
+        else if (scenario == "repeated") host.table.scenario = bench::Scenario::Repeated;
+        else if (scenario == "updates") host.table.scenario = bench::Scenario::Updates;
+        else if (scenario != "jump") return 1;
+    }
     return bench::measure("Aurora", start, host);
 }
