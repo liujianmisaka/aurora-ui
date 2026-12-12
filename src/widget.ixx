@@ -3,6 +3,7 @@ export module aurora.ui:widget;
 
 import std;
 import :events;
+import :accessibility;
 import aurora.core;
 import :paint;
 import :theme;
@@ -44,6 +45,7 @@ public:
     Widget();
 
     virtual ~Widget();
+    [[nodiscard]] virtual AccessibleInfo accessibility() { return {}; }
 
 
 

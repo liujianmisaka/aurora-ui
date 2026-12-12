@@ -115,6 +115,7 @@ file(GLOB AURORA_MODEL_SOURCES CONFIGURE_DEPENDS "src/model_view/*.cpp")
 set(AURORA_UI_MODULES
     src/aurora.ui.ixx
     src/events.ixx
+    src/accessibility.ixx
     src/paint.ixx
     src/theme.ixx
     src/layout.ixx

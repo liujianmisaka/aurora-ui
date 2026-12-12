@@ -946,3 +946,80 @@ TEST_CASE("uia.p18.property_values_and_toast_invoke") {
     root->Release();
     client->Release();
 }
+
+TEST_CASE("uia.p19.range_capabilities") {
+    ui::Window window(makeOptions());
+    auto& bar = window.content().emplaceChild<ui::ProgressBar>();
+    bar.setGeometry({10, 10, 200, 30});
+    bar.setName("Locked");
+    bar.setValue(0.25f);
+    auto& slider = window.content().emplaceChild<ui::Slider>();
+    slider.setGeometry({10, 60, 200, 30});
+    slider.setName("Adjustable");
+    slider.setRange(0, 1);
+    IUIAutomation* client = nullptr;
+    REQUIRE(SUCCEEDED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                        IID_PPV_ARGS(&client))) && client);
+    IUIAutomationElement* root = nullptr;
+    REQUIRE(SUCCEEDED(client->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) && root);
+    for (const bool locked : {true, false}) {
+        auto* element = findByName(client, root, locked ? L"Locked" : L"Adjustable");
+        REQUIRE(element != nullptr);
+        IUIAutomationRangeValuePattern* range = nullptr;
+        REQUIRE(SUCCEEDED(element->GetCurrentPatternAs(UIA_RangeValuePatternId,
+                                                     IID_PPV_ARGS(&range))) && range);
+        BOOL read_only = FALSE;
+        CHECK(SUCCEEDED(range->get_CurrentIsReadOnly(&read_only)) && (read_only != FALSE) == locked);
+        CHECK(SUCCEEDED(range->SetValue(0.75)) == !locked);
+        double value = 0;
+        CHECK(SUCCEEDED(range->get_CurrentValue(&value)));
+        CHECK_NEAR(value, locked ? 0.25 : 0.75, 0.001);
+        CHECK(FAILED(range->SetValue(1.25)));
+        range->Release();
+        element->Release();
+    }
+    CHECK_NEAR(bar.value(), 0.25f, 0.001f);
+    CHECK_NEAR(slider.value(), 0.75f, 0.001f);
+    root->Release();
+    client->Release();
+}
+
+TEST_CASE("uia.p19.custom_control_without_provider_changes") {
+    class Gauge final : public ui::Widget {
+    public:
+        Gauge() : Widget("ExternalGauge") {}
+        ui::AccessibleInfo accessibility() override {
+            ui::AccessibleInfo info;
+            info.role = ui::AccessibleRole::Slider;
+            info.range = ui::AccessibleRange{value, 0, 100, 1, [this](double v) { value = v; }};
+            if (locked) info.range->set = {};
+            return info;
+        }
+        double value = 40;
+        bool locked = false;
+    };
+    ui::Window window(makeOptions());
+    auto& gauge = window.content().emplaceChild<Gauge>();
+    gauge.setName("External");
+    gauge.setGeometry({5, 5, 120, 40});
+    IUIAutomation* client = nullptr;
+    REQUIRE(SUCCEEDED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                        IID_PPV_ARGS(&client))) && client);
+    IUIAutomationElement* root = nullptr;
+    REQUIRE(SUCCEEDED(client->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) && root);
+    auto* element = findByName(client, root, L"External");
+    REQUIRE(element != nullptr);
+    CONTROLTYPEID type = 0;
+    CHECK(SUCCEEDED(element->get_CurrentControlType(&type)) && type == UIA_SliderControlTypeId);
+    IUIAutomationRangeValuePattern* range = nullptr;
+    REQUIRE(SUCCEEDED(element->GetCurrentPatternAs(UIA_RangeValuePatternId, IID_PPV_ARGS(&range))) && range);
+    CHECK(SUCCEEDED(range->SetValue(68)) && gauge.value == 68);
+    gauge.locked = true;
+    CHECK(FAILED(range->SetValue(80)) && gauge.value == 68);
+    window.setContent(std::make_unique<ui::Panel>());
+    CHECK(FAILED(range->SetValue(42)));
+    range->Release();
+    element->Release();
+    root->Release();
+    client->Release();
+}

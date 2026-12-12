@@ -3,6 +3,7 @@ export module aurora.ui:controls;
 
 import std;
 import :events;
+import :accessibility;
 import aurora.core;
 import :paint;
 import :theme;
@@ -17,6 +18,11 @@ namespace aurora {
 // arranges its children through its Layout inside the padding box.
 class Panel : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override {
+        AccessibleInfo info;
+        info.role = AccessibleRole::Group;
+        return info;
+    }
     Panel();
     ~Panel() override = default;
 
@@ -70,6 +76,11 @@ namespace aurora {
 // an explicit color overrides the theme text color (disabled state included).
 class Label : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override {
+        AccessibleInfo info;
+        info.role = AccessibleRole::Text;
+        return info;
+    }
     explicit Label(std::string text = {});
     ~Label() override = default;
 
@@ -148,6 +159,7 @@ enum class ListStyle : std::uint8_t { None, Bullet, Numbered };
 // Intended for labels/status text; a full rich-text editor remains future work.
 class RichTextLabel final : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     RichTextLabel();
     ~RichTextLabel() override = default;
 
@@ -189,6 +201,7 @@ private:
 // formatting is intentionally out of scope for this first editor.
 class RichTextEditor final : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     RichTextEditor();
     ~RichTextEditor() override = default;
 
@@ -297,6 +310,7 @@ enum class ButtonVariant : std::uint8_t {
 // focused. Colors follow the active theme for each variant and visual state.
 class Button : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     explicit Button(std::string text = {});
     ~Button() override = default;
 
@@ -339,6 +353,7 @@ namespace aurora {
 // anywhere on the widget or pressing Space while focused toggles it.
 class CheckBox : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     explicit CheckBox(std::string text = {});
     ~CheckBox() override = default;
 
@@ -378,6 +393,7 @@ namespace aurora {
 // same parent are mutually exclusive: checking one unchecks its siblings.
 class RadioButton : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     explicit RadioButton(std::string text = {});
     ~RadioButton() override = default;
 
@@ -415,6 +431,7 @@ namespace aurora {
 // (8 DIP high) by default; enabling the text label grows it to 20 DIP.
 class ProgressBar : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     ProgressBar();
     ~ProgressBar() override = default;
 
@@ -442,6 +459,7 @@ namespace aurora {
 // button is held; arrows/Home/End/PageUp/PageDown and the wheel step the value.
 class Slider : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     explicit Slider(Orientation orientation = Orientation::Horizontal);
     ~Slider() override = default;
 
@@ -584,6 +602,11 @@ namespace aurora {
 // text, small font and a 1 DIP separator along the top edge. Never takes focus.
 class StatusBar : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override {
+        AccessibleInfo info;
+        info.role = AccessibleRole::StatusBar;
+        return info;
+    }
     StatusBar();
     ~StatusBar() override = default;
 
@@ -671,6 +694,7 @@ namespace aurora {
 // caret never splits a code point.
 class TextBox : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     explicit TextBox(std::string text = {});
     ~TextBox() override;
 
@@ -780,6 +804,7 @@ namespace aurora {
 // stored as UTF-16 internally and exposed as UTF-8.
 class TextArea : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     explicit TextArea(std::string text = {});
     ~TextArea() override;
 
@@ -1086,6 +1111,11 @@ struct PropertyEntry {
 // rows open an inline TextBox.
 class PropertyGrid final : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override {
+        AccessibleInfo info;
+        info.role = AccessibleRole::Table;
+        return info;
+    }
     PropertyGrid();
     ~PropertyGrid() override;
 
@@ -1143,6 +1173,11 @@ enum class NotificationSeverity : std::uint8_t { Info, Success, Warning, Error }
 // In-app notification banner (title + message + severity accent).
 class Notification final : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override {
+        AccessibleInfo info;
+        info.role = AccessibleRole::Text;
+        return info;
+    }
     Notification();
     ~Notification() override;
 
@@ -1220,6 +1255,11 @@ namespace aurora {
 // or Enter emits itemActivated().
 class ListBox : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override {
+        AccessibleInfo info;
+        info.role = AccessibleRole::List;
+        return info;
+    }
     ListBox();
     ~ListBox() override;
 
@@ -1355,6 +1395,7 @@ class Window;
 // event dispatch.
 class ComboBox : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     ComboBox();
     ~ComboBox() override;
 
@@ -1423,6 +1464,11 @@ namespace aurora {
 //    Ctrl+Tab / Ctrl+Shift+Tab cycle through the pages.
 class TabView : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override {
+        AccessibleInfo info;
+        info.role = AccessibleRole::Tab;
+        return info;
+    }
     TabView();
     ~TabView() override;
 
@@ -1509,6 +1555,7 @@ namespace aurora {
 // caller keeps full ownership.
 class Toast final : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override;
     explicit Toast(std::string message, std::chrono::milliseconds duration = std::chrono::milliseconds{4000});
     ~Toast() override = default;
 
@@ -1627,6 +1674,11 @@ private:
 // item activation, on Escape and when it loses activation (click elsewhere).
 class MenuBar : public Widget {
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override {
+        AccessibleInfo info;
+        info.role = AccessibleRole::MenuBar;
+        return info;
+    }
     MenuBar();
     ~MenuBar() override;
 

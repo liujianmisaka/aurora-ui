@@ -235,9 +235,9 @@ public:
     }
     HRESULT STDMETHODCALLTYPE Select() override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (auto* box = dynamic_cast<TextBox*>(widget_); box != nullptr) {
-            box->selectRange(start_, end_);
-        }
+        const auto info = widget_->accessibility();
+        if (!info.select) return UIA_E_NOTSUPPORTED;
+        info.select(start_, end_);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE AddToSelection() override {
@@ -297,22 +297,8 @@ public:
         if (selection == nullptr) {
             return E_INVALIDARG;
         }
-        int start = 0;
-        int end = 0;
-        if (auto* box = dynamic_cast<TextBox*>(widget_); box != nullptr) {
-            start = box->selectionStartIndex();
-            end = box->selectionEndIndex();
-        } else if (auto* rich = dynamic_cast<RichTextEditor*>(widget_); rich != nullptr) {
-            const std::string text = rich->text();
-            start = static_cast<int>(
-                utf8ToWide(std::string_view(text).substr(
-                               0, static_cast<std::size_t>(rich->selectionStart())))
-                    .size());
-            end = static_cast<int>(
-                utf8ToWide(std::string_view(text).substr(
-                               0, static_cast<std::size_t>(rich->selectionEnd())))
-                    .size());
-        }
+        const auto info = widget_->accessibility();
+        const auto [start, end] = info.selection ? info.selection() : std::pair{0, 0};
         *selection = ::SafeArrayCreateVector(VT_UNKNOWN, 0, 1);
         if (*selection == nullptr) {
             return E_OUTOFMEMORY;

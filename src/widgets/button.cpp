@@ -170,5 +170,11 @@ void Button::paintEvent(PaintEvent& event) {
                      style.text.value_or(text_color), TextAlignment{}, false, true);
 }
 
-}  // namespace aurora
+AccessibleInfo Button::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::Button;
+    info.invoke = [this] { activate(); };
+    return info;
+}
 
+}  // namespace aurora

@@ -30,7 +30,7 @@ namespace {
 
 class InvokePatternProvider final : public IInvokeProvider {
 public:
-    InvokePatternProvider(Window& window, Widget* widget) : window_(window), widget_(widget) {}
+    explicit InvokePatternProvider(Widget* widget) : widget_(widget) {}
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
         if (object == nullptr) {
@@ -59,20 +59,14 @@ public:
             return UIA_E_ELEMENTNOTAVAILABLE;
         }
         if (!widget_->isEnabled()) return UIA_E_ELEMENTNOTENABLED;
-        if (auto* toast = dynamic_cast<Toast*>(widget_)) {
-            if (!toast->isPresented() || toast->actionText().empty()) return UIA_E_ELEMENTNOTAVAILABLE;
-            toast->activateAction();
-            return S_OK;
-        }
-        const Point center = widget_->mapToWindow(widget_->rect().center());
-        window_.dispatchMousePress(center);
-        window_.dispatchMouseRelease(center);
+        const auto info = widget_->accessibility();
+        if (!info.invoke) return UIA_E_ELEMENTNOTAVAILABLE;
+        info.invoke();
         return S_OK;
     }
 
 private:
     ~InvokePatternProvider() = default;
-    Window& window_;
     Widget* widget_ = nullptr;
     std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     std::atomic<ULONG> references_{1};
@@ -108,24 +102,17 @@ public:
         if (state == nullptr) {
             return E_INVALIDARG;
         }
-        bool checked = false;
-        if (auto* box = dynamic_cast<CheckBox*>(widget_)) {
-            checked = box->isChecked();
-        } else if (auto* radio = dynamic_cast<RadioButton*>(widget_)) {
-            checked = radio->isChecked();
-        }
-        *state = checked ? ToggleState_On : ToggleState_Off;
+        const auto info = widget_->accessibility();
+        if (!info.checked) return UIA_E_ELEMENTNOTAVAILABLE;
+        *state = *info.checked ? ToggleState_On : ToggleState_Off;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Toggle() override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (auto* box = dynamic_cast<CheckBox*>(widget_)) {
-            box->toggle();
-        } else if (auto* radio = dynamic_cast<RadioButton*>(widget_)) {
-            radio->setChecked(true);
-        } else {
-            return UIA_E_ELEMENTNOTAVAILABLE;
-        }
+        if (!widget_->isEnabled()) return UIA_E_ELEMENTNOTENABLED;
+        const auto info = widget_->accessibility();
+        if (!info.toggle) return UIA_E_ELEMENTNOTAVAILABLE;
+        info.toggle();
         return S_OK;
     }
 
@@ -163,95 +150,44 @@ public:
     }
     HRESULT STDMETHODCALLTYPE SetValue(double value) override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
-            slider->setValue(static_cast<float>(value));
-            return S_OK;
-        }
-        if (auto* progress = dynamic_cast<ProgressBar*>(widget_)) {
-            progress->setValue(static_cast<float>(value));
-            return S_OK;
-        }
-        return UIA_E_ELEMENTNOTAVAILABLE;
+        if (!widget_->isEnabled()) return UIA_E_ELEMENTNOTENABLED;
+        auto range = widget_->accessibility().range;
+        if (!range) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (!range->set) return UIA_E_NOTSUPPORTED;
+        if (!std::isfinite(value) || value < range->minimum || value > range->maximum) return E_INVALIDARG;
+        range->set(value);
+        return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_Value(double* value) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (value == nullptr) {
-            return E_INVALIDARG;
-        }
-        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
-            *value = slider->value();
-            return S_OK;
-        }
-        if (auto* progress = dynamic_cast<ProgressBar*>(widget_)) {
-            *value = progress->value();
-            return S_OK;
-        }
-        return UIA_E_ELEMENTNOTAVAILABLE;
+        return read(value, [](const AccessibleRange& range) { return range.value; });
     }
     HRESULT STDMETHODCALLTYPE get_Maximum(double* value) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (value == nullptr) {
-            return E_INVALIDARG;
-        }
-        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
-            *value = slider->maximum();
-            return S_OK;
-        }
-        if (dynamic_cast<ProgressBar*>(widget_) != nullptr) {
-            *value = 1.0;
-            return S_OK;
-        }
-        return UIA_E_ELEMENTNOTAVAILABLE;
+        return read(value, [](const AccessibleRange& range) { return range.maximum; });
     }
     HRESULT STDMETHODCALLTYPE get_Minimum(double* value) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (value == nullptr) {
-            return E_INVALIDARG;
-        }
-        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
-            *value = slider->minimum();
-            return S_OK;
-        }
-        if (dynamic_cast<ProgressBar*>(widget_) != nullptr) {
-            *value = 0.0;
-            return S_OK;
-        }
-        return UIA_E_ELEMENTNOTAVAILABLE;
+        return read(value, [](const AccessibleRange& range) { return range.minimum; });
     }
     HRESULT STDMETHODCALLTYPE get_LargeChange(double* value) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (value == nullptr) {
-            return E_INVALIDARG;
-        }
-        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
-            *value = (slider->maximum() - slider->minimum()) / 10.0;
-            return S_OK;
-        }
-        *value = 0.1;
-        return S_OK;
+        return read(value, [](const AccessibleRange& range) { return (range.maximum - range.minimum) / 10.0; });
     }
     HRESULT STDMETHODCALLTYPE get_SmallChange(double* value) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (value == nullptr) {
-            return E_INVALIDARG;
-        }
-        if (auto* slider = dynamic_cast<Slider*>(widget_)) {
-            *value = slider->step() > 0.0f ? slider->step() : 1.0;
-            return S_OK;
-        }
-        *value = 0.01;
-        return S_OK;
+        return read(value, [](const AccessibleRange& range) { return range.step; });
     }
     HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* value) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (value == nullptr) {
-            return E_INVALIDARG;
-        }
-        *value = dynamic_cast<ProgressBar*>(widget_) != nullptr ? TRUE : FALSE;
-        return S_OK;
+        return read(value, [](const AccessibleRange& range) { return range.set ? FALSE : TRUE; });
     }
 
 private:
+    template<class T, class Getter>
+    HRESULT read(T* result, Getter getter) const {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (!result) return E_INVALIDARG;
+        const auto range = widget_->accessibility().range;
+        if (!range) return UIA_E_ELEMENTNOTAVAILABLE;
+        *result = getter(*range);
+        return S_OK;
+    }
+
     ~RangeValuePatternProvider() = default;
     Widget* widget_ = nullptr;
     std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
@@ -284,20 +220,18 @@ class ExpandCollapsePatternProvider final : public IExpandCollapseProvider {publ
     }
     HRESULT STDMETHODCALLTYPE Expand() override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        auto* combo = dynamic_cast<ComboBox*>(widget_);
-        if (combo == nullptr || !combo->isEnabled()) {
-            return UIA_E_ELEMENTNOTAVAILABLE;
-        }
-        combo->openPopup();
+        if (!widget_->isEnabled()) return UIA_E_ELEMENTNOTENABLED;
+        const auto info = widget_->accessibility();
+        if (!info.expand) return UIA_E_ELEMENTNOTAVAILABLE;
+        info.expand(true);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Collapse() override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        auto* combo = dynamic_cast<ComboBox*>(widget_);
-        if (combo == nullptr || !combo->isEnabled()) {
-            return UIA_E_ELEMENTNOTAVAILABLE;
-        }
-        combo->closePopup();
+        if (!widget_->isEnabled()) return UIA_E_ELEMENTNOTENABLED;
+        const auto info = widget_->accessibility();
+        if (!info.expand) return UIA_E_ELEMENTNOTAVAILABLE;
+        info.expand(false);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(ExpandCollapseState* state) override {
@@ -305,9 +239,9 @@ class ExpandCollapsePatternProvider final : public IExpandCollapseProvider {publ
         if (state == nullptr) {
             return E_INVALIDARG;
         }
-        auto* combo = dynamic_cast<ComboBox*>(widget_);
-        *state = combo != nullptr && combo->isPopupOpen() ? ExpandCollapseState_Expanded
-                                                         : ExpandCollapseState_Collapsed;
+        const auto info = widget_->accessibility();
+        if (!info.expanded) return UIA_E_ELEMENTNOTAVAILABLE;
+        *state = *info.expanded ? ExpandCollapseState_Expanded : ExpandCollapseState_Collapsed;
         return S_OK;
     }
 
@@ -345,32 +279,26 @@ public:
     }
     HRESULT STDMETHODCALLTYPE SetValue(LPCWSTR value) override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        auto* box = dynamic_cast<TextBox*>(widget_);
-        if (box == nullptr || value == nullptr) {
-            return UIA_E_ELEMENTNOTAVAILABLE;
-        }
-        if (box->isReadOnly()) {
-            return UIA_E_NOTSUPPORTED;
-        }
-        box->setText(wideToUtf8(std::wstring(value)));
+        const auto info = widget_->accessibility();
+        if (!widget_->isEnabled()) return UIA_E_ELEMENTNOTENABLED;
+        if (!value) return E_INVALIDARG;
+        if (!info.set_text) return UIA_E_NOTSUPPORTED;
+        info.set_text(wideToUtf8(value));
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_Value(BSTR* value) override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        auto* box = dynamic_cast<TextBox*>(widget_);
-        if (box == nullptr || value == nullptr) {
-            return UIA_E_ELEMENTNOTAVAILABLE;
-        }
-        *value = toBstr(box->text());
+        const auto info = widget_->accessibility();
+        if (!value) return E_INVALIDARG;
+        if (!info.text) return UIA_E_ELEMENTNOTAVAILABLE;
+        *value = toBstr(info.text());
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* read_only) override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        auto* box = dynamic_cast<TextBox*>(widget_);
-        if (box == nullptr || read_only == nullptr) {
-            return UIA_E_ELEMENTNOTAVAILABLE;
-        }
-        *read_only = box->isReadOnly() ? TRUE : FALSE;
+        const auto info = widget_->accessibility();
+        if (!read_only) return E_INVALIDARG;
+        *read_only = info.set_text ? FALSE : TRUE;
         return S_OK;
     }
 
@@ -383,7 +311,7 @@ private:
 
 class ScrollPatternProvider final : public IScrollProvider {
 public:
-    explicit ScrollPatternProvider(Widget* widget) : widget_(widget) {}
+    explicit ScrollPatternProvider(ScrollView* widget) : widget_(widget) {}
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
         if (object == nullptr) {
@@ -459,7 +387,7 @@ public:
     HRESULT STDMETHODCALLTYPE Scroll(ScrollAmount horizontal_amount,
                                      ScrollAmount vertical_amount) override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        auto* view = dynamic_cast<ScrollView*>(widget_);
+        auto* view = widget_;
         if (view == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
         }
@@ -477,7 +405,7 @@ public:
     HRESULT STDMETHODCALLTYPE SetScrollPercent(double horizontal_percent,
                                                double vertical_percent) override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        auto* view = dynamic_cast<ScrollView*>(widget_);
+        auto* view = widget_;
         if (view == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
         }
@@ -500,7 +428,7 @@ private:
     };
 
     Metrics metrics() const {
-        auto* view = dynamic_cast<ScrollView*>(widget_);
+        auto* view = widget_;
         if (view == nullptr || view->content() == nullptr) {
             return {};
         }
@@ -511,7 +439,7 @@ private:
     }
 
     Point offset() const {
-        auto* view = dynamic_cast<ScrollView*>(widget_);
+        auto* view = widget_;
         return view != nullptr ? view->scrollOffset() : Point{};
     }
 
@@ -523,7 +451,7 @@ private:
     }
 
     double viewPercent(float maximum, float value, bool horizontal) const {
-        auto* view = dynamic_cast<ScrollView*>(widget_);
+        auto* view = widget_;
         (void)horizontal;
         if (view == nullptr || maximum <= 0.0f) {
             return 100.0;
@@ -551,14 +479,14 @@ private:
     }
 
     ~ScrollPatternProvider() = default;
-    Widget* widget_ = nullptr;
+    ScrollView* widget_ = nullptr;
     std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     std::atomic<ULONG> references_{1};
 };
 
 
-IUnknown* createInvokePatternProvider(Window& window, Widget* widget) {
-    return static_cast<IUnknown*>(new InvokePatternProvider(window, widget));
+IUnknown* createInvokePatternProvider(Widget* widget) {
+    return static_cast<IUnknown*>(new InvokePatternProvider(widget));
 }
 IUnknown* createTogglePatternProvider(Widget* widget) {
     return static_cast<IUnknown*>(new TogglePatternProvider(widget));
@@ -572,7 +500,7 @@ IUnknown* createExpandCollapsePatternProvider(Widget* widget) {
 IUnknown* createValuePatternProvider(Widget* widget) {
     return static_cast<IUnknown*>(new ValuePatternProvider(widget));
 }
-IUnknown* createScrollPatternProvider(Widget* widget) {
+IUnknown* createScrollPatternProvider(ScrollView* widget) {
     return static_cast<IUnknown*>(new ScrollPatternProvider(widget));
 }
 

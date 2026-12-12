@@ -64,4 +64,12 @@ void ProgressBar::paintEvent(PaintEvent& event) {
     }
 }
 
+AccessibleInfo ProgressBar::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::ProgressBar;
+    info.range.emplace();
+    info.range->value = value();
+    return info;
+}
+
 }  // namespace aurora

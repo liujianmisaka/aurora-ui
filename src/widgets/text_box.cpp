@@ -763,7 +763,15 @@ void TextBox::restartBlink() {
     update();
 }
 
+AccessibleInfo TextBox::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::Edit;
+    info.text = [this] { return text(); };
+    info.value_pattern = true;
+    if (!isReadOnly()) info.set_text = [this](std::string next) { setText(std::move(next)); };
+    info.selection = [this] { return std::pair{selectionStartIndex(), selectionEndIndex()}; };
+    info.select = [this](int start, int end) { selectRange(start, end); };
+    return info;
+}
+
 }  // namespace aurora
-
-
-

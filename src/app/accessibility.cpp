@@ -1,7 +1,6 @@
 // Aurora module implementation unit: UI Automation providers for the top-level
 // Window and its Widget tree. Each visible Widget becomes a fragment with Name,
-// ControlType, Bounds, Enabled and focus state. Control patterns (Invoke/Value)
-// are intentionally left for the next P0 slice.
+// ControlType, Bounds, Enabled and focus state. Pattern support is queried from the widget.
 module;
 
 #include <windows.h>
@@ -34,62 +33,24 @@ namespace {
     return ::SysAllocStringLen(wide.data(), static_cast<UINT>(wide.size()));
 }
 
-[[nodiscard]] bool actionableToast(Widget* widget) {
-    const auto* toast = dynamic_cast<Toast*>(widget);
-    return toast && !toast->actionText().empty();
-}
-
-[[nodiscard]] int controlTypeForClass(std::string_view class_name) {
-    if (class_name == "Button") {
-        return UIA_ButtonControlTypeId;
-    }
-    if (class_name == "CheckBox") {
-        return UIA_CheckBoxControlTypeId;
-    }
-    if (class_name == "RadioButton") {
-        return UIA_RadioButtonControlTypeId;
-    }
-    if (class_name == "TextBox") {
-        return UIA_EditControlTypeId;
-    }
-    if (class_name == "ComboBox") {
-        return UIA_ComboBoxControlTypeId;
-    }
-    if (class_name == "ListBox") {
-        return UIA_ListControlTypeId;
-    }
-    if (class_name == "TableView" || class_name == "PropertyGrid") {
-        return UIA_TableControlTypeId;
-    }
-    if (class_name == "TreeView") {
-        return UIA_TreeControlTypeId;
-    }
-    if (class_name == "Toast" || class_name == "Notification") {
-        return UIA_TextControlTypeId;
-    }
-    if (class_name == "DockContainer") {
-        return UIA_PaneControlTypeId;
-    }
-    if (class_name == "TabView") {
-        return UIA_TabControlTypeId;
-    }
-    if (class_name == "Slider") {
-        return UIA_SliderControlTypeId;
-    }
-    if (class_name == "ProgressBar") {
-        return UIA_ProgressBarControlTypeId;
-    }
-    if (class_name == "Label") {
-        return UIA_TextControlTypeId;
-    }
-    if (class_name == "MenuBar") {
-        return UIA_MenuBarControlTypeId;
-    }
-    if (class_name == "GroupBox" || class_name == "Panel") {
-        return UIA_GroupControlTypeId;
-    }
-    if (class_name == "StatusBar") {
-        return UIA_StatusBarControlTypeId;
+[[nodiscard]] int controlType(AccessibleRole role) {
+    switch (role) {
+        case AccessibleRole::Button: return UIA_ButtonControlTypeId;
+        case AccessibleRole::CheckBox: return UIA_CheckBoxControlTypeId;
+        case AccessibleRole::ComboBox: return UIA_ComboBoxControlTypeId;
+        case AccessibleRole::Edit: return UIA_EditControlTypeId;
+        case AccessibleRole::Group: return UIA_GroupControlTypeId;
+        case AccessibleRole::List: return UIA_ListControlTypeId;
+        case AccessibleRole::MenuBar: return UIA_MenuBarControlTypeId;
+        case AccessibleRole::Pane: return UIA_PaneControlTypeId;
+        case AccessibleRole::ProgressBar: return UIA_ProgressBarControlTypeId;
+        case AccessibleRole::RadioButton: return UIA_RadioButtonControlTypeId;
+        case AccessibleRole::Slider: return UIA_SliderControlTypeId;
+        case AccessibleRole::StatusBar: return UIA_StatusBarControlTypeId;
+        case AccessibleRole::Tab: return UIA_TabControlTypeId;
+        case AccessibleRole::Table: return UIA_TableControlTypeId;
+        case AccessibleRole::Text: return UIA_TextControlTypeId;
+        case AccessibleRole::Tree: return UIA_TreeControlTypeId;
     }
     return UIA_PaneControlTypeId;
 }
@@ -412,23 +373,8 @@ private:
 };
 
 std::wstring textOfWidget(Widget* widget) {
-    if (auto* box = dynamic_cast<TextBox*>(widget); box != nullptr) {
-        return utf8ToWide(box->text());
-    }
-    if (auto* area = dynamic_cast<TextArea*>(widget); area != nullptr) {
-        return utf8ToWide(area->text());
-    }
-    if (auto* rich = dynamic_cast<RichTextEditor*>(widget); rich != nullptr) {
-        return utf8ToWide(rich->text());
-    }
-    if (auto* label = dynamic_cast<RichTextLabel*>(widget); label != nullptr) {
-        std::string text;
-        for (const TextRun& run : label->runs()) {
-            text += run.text;
-        }
-        return utf8ToWide(text);
-    }
-    return {};
+    const auto info = widget->accessibility();
+    return info.text ? utf8ToWide(info.text()) : std::wstring{};
 }
 
 class WidgetUiaProvider final : public IRawElementProviderSimple,
@@ -483,45 +429,36 @@ public:
             return E_INVALIDARG;
         }
         *provider = nullptr;
-        const std::string_view class_name = widget_->className();
-        if (pattern_id == UIA_InvokePatternId && (class_name == "Button" || actionableToast(widget_))) {
-            *provider = static_cast<IUnknown*>(createInvokePatternProvider(window_, widget_));
-        } else if (pattern_id == UIA_TogglePatternId &&
-                   (class_name == "CheckBox" || class_name == "RadioButton")) {
-            *provider = static_cast<IUnknown*>(createTogglePatternProvider(widget_));
-        } else if (pattern_id == UIA_RangeValuePatternId &&
-                   (class_name == "Slider" || class_name == "ProgressBar")) {
-            *provider = static_cast<IUnknown*>(createRangeValuePatternProvider(widget_));
-        } else if (pattern_id == UIA_ValuePatternId && class_name == "TextBox") {
-            *provider = static_cast<IUnknown*>(createValuePatternProvider(widget_));
-        } else if (pattern_id == UIA_TextPatternId &&
-                   (class_name == "TextBox" || class_name == "TextArea" ||
-                    class_name == "RichTextEditor" || class_name == "RichTextLabel")) {
-            *provider = static_cast<IUnknown*>(createTextProvider(window_, root_, widget_));
-        } else if (pattern_id == UIA_ExpandCollapsePatternId && class_name == "ComboBox") {
-            *provider = static_cast<IUnknown*>(createExpandCollapsePatternProvider(widget_));
-        } else if (pattern_id == UIA_ScrollPatternId && class_name == "ScrollView") {
-            *provider = static_cast<IUnknown*>(createScrollPatternProvider(widget_));
-        } else if (pattern_id == UIA_SelectionPatternId && class_name == "ListBox") {
-            if (auto* list = dynamic_cast<ListBox*>(widget_); list != nullptr) {
-                *provider =
-                    static_cast<IUnknown*>(createListBoxSelectionProvider(window_, root_, list));
+        const auto info = widget_->accessibility();
+        if (pattern_id == UIA_InvokePatternId && info.invoke) {
+            *provider = createInvokePatternProvider(widget_);
+        } else if (pattern_id == UIA_TogglePatternId && info.checked && info.toggle) {
+            *provider = createTogglePatternProvider(widget_);
+        } else if (pattern_id == UIA_RangeValuePatternId && info.range) {
+            *provider = createRangeValuePatternProvider(widget_);
+        } else if (pattern_id == UIA_ValuePatternId && info.value_pattern && info.text) {
+            *provider = createValuePatternProvider(widget_);
+        } else if (pattern_id == UIA_TextPatternId && info.text) {
+            *provider = createTextProvider(window_, root_, widget_);
+        } else if (pattern_id == UIA_ExpandCollapsePatternId && info.expand && info.expanded) {
+            *provider = createExpandCollapsePatternProvider(widget_);
+        } else if (pattern_id == UIA_ScrollPatternId) {
+            if (auto* view = dynamic_cast<ScrollView*>(widget_)) {
+                *provider = createScrollPatternProvider(view);
             }
-        } else if (pattern_id == UIA_SelectionPatternId && class_name == "TableView") {
-            if (auto* table = dynamic_cast<TableView*>(widget_); table != nullptr) {
-                *provider =
-                    static_cast<IUnknown*>(createTableSelectionProvider(window_, root_, table));
+        } else if (pattern_id == UIA_SelectionPatternId) {
+            if (auto* list = dynamic_cast<ListBox*>(widget_)) {
+                *provider = createListBoxSelectionProvider(window_, root_, list);
+            } else if (auto* table = dynamic_cast<TableView*>(widget_)) {
+                *provider = createTableSelectionProvider(window_, root_, table);
+            } else if (auto* tree = dynamic_cast<TreeView*>(widget_)) {
+                *provider = createTreeSelectionProvider(window_, root_, tree);
             }
         } else if (pattern_id == UIA_TablePatternId || pattern_id == UIA_GridPatternId) {
             if (auto* table = dynamic_cast<TableView*>(widget_)) {
                 *provider = createTableGridProvider(window_, root_, table);
             } else if (auto* grid = dynamic_cast<PropertyGrid*>(widget_)) {
                 *provider = createTableGridProvider(window_, root_, grid);
-            }
-        } else if (pattern_id == UIA_SelectionPatternId && class_name == "TreeView") {
-            if (auto* tree = dynamic_cast<TreeView*>(widget_); tree != nullptr) {
-                *provider =
-                    static_cast<IUnknown*>(createTreeSelectionProvider(window_, root_, tree));
             }
         }
         return S_OK;
@@ -539,8 +476,11 @@ public:
         switch (property_id) {
             case UIA_NamePropertyId:
                 value->vt = VT_BSTR;
-                value->bstrVal = actionableToast(widget_) && widget_->name() == widget_->className()
-                    ? toBstr(static_cast<Toast*>(widget_)->actionText()) : toBstr(widget_->name());
+                {
+                    const auto info = widget_->accessibility();
+                    value->bstrVal = toBstr(!info.default_name.empty() && widget_->name() == widget_->className()
+                                                ? info.default_name : widget_->name());
+                }
                 return S_OK;
             case UIA_ClassNamePropertyId:
                 value->vt = VT_BSTR;
@@ -556,8 +496,7 @@ public:
                 return S_OK;
             case UIA_ControlTypePropertyId:
                 value->vt = VT_I4;
-                value->lVal = actionableToast(widget_) ? UIA_ButtonControlTypeId
-                                                     : controlTypeForClass(widget_->className());
+                value->lVal = controlType(widget_->accessibility().role);
                 return S_OK;
             case UIA_IsEnabledPropertyId:
                 value->vt = VT_BOOL;

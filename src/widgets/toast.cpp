@@ -167,4 +167,15 @@ void Toast::keyPressEvent(KeyEvent& event) {
     Widget::keyPressEvent(event);
 }
 
+AccessibleInfo Toast::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::Text;
+    if (isPresented() && hasAction()) {
+        info.role = AccessibleRole::Button;
+        info.default_name = actionText();
+        info.invoke = [this] { activateAction(); };
+    }
+    return info;
+}
+
 }  // namespace aurora

@@ -152,4 +152,12 @@ void RadioButton::paintEvent(PaintEvent& event) {
     }
 }
 
+AccessibleInfo RadioButton::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::RadioButton;
+    info.checked = isChecked();
+    info.toggle = [this] { setChecked(true); };
+    return info;
+}
+
 }  // namespace aurora

@@ -130,4 +130,12 @@ void CheckBox::paintEvent(PaintEvent& event) {
     }
 }
 
+AccessibleInfo CheckBox::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::CheckBox;
+    info.checked = isChecked();
+    info.toggle = [this] { toggle(); };
+    return info;
+}
+
 }  // namespace aurora

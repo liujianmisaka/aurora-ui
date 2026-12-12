@@ -13,12 +13,12 @@ import :model_view;
 export namespace aurora::detail {
 
 // UIA pattern provider factories live in accessibility_patterns.cpp.
-IUnknown* createInvokePatternProvider(Window& window, Widget* widget);
+IUnknown* createInvokePatternProvider(Widget* widget);
 IUnknown* createTogglePatternProvider(Widget* widget);
 IUnknown* createRangeValuePatternProvider(Widget* widget);
 IUnknown* createExpandCollapsePatternProvider(Widget* widget);
 IUnknown* createValuePatternProvider(Widget* widget);
-IUnknown* createScrollPatternProvider(Widget* widget);
+IUnknown* createScrollPatternProvider(ScrollView* widget);
 
 // Host boundary for providers split out of accessibility.cpp.
 class UiaProviderHost {

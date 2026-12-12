@@ -1053,17 +1053,19 @@ void RichTextEditor::notifyChanged() {
     textChanged.emit();
 }
 
+AccessibleInfo RichTextEditor::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::Edit;
+    info.text = [this] { return text(); };
+    info.selection = [this] {
+        const auto content = text();
+        const auto position = [&](int offset) {
+            return static_cast<int>(utf8ToWide(std::string_view(content).substr(
+                0, static_cast<std::size_t>(offset))).size());
+        };
+        return std::pair{position(selectionStart()), position(selectionEnd())};
+    };
+    return info;
+}
+
 }  // namespace aurora
-
-
-
-
-
-
-
-
-
-
-
-
-

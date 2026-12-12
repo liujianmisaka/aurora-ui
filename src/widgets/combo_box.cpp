@@ -351,5 +351,15 @@ void ComboBox::commitFromPopup(int index) {
     requestClosePopup();
 }
 
-}  // namespace aurora
+AccessibleInfo ComboBox::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::ComboBox;
+    info.expanded = isPopupOpen();
+    info.expand = [this](bool expand) {
+        if (expand) openPopup();
+        else closePopup();
+    };
+    return info;
+}
 
+}  // namespace aurora

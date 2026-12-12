@@ -641,7 +641,11 @@ int TextArea::replaceAll(std::string_view needle, std::string_view replacement,
     return count;
 }
 
+AccessibleInfo TextArea::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::Edit;
+    info.text = [this] { return text(); };
+    return info;
+}
+
 }  // namespace aurora
-
-
-

@@ -3,6 +3,7 @@ export module aurora.ui:model_view;
 
 import std;
 import :events;
+import :accessibility;
 import aurora.core;
 import aurora.models;
 import :paint;
@@ -39,6 +40,11 @@ public:
 class TableView : public Widget {
 
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override {
+        AccessibleInfo info;
+        info.role = AccessibleRole::Table;
+        return info;
+    }
 
     TableView();
 
@@ -350,6 +356,11 @@ private:
 class TreeView : public Widget {
 
 public:
+    [[nodiscard]] AccessibleInfo accessibility() override {
+        AccessibleInfo info;
+        info.role = AccessibleRole::Tree;
+        return info;
+    }
 
     TreeView();
 

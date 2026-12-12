@@ -300,8 +300,15 @@ void RichTextLabel::paintEvent(PaintEvent& event) {
     }
 }
 
+AccessibleInfo RichTextLabel::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::Text;
+    info.text = [this] {
+        std::string result;
+        for (const auto& run : runs()) result += run.text;
+        return result;
+    };
+    return info;
+}
+
 }  // namespace aurora
-
-
-
-

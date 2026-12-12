@@ -248,4 +248,12 @@ void Slider::paintEvent(PaintEvent& event) {
     }
 }
 
+AccessibleInfo Slider::accessibility() {
+    AccessibleInfo info;
+    info.role = AccessibleRole::Slider;
+    info.range = AccessibleRange{value(), minimum(), maximum(), step() > 0 ? step() : 1.0,
+        [this](double next) { setValue(static_cast<float>(next)); }};
+    return info;
+}
+
 }  // namespace aurora

@@ -6,6 +6,7 @@ import aurora.core;
 export import aurora.models;
 
 export import :events;
+export import :accessibility;
 export import :paint;
 export import :theme;
 export import :layout;
