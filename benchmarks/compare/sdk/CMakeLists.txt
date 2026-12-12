@@ -7,3 +7,9 @@ find_package(Aurora CONFIG REQUIRED COMPONENTS aurora)
 
 add_executable(scroll ../aurora.cpp)
 target_link_libraries(scroll PRIVATE Aurora::aurora)
+
+option(AURORA_TABLE_BENCH "Measure the installed TableView and native row updates" OFF)
+if(AURORA_TABLE_BENCH)
+    add_executable(table table.cpp)
+    target_link_libraries(table PRIVATE Aurora::aurora)
+endif()
