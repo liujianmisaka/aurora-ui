@@ -62,6 +62,8 @@ PropertyGrid::~PropertyGrid() {
 
 void PropertyGrid::setProperties(std::vector<PropertyEntry> properties) {
     finishEdit(false);
+    ++revision_;
+    errors_.clear();
     properties_ = std::move(properties);
     const int previous = selected_;
     selected_ = properties_.empty() ? -1 : 0;
@@ -80,6 +82,23 @@ std::string PropertyGrid::value(std::string_view key) const {
     return {};
 }
 
+void PropertyGrid::setEditorFactory(std::string key, EditorFactory factory) {
+    finishEdit(false);
+    if (factory) editors_[std::move(key)] = std::move(factory);
+    else editors_.erase(key);
+}
+
+void PropertyGrid::setValidator(std::string key, Validator validator) {
+    errors_.erase(key);
+    if (validator) validators_[std::move(key)] = std::move(validator);
+    else validators_.erase(key);
+}
+
+std::string PropertyGrid::validationError(std::string_view key) const {
+    auto it = errors_.find(key);
+    return it != errors_.end() ? it->second : std::string{};
+}
+
 bool PropertyGrid::setValue(std::string_view key, std::string value, bool emit_change) {
     for (PropertyEntry& item : properties_) {
         if (keyOf(item) != key) {
@@ -88,9 +107,24 @@ bool PropertyGrid::setValue(std::string_view key, std::string value, bool emit_c
         if (item.read_only) {
             return false;
         }
+        const auto id = std::string(key);
+        if (auto it = validators_.find(id); it != validators_.end()) {
+            const auto revision = revision_;
+            auto validate = it->second;
+            auto result = validate(value);
+            if (revision != revision_) return false;
+            if (!result) {
+                errors_[id] = result.error().message;
+                update();
+                editRejected.emit(id, result.error().message);
+                return false;
+            }
+        }
+        if (errors_.erase(id)) update();
         if (item.value == value) {
             return true;
         }
+        ++revision_;
         item.value = std::move(value);
         update();
         if (emit_change) {
@@ -125,13 +159,38 @@ void PropertyGrid::beginEdit(int index) {
         return;
     }
     PropertyEntry& item = properties_[static_cast<std::size_t>(index)];
-    if (item.read_only || !item.choices.empty() || isBoolean(item)) {
+    const auto factory = editors_.find(keyOf(item));
+    if (item.read_only || (factory == editors_.end() && (!item.choices.empty() || isBoolean(item)))) {
         return;
     }
     finishEdit(false);
     const Rect area = rowRect(index);
     const Rect value_rect{area.x + area.width * 0.48f, area.y + 2.0f,
                           area.width * 0.52f - 2.0f, area.height - 4.0f};
+    if (factory != editors_.end()) {
+        session_ = std::make_shared<int>(0);
+        const std::weak_ptr<int> session = session_;
+        const auto id = std::string(keyOf(item));
+        EditorContext context{id, item.value, [this, session, id](std::string next) {
+            if (session.expired()) return;
+            finishEdit(false);
+            setValue(id, std::move(next));
+        }, [this, session] { if (!session.expired()) cancelEdit(); }};
+        auto create = factory->second;
+        auto custom = create(context);
+        if (session.expired()) return;
+        if (!custom) {
+            session_.reset();
+            return;
+        }
+        editing_index_ = index;
+        custom_editor_ = &addChild(std::move(custom));
+        custom_editor_->setGeometry(value_rect);
+        custom_editor_->setFocus();
+        setSelectedIndex(index);
+        update();
+        return;
+    }
     TextBox& editor = emplaceChild<TextBox>(item.value);
     editor.setGeometry(value_rect);
     editor.setPlaceholder("value");
@@ -165,6 +224,15 @@ void PropertyGrid::cancelEdit() {
 }
 
 void PropertyGrid::finishEdit(bool) {
+    session_.reset();
+    if (custom_editor_) {
+        auto* old = std::exchange(custom_editor_, nullptr);
+        editing_index_ = -1;
+        old->hide();
+        old->deleteLater();
+        update();
+        return;
+    }
     if (editor_ == nullptr) {
         return;
     }
@@ -190,6 +258,10 @@ void PropertyGrid::activate(int index) {
     selected_ = index;
     if (item.read_only) {
         update();
+        return;
+    }
+    if (editors_.contains(keyOf(item))) {
+        beginEdit(index);
         return;
     }
     if (!item.choices.empty()) {
@@ -244,8 +316,10 @@ void PropertyGrid::paintEvent(PaintEvent& event) {
             painter.drawText(label_rect, row.label, current.fonts.body,
                              item.read_only ? current.palette.textSecondary : current.palette.text,
                              TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
-            if (editor_ == nullptr || editing_index_ != row.item) {
+            if ((!editor_ && !custom_editor_) || editing_index_ != row.item) {
                 std::string value_text = displayValue(item);
+                const auto error = validationError(keyOf(item));
+                if (!error.empty()) value_text += "  (" + error + ")";
                 if (!item.choices.empty()) {
                     value_text += "  \u25BE";
                 }

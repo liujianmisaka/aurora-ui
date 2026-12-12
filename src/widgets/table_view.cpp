@@ -61,6 +61,8 @@ Status TableView::setSelectionModel(std::shared_ptr<ItemSelectionModel> selectio
     if (selection && selection->model() != item_model_) {
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "different selection source"));
     }
+    anchor_ = -1;
+    anchor_key_.reset();
     current_connection_ = ScopedConnection();
     selection_connection_ = ScopedConnection();
     selection_ = selection ? std::move(selection) : std::make_shared<ItemSelectionModel>(item_model_);
@@ -303,7 +305,15 @@ void TableView::paintEvent(PaintEvent& event) {
         for (int row = first_visible_row_; row < last_row; ++row) {
             const Rect row_rect{area.x, row_area_top + (row - first_visible_row_) * row_height_, area.width,
                                 row_height_};
-            const bool selected = row == current_row_ || (selection_ && selection_->isRowSelected(row));
+            if (isGroupRow(row)) {
+                painter.fillRect(row_rect, current_theme.palette.surfaceAlt);
+                painter.drawText(row_rect.deflated(Insets::all(5)), model_->cellText(row, 0),
+                                 current_theme.fonts.bodyStrong, current_theme.palette.text,
+                                 {TextHAlign::Left, TextVAlign::Middle});
+                continue;
+            }
+            const bool selected = (!multi_select_ && row == current_row_) ||
+                                  (selection_ && selection_->isRowSelected(row));
             if (selected) {
                 painter.fillRect(row_rect, current_theme.palette.selection);
             } else if (row % 2 != 0) {
@@ -375,7 +385,7 @@ void TableView::mousePressEvent(MouseEvent& event) {
     const int row = rowAt(event.position());
     if (row >= 0) {
         setFocus();
-        setCurrentRow(row);
+        selectRow(row, event.modifiers());
         event.accept();
     }
     Widget::mousePressEvent(event);
@@ -410,7 +420,7 @@ void TableView::mouseReleaseEvent(MouseEvent& event) {
 
 void TableView::mouseDoubleClickEvent(MouseEvent& event) {
     const int row = rowAt(event.position());
-    if (row >= 0) {
+    if (row >= 0 && !isGroupRow(row)) {
         const int visual = visualColumnAtX(event.position().x);
         if (visual >= 0) {
             const int column = modelColumnForVisual(visual);
@@ -446,6 +456,16 @@ void TableView::keyPressEvent(KeyEvent& event) {
         return;
     }
     const int row_count = model_->rowCount();
+    if (event.key() == Key::A && multi_select_ && hasModifier(event.modifiers(), Modifier::Control)) {
+        std::vector<int> rows;
+        for (int i = 0; i < row_count; ++i)
+            if (!isGroupRow(i)) rows.push_back(i);
+        const int current = rows.empty() ? -1 : rows.front();
+        auto selection = selection_;
+        selection->replaceSelection(std::move(rows), current);
+        event.accept();
+        return;
+    }
     int next = current_row_;
     switch (event.key()) {
         case Key::Up:
@@ -460,8 +480,20 @@ void TableView::keyPressEvent(KeyEvent& event) {
         case Key::End:
             next = row_count - 1;
             break;
+        case Key::Space:
+            if (multi_select_ && current_row_ >= 0 && !isGroupRow(current_row_)) {
+                selectRow(current_row_, Modifier::Control);
+                event.accept();
+                return;
+            }
+            [[fallthrough]];
         case Key::Enter:
-            if (current_row_ >= 0) {
+            if (isGroupRow(current_row_)) {
+                selectRow(current_row_);
+                event.accept();
+                return;
+            }
+            if (current_row_ >= 0 && event.key() == Key::Enter) {
                 rowActivated.emit(current_row_);
                 event.accept();
                 return;
@@ -471,7 +503,8 @@ void TableView::keyPressEvent(KeyEvent& event) {
             break;
     }
     if (next != current_row_ && next >= 0) {
-        setCurrentRow(next);
+        if (isGroupRow(next)) setCurrentRow(next);
+        else selectRow(next, event.modifiers());
         event.accept();
     }
 }

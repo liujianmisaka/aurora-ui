@@ -76,7 +76,7 @@ public:
             *provider = static_cast<ISelectionItemProvider*>(this);
             AddRef();
         } else if (pattern_id == UIA_ExpandCollapsePatternId && node() != nullptr &&
-                   !node()->children().empty()) {
+                   node()->canExpand()) {
             *provider = static_cast<IExpandCollapseProvider*>(this);
             AddRef();
         }
@@ -104,7 +104,7 @@ public:
                 return S_OK;
             case UIA_ExpandCollapseExpandCollapseStatePropertyId:
                 value->vt = VT_I4;
-                if (node()->children().empty()) {
+                if (!node()->canExpand()) {
                     value->lVal = ExpandCollapseState_LeafNode;
                 } else {
                     value->lVal = node()->isExpanded() ? ExpandCollapseState_Expanded
@@ -168,8 +168,8 @@ public:
             }
         } else if (direction == NavigateDirection_FirstChild ||
                    direction == NavigateDirection_LastChild) {
-            if (node()->isExpanded() && !node()->children().empty()) {
-                const auto children = node()->children();
+            const auto children = tree_->visibleChildren(*node());
+            if (!children.empty()) {
                 *fragment = new TreeItemProvider(window_, root_, tree_,
                                                  direction == NavigateDirection_FirstChild
                                                      ? children.front()
@@ -178,7 +178,7 @@ public:
         } else if (direction == NavigateDirection_NextSibling ||
                    direction == NavigateDirection_PreviousSibling) {
             if (node()->parent() != nullptr) {
-                const auto siblings = node()->parent()->children();
+                const auto siblings = tree_->visibleChildren(*node()->parent());
                 for (std::size_t index = 0; index < siblings.size(); ++index) {
                     if (siblings[index] != node()) {
                         continue;
@@ -323,7 +323,7 @@ public:
         if (state == nullptr || node() == nullptr) {
             return E_INVALIDARG;
         }
-        if (node()->children().empty()) {
+        if (!node()->canExpand()) {
             *state = ExpandCollapseState_LeafNode;
         } else {
             *state = node()->isExpanded() ? ExpandCollapseState_Expanded

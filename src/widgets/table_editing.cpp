@@ -6,7 +6,7 @@ import std;
 namespace aurora {
 
 void TableView::beginEdit(int row, int column) {
-    if (!editable_ || model_ == nullptr || row < 0 || row >= model_->rowCount()) {
+    if (!editable_ || model_ == nullptr || isGroupRow(row) || row < 0 || row >= model_->rowCount()) {
         return;
     }
     if (column < 0 || column >= model_->columnCount()) {

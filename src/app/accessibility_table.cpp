@@ -92,7 +92,7 @@ public:
                 return S_OK;
             case UIA_SelectionItemIsSelectedPropertyId:
                 value->vt = VT_BOOL;
-                value->boolVal = table_->currentRow() == row_ ? VARIANT_TRUE : VARIANT_FALSE;
+                value->boolVal = selectedRow() ? VARIANT_TRUE : VARIANT_FALSE;
                 return S_OK;
             case UIA_IsEnabledPropertyId:
                 value->vt = VT_BOOL;
@@ -217,16 +217,19 @@ public:
         if (table_ == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
         }
-        table_->setCurrentRow(row_);
+        if (!validRow() || table_->isGroupRow(row_)) return UIA_E_ELEMENTNOTAVAILABLE;
+        table_->selectRow(row_);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE AddToSelection() override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE; return Select(); }
+        if (attachment_.expired() || !validRow() || table_->isGroupRow(row_)) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (!selectedRow()) table_->selectRow(row_, Modifier::Control);
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE RemoveFromSelection() override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (table_ != nullptr && table_->currentRow() == row_) {
-            table_->setCurrentRow(-1);
-        }
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (table_->multiSelect()) table_->selectionModel()->selectRow(row_, false);
+        else if (table_->currentRow() == row_) table_->setCurrentRow(-1);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL* selected) override {
@@ -234,7 +237,7 @@ public:
         if (selected == nullptr || table_ == nullptr) {
             return E_INVALIDARG;
         }
-        *selected = table_->currentRow() == row_ ? TRUE : FALSE;
+        *selected = selectedRow() ? TRUE : FALSE;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_SelectionContainer(
@@ -253,6 +256,13 @@ public:
     }
 
 private:
+    bool validRow() const {
+        return table_ && table_->model() && row_ >= 0 && row_ < table_->model()->rowCount();
+    }
+    bool selectedRow() const {
+        if (!validRow()) return false;
+        return table_->multiSelect() ? table_->selectionModel()->isRowSelected(row_) : table_->currentRow() == row_;
+    }
     std::string rowName() const {
         if (table_ == nullptr || table_->model() == nullptr) {
             return "Row";
@@ -300,17 +310,24 @@ public:
         if (selection == nullptr || table_ == nullptr) {
             return E_INVALIDARG;
         }
-        const int current = table_->currentRow();
-        const LONG count = current >= 0 ? 1 : 0;
-        *selection = ::SafeArrayCreateVector(VT_UNKNOWN, 0, count);
-        if (*selection == nullptr) {
-            return E_OUTOFMEMORY;
-        }
-        if (count == 1) {
-            auto* item = new TableRowProvider(window_, root_, table_, current);
+        std::vector<int> rows;
+        if (table_->multiSelect() && table_->selectionModel()) rows = table_->selectionModel()->selectedRows();
+        else if (table_->currentRow() >= 0) rows.push_back(table_->currentRow());
+        *selection = ::SafeArrayCreateVector(VT_UNKNOWN, 0, static_cast<ULONG>(rows.size()));
+        if (!*selection) return E_OUTOFMEMORY;
+        LONG index = 0;
+        for (int row : rows) {
+            auto* item = new TableRowProvider(window_, root_, table_, row);
             IUnknown* unknown = static_cast<IRawElementProviderSimple*>(item);
-            LONG index = 0;
-            ::SafeArrayPutElement(*selection, &index, unknown);
+            unknown->AddRef();
+            const auto result = ::SafeArrayPutElement(*selection, &index, unknown);
+            unknown->Release();
+            if (FAILED(result)) {
+                ::SafeArrayDestroy(*selection);
+                *selection = nullptr;
+                return result;
+            }
+            ++index;
         }
         return S_OK;
     }
@@ -319,7 +336,7 @@ public:
         if (value == nullptr) {
             return E_INVALIDARG;
         }
-        *value = FALSE;
+        *value = table_ && table_->multiSelect() ? TRUE : FALSE;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_IsSelectionRequired(BOOL* value) override {

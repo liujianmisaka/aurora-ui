@@ -203,3 +203,39 @@ TEST_CASE("records.p20.undo_uses_keys_and_refuses_conflicts") {
     CHECK(!stack.undo());
     CHECK(devices->rows[0].name == "A");
 }
+
+TEST_CASE("records.p21.grouped_mouse_range_and_relocation") {
+    auto devices = std::make_shared<Devices>();
+    auto grouped = std::make_shared<ui::GroupedItemModel>(devices, 1);
+    REQUIRE(grouped->rowCount() == 5);
+    CHECK(grouped->isGroup(0));
+    CHECK(grouped->isGroup(2));
+    CHECK(!grouped->setData({0, 0}, ui::ItemRole::Edit, "bad"));
+    ui::Window window(ui::WindowOptions{});
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setGeometry({0, 0, 400, 300});
+    table.setModel(grouped);
+    table.setMultiSelect(true);
+    const auto click = [&](int row, ui::Modifier mods = ui::Modifier::None) {
+        const auto bounds = table.rowRect(row);
+        ui::Point pos{50, bounds.y + 10};
+        window.dispatchMousePress(pos, ui::MouseButton::Left, mods);
+        window.dispatchMouseRelease(pos);
+    };
+    click(1);
+    click(4, ui::Modifier::Shift);
+    CHECK(table.selectionModel()->selectedRows() == std::vector<int>({1, 3, 4}));
+    click(3, ui::Modifier::Control);
+    CHECK(!table.selectionModel()->isRowSelected(3));
+    window.dispatchKeyPress(ui::Key::A, ui::Modifier::Control);
+    CHECK(table.selectionModel()->selectedRows().size() == 3);
+    click(2);
+    CHECK(grouped->rowCount() == 3);
+    CHECK(table.selectionModel()->selectedRows() == std::vector<int>({1}));
+    click(2);
+    click(4);
+    devices->setData({2, 1}, ui::ItemRole::Edit, "off");
+    CHECK(grouped->rowKey(table.currentRow()) == "d3");
+    CHECK(table.currentRow() == 2);
+    CHECK(!window.renderToImage().isNull());
+}

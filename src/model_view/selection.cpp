@@ -107,6 +107,21 @@ void ItemSelectionModel::selectRow(int row, bool select) {
     }
 }
 
+void ItemSelectionModel::replaceSelection(std::vector<int> rows, int current) {
+    if (!model_) return;
+    const int count = model_->rowCount();
+    std::erase_if(rows, [count](int row) { return row < 0 || row >= count; });
+    std::sort(rows.begin(), rows.end());
+    rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+    const bool changed = rows != selected_;
+    selected_ = std::move(rows);
+    selected_keys_.clear();
+    for (int row : selected_)
+        if (auto key = model_->rowKey(row)) selected_keys_.emplace(row, *key);
+    setCurrentRow(current);
+    if (changed) selectionChanged.emit();
+}
+
 void ItemSelectionModel::clear() {
     if (selected_.empty() && current_row_ < 0) {
         return;

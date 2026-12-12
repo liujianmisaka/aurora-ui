@@ -70,6 +70,10 @@ public:
     [[nodiscard]] int currentRow() const noexcept { return current_row_; }
 
     void setCurrentRow(int row);
+    void setMultiSelect(bool enabled);
+    [[nodiscard]] bool multiSelect() const noexcept { return multi_select_; }
+    [[nodiscard]] bool isGroupRow(int row) const;
+    void selectRow(int row, Modifier modifiers = Modifier::None);
 
     void setRowHeight(float row_height);
 
@@ -257,6 +261,9 @@ private:
     void bindModels(std::shared_ptr<TableModel> table, std::shared_ptr<ItemModel> items);
     void applyCurrentRow(int row);
     std::shared_ptr<ItemModel> item_model_;
+    bool multi_select_ = false;
+    int anchor_ = -1;
+    std::optional<std::string> anchor_key_;
     std::shared_ptr<ItemSelectionModel> selection_;
     ScopedConnection current_connection_;
     ScopedConnection selection_connection_;
@@ -326,6 +333,10 @@ public:
     [[nodiscard]] bool isExpanded() const noexcept { return expanded_; }
 
     void setExpanded(bool expanded);
+    using ChildLoader = std::function<Result<std::vector<std::string>>()>;
+    void setLoader(ChildLoader loader);
+    [[nodiscard]] bool canExpand() const noexcept { return loader_ || !owned_children_.empty(); }
+    [[nodiscard]] const std::string& loadError() const noexcept { return load_error_; }
 
     [[nodiscard]] TreeNode* parent() const noexcept { return parent_; }
 
@@ -338,6 +349,11 @@ public:
 private:
 
     friend class TreeView;
+    void changed();
+    ChildLoader loader_;
+    std::string load_error_;
+    bool loading_ = false;
+    std::uint64_t revision_ = 0;
 
     std::string text_;
 
@@ -375,6 +391,12 @@ public:
     void refresh();
 
 
+
+    using NodeFilter = std::function<bool(const TreeNode&)>;
+    using NodeOrder = std::function<bool(const TreeNode&, const TreeNode&)>;
+    void setNodeFilter(NodeFilter filter);
+    void setNodeSort(NodeOrder order);
+    [[nodiscard]] std::vector<TreeNode*> visibleChildren(TreeNode& parent) const;
 
     [[nodiscard]] TreeNode* currentNode() const noexcept { return current_node_; }
 
@@ -448,7 +470,10 @@ private:
 
 
 
-    [[nodiscard]] std::vector<VisibleRow> visibleRows() const;
+    [[nodiscard]] const std::vector<VisibleRow>& visibleRows() const;
+    NodeFilter filter_;
+    NodeOrder order_;
+    mutable std::uint64_t cached_revision_ = 0;
 
     [[nodiscard]] int rowAt(Point position) const;
 

@@ -233,6 +233,19 @@ public:
         info.role = AccessibleRole::Table;
         return info;
     }
+    struct EditorContext {
+        std::string key;
+        std::string value;
+        std::function<void(std::string)> commit;
+        std::function<void()> cancel;
+    };
+    using EditorFactory = std::function<std::unique_ptr<Widget>(const EditorContext&)>;
+    using Validator = std::function<Status(std::string_view)>;
+    void setEditorFactory(std::string key, EditorFactory factory);
+    void setValidator(std::string key, Validator validator);
+    [[nodiscard]] std::string validationError(std::string_view key) const;
+    Signal<void(const std::string&, const std::string&)> editRejected;
+
     PropertyGrid();
     ~PropertyGrid() override;
 
@@ -277,6 +290,12 @@ private:
     [[nodiscard]] int nextSelected(int direction) const;
     void finishEdit(bool commit);
 
+    std::map<std::string, EditorFactory, std::less<>> editors_;
+    std::map<std::string, Validator, std::less<>> validators_;
+    std::map<std::string, std::string, std::less<>> errors_;
+    Widget* custom_editor_ = nullptr;
+    std::shared_ptr<int> session_;
+    std::uint64_t revision_ = 0;
     std::vector<PropertyEntry> properties_;
     int selected_ = -1;
     float row_height_ = 30.0f;

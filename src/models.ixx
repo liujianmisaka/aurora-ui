@@ -141,6 +141,33 @@ private:
     std::vector<std::string> keys_;
 };
 
+// Flat projection with collapsible headers. Data rows retain source keys.
+class GroupedItemModel final : public ItemModel {
+public:
+    GroupedItemModel(std::shared_ptr<ItemModel> source, int column);
+    void setGroupColumn(int column);
+    bool toggle(int row);
+    [[nodiscard]] bool isGroup(int row) const;
+    [[nodiscard]] int sourceRow(int row) const;
+    int rowCount() const override;
+    int columnCount() const override;
+    std::optional<std::string> rowKey(int row) const override;
+    int rowForKey(std::string_view key) const override;
+    std::optional<std::string> headerData(int column) const override;
+    std::optional<std::string> data(const ItemIndex& index, ItemRole role) const override;
+    bool setData(const ItemIndex& index, ItemRole role, std::string value) override;
+    void sort(int column, bool ascending) override;
+private:
+    void rebuild();
+    void sourceChanged();
+    std::shared_ptr<ItemModel> source_;
+    int column_;
+    std::vector<int> rows_, inverse_;
+    std::map<int, std::pair<std::string, int>> headers_;
+    std::set<std::string> collapsed_;
+    ScopedConnection subscription_;
+};
+
 // Row selection model shared by multiple views.
 class ItemSelectionModel final {
 public:
@@ -155,6 +182,7 @@ public:
     [[nodiscard]] int currentRow() const noexcept { return current_row_; }
 
     void selectRow(int row, bool select = true);
+    void replaceSelection(std::vector<int> rows, int current);
     void clear();
     [[nodiscard]] bool isRowSelected(int row) const;
     [[nodiscard]] const std::vector<int>& selectedRows() const noexcept { return selected_; }

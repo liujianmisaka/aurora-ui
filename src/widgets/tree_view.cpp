@@ -16,10 +16,45 @@ TreeNode::~TreeNode() = default;
 
 void TreeNode::setText(std::string text) {
     text_ = std::move(text);
+    changed();
+}
+
+void TreeNode::changed() {
+    TreeNode* top = this;
+    while (top->parent_) top = top->parent_;
+    ++top->revision_;
+}
+
+void TreeNode::setLoader(ChildLoader loader) {
+    if (loading_) return;
+    loader_ = std::move(loader);
+    load_error_.clear();
+    if (loader_) expanded_ = false;
+    changed();
 }
 
 void TreeNode::setExpanded(bool expanded) {
+    if (loading_ || expanded == expanded_) return;
+    if (expanded && loader_) {
+        loading_ = true;
+        try {
+            auto items = loader_();
+            loading_ = false;
+            if (!items) {
+                load_error_ = items.error().message;
+                return;
+            }
+            for (auto& text : *items) (void)addChild(std::move(text));
+            loader_ = {};
+            load_error_.clear();
+        } catch (const std::exception& ex) {
+            loading_ = false;
+            load_error_ = ex.what();
+            return;
+        }
+    }
     expanded_ = expanded;
+    changed();
 }
 
 std::span<TreeNode* const> TreeNode::children() const noexcept {
@@ -35,6 +70,7 @@ TreeNode& TreeNode::addChild(std::string text, bool expanded) {
     auto child = std::make_unique<TreeNode>(std::move(text), expanded);
     child->parent_ = this;
     owned_children_.push_back(std::move(child));
+    changed();
     return *owned_children_.back();
 }
 
@@ -54,6 +90,13 @@ const TreeNode& TreeView::root() const {
 
 void TreeView::refresh() {
     rows_cache_.clear();
+    const auto& rows = visibleRows();
+    const auto hidden = [&](TreeNode* node) {
+        return node && std::ranges::find(rows, node, &VisibleRow::node) == rows.end();
+    };
+    if (hidden(edit_node_)) finishEditing(false);
+    if (hidden(current_node_)) setCurrentNode(nullptr);
+    first_visible_row_ = std::clamp(first_visible_row_, 0, std::max(0, static_cast<int>(rows.size()) - 1));
     update();
 }
 
@@ -76,7 +119,7 @@ Rect TreeView::nodeRect(TreeNode* node) const {
     if (node == nullptr) {
         return {};
     }
-    const std::vector<VisibleRow> rows = visibleRows();
+    const auto& rows = visibleRows();
     for (std::size_t index = 0; index < rows.size(); ++index) {
         if (rows[index].node == node) {
             const Rect area = rect();
@@ -100,7 +143,7 @@ void TreeView::beginEdit(TreeNode* node) {
     if (!editable_ || node == nullptr) {
         return;
     }
-    const std::vector<VisibleRow> rows = visibleRows();
+    const auto& rows = visibleRows();
     int index = -1;
     int depth = 0;
     for (std::size_t i = 0; i < rows.size(); ++i) {
@@ -123,7 +166,7 @@ void TreeView::beginEdit(TreeNode* node) {
         first_visible_row_ = index - visible_rows + 1;
     }
     const float indent = kEdgePadding + static_cast<float>(depth) * kIndent;
-    const float text_x = indent + (node->children().empty() ? 4.0f : 16.0f);
+    const float text_x = indent + (node->canExpand() ? 16.0f : 4.0f);
     const float y = static_cast<float>(index - first_visible_row_) * row_height_;
     editor_ = &emplaceChild<TextBox>(node->text());
     editor_->setGeometry({text_x, y, std::max(80.0f, rect().width - text_x - kEdgePadding),
@@ -198,7 +241,8 @@ bool TreeView::moveNode(TreeNode& node, TreeNode& new_parent) {
     siblings.erase(position);
     owned->parent_ = &new_parent;
     new_parent.owned_children_.push_back(std::move(owned));
-    new_parent.expanded_ = true;
+    new_parent.setExpanded(true);
+    new_parent.changed();
     refresh();
     nodeMoved.emit(&node, &new_parent);
     return true;
@@ -214,7 +258,7 @@ void TreeView::mouseMoveEvent(MouseEvent& event) {
         return;
     }
     dragging_ = true;
-    const std::vector<VisibleRow> rows = visibleRows();
+    const auto& rows = visibleRows();
     const int index = rowAt(event.position());
     TreeNode* target = nullptr;
     if (index >= 0 && index < static_cast<int>(rows.size())) {
@@ -252,7 +296,7 @@ void TreeView::mouseReleaseEvent(MouseEvent& event) {
 }
 
 void TreeView::mouseDoubleClickEvent(MouseEvent& event) {
-    const std::vector<VisibleRow> rows = visibleRows();
+    const auto& rows = visibleRows();
     const int index = rowAt(event.position());
     if (index >= 0 && index < static_cast<int>(rows.size())) {
         TreeNode* node = rows[static_cast<std::size_t>(index)].node;
@@ -269,18 +313,51 @@ Size TreeView::sizeHint() const {
     return {360.0f, 320.0f};
 }
 
-std::vector<TreeView::VisibleRow> TreeView::visibleRows() const {
+void TreeView::setNodeFilter(NodeFilter filter) {
+    filter_ = std::move(filter);
+    clearDrag();
+    refresh();
+}
+
+void TreeView::setNodeSort(NodeOrder order) {
+    order_ = std::move(order);
+    clearDrag();
+    refresh();
+}
+
+const std::vector<TreeView::VisibleRow>& TreeView::visibleRows() const {
+    if (!rows_cache_.empty() && cached_revision_ == root_->revision_) return rows_cache_;
     std::vector<VisibleRow> rows;
-    const auto visit = [&](const auto& self, TreeNode& node, int depth) -> void {
-        rows.push_back(VisibleRow{&node, depth});
-        if (node.isExpanded()) {
-            for (TreeNode* child : node.children()) {
-                self(self, *child, depth + 1);
+    const auto visit = [&](const auto& self, TreeNode& node, int depth) -> bool {
+        const auto start = rows.size();
+        rows.push_back({&node, depth});
+        bool keep = !filter_ || depth == 0 || filter_(node);
+        if (node.isExpanded() || filter_) {
+            const auto children = node.children();
+            std::vector<TreeNode*> ordered(children.begin(), children.end());
+            if (order_) std::stable_sort(ordered.begin(), ordered.end(), [this](auto a, auto b) {
+                return order_(*a, *b);
+            });
+            for (TreeNode* child : ordered) {
+                if (self(self, *child, depth + 1)) keep = true;
             }
+            // Retain matching ancestors without expanding or loading on search.
+            if (!node.isExpanded()) rows.resize(start + 1);
         }
+        if (!keep) rows.resize(start);
+        return keep;
     };
     visit(visit, *root_, 0);
-    return rows;
+    rows_cache_ = std::move(rows);
+    cached_revision_ = root_->revision_;
+    return rows_cache_;
+}
+
+std::vector<TreeNode*> TreeView::visibleChildren(TreeNode& parent) const {
+    std::vector<TreeNode*> result;
+    for (const auto& row : visibleRows())
+        if (row.node->parent() == &parent) result.push_back(row.node);
+    return result;
 }
 
 int TreeView::rowAt(Point position) const {
@@ -300,7 +377,7 @@ void TreeView::scrollToCurrent() {
     if (current_node_ == nullptr) {
         return;
     }
-    const std::vector<VisibleRow> rows = visibleRows();
+    const auto& rows = visibleRows();
     const int visible_rows = std::max(1, static_cast<int>(rect().height / row_height_));
     for (int index = 0; index < static_cast<int>(rows.size()); ++index) {
         if (rows[static_cast<std::size_t>(index)].node == current_node_) {
@@ -321,7 +398,7 @@ void TreeView::paintEvent(PaintEvent& event) {
     if (area.isEmpty()) {
         return;
     }
-    const std::vector<VisibleRow> rows = visibleRows();
+    const auto& rows = visibleRows();
     const int visible_rows = std::max(1, static_cast<int>(area.height / row_height_));
     first_visible_row_ = std::clamp(first_visible_row_, 0,
                                     std::max(0, static_cast<int>(rows.size()) - 1));
@@ -339,7 +416,7 @@ void TreeView::paintEvent(PaintEvent& event) {
             painter.fillRect(row_rect, current_theme.palette.surfaceAlt);
         }
         const float indent = kEdgePadding + row.depth * kIndent;
-        const bool has_children = !row.node->children().empty();
+        const bool has_children = row.node->canExpand();
         if (has_children) {
             const Rect arrow{area.x + indent, row_rect.y + row_height_ * 0.5f - 4.0f, 8.0f, 8.0f};
             if (row.node->isExpanded()) {
@@ -369,7 +446,7 @@ void TreeView::paintEvent(PaintEvent& event) {
 }
 
 void TreeView::mousePressEvent(MouseEvent& event) {
-    const std::vector<VisibleRow> rows = visibleRows();
+    const auto& rows = visibleRows();
     const int index = rowAt(event.position());
     if (index < first_visible_row_ || index >= static_cast<int>(rows.size())) {
         return;
@@ -377,7 +454,7 @@ void TreeView::mousePressEvent(MouseEvent& event) {
     TreeNode* node = rows[static_cast<std::size_t>(index)].node;
     const float indent = kEdgePadding + rows[static_cast<std::size_t>(index)].depth * kIndent;
     if (event.position().x >= indent - 4.0f && event.position().x <= indent + 18.0f &&
-        !node->children().empty()) {
+        node->canExpand()) {
         toggleNode(*node);
         event.accept();
         return;
@@ -394,7 +471,7 @@ void TreeView::mousePressEvent(MouseEvent& event) {
 }
 
 void TreeView::wheelEvent(WheelEvent& event) {
-    const std::vector<VisibleRow> rows = visibleRows();
+    const auto& rows = visibleRows();
     const int visible_rows = std::max(1, static_cast<int>(rect().height / row_height_));
     const int max_first = std::max(0, static_cast<int>(rows.size()) - visible_rows);
     first_visible_row_ = std::clamp(first_visible_row_ - static_cast<int>(event.deltaY()), 0, max_first);
@@ -403,7 +480,7 @@ void TreeView::wheelEvent(WheelEvent& event) {
 }
 
 void TreeView::keyPressEvent(KeyEvent& event) {
-    const std::vector<VisibleRow> rows = visibleRows();
+    const auto& rows = visibleRows();
     if (rows.empty()) {
         return;
     }
@@ -442,17 +519,18 @@ void TreeView::keyPressEvent(KeyEvent& event) {
             return;
         case Key::Right:
             if (current_node_ != nullptr) {
-                if (!current_node_->children().empty() && !current_node_->isExpanded()) {
+                if (current_node_->canExpand() && !current_node_->isExpanded()) {
                     current_node_->setExpanded(true);
                     refresh();
-                } else if (!current_node_->children().empty()) {
-                    index = std::min(static_cast<int>(rows.size()) - 1, index + 1);
+                } else if (index + 1 < static_cast<int>(rows.size()) &&
+                           rows[index + 1].node->parent() == current_node_) {
+                    setCurrentNode(rows[index + 1].node);
                 }
             }
             event.accept();
             return;
         case Key::Space:
-            if (current_node_ != nullptr && !current_node_->children().empty()) {
+            if (current_node_ != nullptr && current_node_->canExpand()) {
                 toggleNode(*current_node_);
                 event.accept();
                 return;
