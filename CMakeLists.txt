@@ -111,6 +111,7 @@ file(GLOB_RECURSE AURORA_CORE_SOURCES CONFIGURE_DEPENDS
 list(APPEND AURORA_CORE_SOURCES src/animation.cpp src/i18n.cpp)
 
 file(GLOB AURORA_PRIVATE_MODULES CONFIGURE_DEPENDS "src/detail/*.ixx")
+file(GLOB AURORA_MODEL_SOURCES CONFIGURE_DEPENDS "src/model_view/*.cpp")
 set(AURORA_UI_MODULES
     src/aurora.ui.ixx
     src/events.ixx
@@ -129,7 +130,6 @@ file(GLOB_RECURSE AURORA_UI_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/theme/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/layout/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/widgets/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/model_view/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/app/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/document/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/resources/*.cpp"
@@ -147,7 +147,7 @@ set(AURORA_WEBVIEW_MODULES src/webview.ixx)
 file(GLOB_RECURSE AURORA_WEBVIEW_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/webview/*.cpp")
 
 set(AURORA_ALL_MODULE_FILES
-    ${AURORA_CORE_MODULES} ${AURORA_UI_MODULES}
+    ${AURORA_CORE_MODULES} src/models.ixx ${AURORA_UI_MODULES}
     ${AURORA_NETWORK_MODULES} ${AURORA_DATA_MODULES} ${AURORA_MEDIA_MODULES}
     ${AURORA_COM_MODULES} ${AURORA_WEBVIEW_MODULES}
     src/aurora.ixx)
@@ -197,10 +197,16 @@ else()
         SOURCES ${AURORA_CORE_SOURCES}
         LINKS user32 gdi32 ole32 oleaut32 uuid shell32 comdlg32 comctl32
               uxtheme dwmapi imm32 winspool dbghelp)
+    aurora_component(aurora_models
+        MODULES src/models.ixx
+        SOURCES ${AURORA_MODEL_SOURCES}
+        LINKS aurora_core)
+    set_target_properties(aurora_models PROPERTIES EXPORT_NAME models)
+    add_library(Aurora::models ALIAS aurora_models)
     aurora_component(aurora_ui
         MODULES ${AURORA_UI_MODULES}
         SOURCES ${AURORA_UI_SOURCES}
-        LINKS aurora_core gdiplus user32 gdi32 ole32 oleaut32 uuid shell32
+        LINKS aurora_core aurora_models gdiplus user32 gdi32 ole32 oleaut32 uuid shell32
               comdlg32 comctl32 uxtheme dwmapi imm32 dwrite d2d1 d3d11 dxgi
               uiautomationcore windowscodecs winspool msimg32)
     target_sources(aurora_ui PRIVATE FILE_SET implementation TYPE CXX_MODULES FILES ${AURORA_PRIVATE_MODULES})
@@ -262,7 +268,7 @@ if(AURORA_BUILD_SHARED)
     target_link_libraries(aurora PRIVATE delayimp)
 endif()
 
-foreach(_target aurora aurora_core aurora_ui aurora_network aurora_data
+foreach(_target aurora aurora_core aurora_models aurora_ui aurora_network aurora_data
                  aurora_media aurora_com aurora_webview)
     if(TARGET ${_target})
         foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
@@ -371,7 +377,7 @@ if(AURORA_INSTALL)
     if(AURORA_BUILD_SHARED OR AURORA_TOOLING_ONLY)
         set(AURORA_INSTALL_TARGETS aurora aurora_abi aurora_build_options)
     else()
-        set(AURORA_INSTALL_TARGETS aurora aurora_core aurora_ui aurora_network
+        set(AURORA_INSTALL_TARGETS aurora aurora_core aurora_models aurora_ui aurora_network
             aurora_data aurora_media aurora_com aurora_webview aurora_abi
             aurora_build_options)
     endif()

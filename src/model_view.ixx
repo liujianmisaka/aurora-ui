@@ -4,6 +4,7 @@ export module aurora.ui:model_view;
 import std;
 import :events;
 import aurora.core;
+import aurora.models;
 import :paint;
 import :theme;
 import :widget;
@@ -15,128 +16,6 @@ export {
 namespace aurora {
 
 
-
-// Generic item model roles used by the P7 model framework.
-enum class ItemRole : std::uint16_t {
-    Display = 0,
-    Edit = 1,
-    ToolTip = 2,
-    CheckState = 3,
-    User = 1000,
-};
-
-struct ItemIndex {
-    int row = -1;
-    int column = -1;
-
-    [[nodiscard]] bool isValid() const noexcept { return row >= 0 && column >= 0; }
-    bool operator==(const ItemIndex&) const = default;
-};
-
-class ItemModel {
-public:
-    ItemModel() = default;
-    virtual ~ItemModel() = default;
-    ItemModel(const ItemModel&) = delete;
-    ItemModel& operator=(const ItemModel&) = delete;
-
-    [[nodiscard]] virtual int rowCount() const = 0;
-    [[nodiscard]] virtual int columnCount() const = 0;
-    [[nodiscard]] virtual std::optional<std::string> data(const ItemIndex& index,
-                                                          ItemRole role) const = 0;
-    virtual bool setData(const ItemIndex& index, ItemRole role, std::string value) {
-        (void)index;
-        (void)role;
-        (void)value;
-        return false;
-    }
-    [[nodiscard]] virtual std::optional<std::string> headerData(int column) const {
-        (void)column;
-        return std::nullopt;
-    }
-    virtual void sort(int column, bool ascending) {
-        (void)column;
-        (void)ascending;
-    }
-    [[nodiscard]] virtual std::optional<std::string> text(const ItemIndex& index) const {
-        return data(index, ItemRole::Display);
-    }
-
-    void notifyChanged() { changed.emit(); }
-    void notifyReset() {
-        reset.emit();
-        changed.emit();
-    }
-
-    Signal<void()> changed;
-    Signal<void()> reset;
-};
-
-// Sorting/filtering proxy over an ItemModel. Visible rows are stored in a
-// source-row map, so views can virtualize without copying the data.
-class SortFilterProxyModel final : public ItemModel {
-public:
-    using RowFilter = std::function<bool(const ItemIndex& source_index)>;
-
-    explicit SortFilterProxyModel(std::shared_ptr<ItemModel> source = nullptr);
-
-    void setSource(std::shared_ptr<ItemModel> source);
-    [[nodiscard]] std::shared_ptr<ItemModel> source() const noexcept { return source_; }
-
-    void setFilter(RowFilter filter);
-    void clearFilter();
-    void setSort(int column, bool ascending);
-    void clearSort();
-    void refresh();
-
-    [[nodiscard]] ItemIndex mapToSource(const ItemIndex& proxy_index) const;
-    [[nodiscard]] ItemIndex mapFromSource(const ItemIndex& source_index) const;
-    [[nodiscard]] int sourceRow(int proxy_row) const;
-
-    [[nodiscard]] int rowCount() const override;
-    [[nodiscard]] int columnCount() const override;
-    [[nodiscard]] std::optional<std::string> data(const ItemIndex& index,
-                                                  ItemRole role) const override;
-    bool setData(const ItemIndex& index, ItemRole role, std::string value) override;
-    [[nodiscard]] std::optional<std::string> headerData(int column) const override;
-    void sort(int column, bool ascending) override;
-
-private:
-    void rebuild();
-
-    std::shared_ptr<ItemModel> source_;
-    RowFilter filter_;
-    int sort_column_ = -1;
-    bool sort_ascending_ = true;
-    std::vector<int> rows_;
-    ScopedConnection source_changed_;
-    ScopedConnection source_reset_;
-};
-
-// Row selection model shared by multiple views.
-class ItemSelectionModel final {
-public:
-    explicit ItemSelectionModel(std::shared_ptr<ItemModel> model = nullptr);
-
-    void setModel(std::shared_ptr<ItemModel> model);
-    [[nodiscard]] std::shared_ptr<ItemModel> model() const noexcept { return model_; }
-
-    void setCurrentRow(int row);
-    [[nodiscard]] int currentRow() const noexcept { return current_row_; }
-
-    void selectRow(int row, bool select = true);
-    void clear();
-    [[nodiscard]] bool isRowSelected(int row) const;
-    [[nodiscard]] const std::vector<int>& selectedRows() const noexcept { return selected_; }
-
-    Signal<void(int)> currentChanged;
-    Signal<void()> selectionChanged;
-
-private:
-    std::shared_ptr<ItemModel> model_;
-    int current_row_ = -1;
-    std::vector<int> selected_;
-};
 
 struct ItemDelegatePaintContext {
     ItemIndex index;
@@ -157,119 +36,6 @@ public:
                        const Theme& theme) const;
 };
 
-// Abstract table model. Implementations notify the view by calling
-
-// TableView::refresh() after data changes.
-
-class TableModel {
-
-public:
-
-    TableModel() = default;
-
-    virtual ~TableModel() = default;
-
-    TableModel(const TableModel&) = delete;
-
-    TableModel& operator=(const TableModel&) = delete;
-
-
-
-    [[nodiscard]] virtual int rowCount() const = 0;
-
-    [[nodiscard]] virtual int columnCount() const = 0;
-
-    [[nodiscard]] virtual std::string cellText(int row, int column) const = 0;
-
-    [[nodiscard]] virtual std::string headerText(int column) const { (void)column; return {}; }
-
-    // Optional sorting hook; the default implementation is a no-op.
-
-    virtual void sort(int column, bool ascending) { (void)column; (void)ascending; }
-
-    // Optional editing hook. Return true when the model accepted the new value;
-    // TableView then refreshes and emits cellEdited. Default is read-only.
-    virtual bool setCellText(int row, int column, std::string text) {
-        (void)row;
-        (void)column;
-        (void)text;
-        return false;
-    }
-
-    // Emitted when row/cell data changes; TableView refreshes automatically.
-
-    void notifyChanged() { changed.emit(); }
-    void notifyReset() { changed.emit(); }
-
-    Signal<void()> changed;
-
-};
-
-
-
-// Filtering proxy over a source TableModel. TableView paints only visible rows,
-// so this also provides a simple virtualization/filter contract.
-class FilteredTableModel final : public TableModel {
-public:
-    using RowFilter = std::function<bool(int source_row)>;
-
-    explicit FilteredTableModel(std::shared_ptr<TableModel> source,
-                                RowFilter filter = {});
-
-    void setSource(std::shared_ptr<TableModel> source);
-
-    void setFilter(RowFilter filter);
-
-    void refresh();
-
-    [[nodiscard]] int sourceRow(int visible_row) const;
-
-    [[nodiscard]] int rowCount() const override;
-    [[nodiscard]] int columnCount() const override;
-    [[nodiscard]] std::string cellText(int row, int column) const override;
-    [[nodiscard]] std::string headerText(int column) const override;
-    void sort(int column, bool ascending) override;
-    bool setCellText(int row, int column, std::string text) override;
-
-private:
-    void rebuild();
-
-    std::shared_ptr<TableModel> source_;
-    RowFilter filter_;
-    std::vector<int> rows_;
-    ScopedConnection source_changed_;
-};
-
-// Page window over a source model; useful for large result sets.
-class PagedTableModel final : public TableModel {
-public:
-    explicit PagedTableModel(std::shared_ptr<TableModel> source, int page_size = 100);
-
-    void setSource(std::shared_ptr<TableModel> source);
-    void setPageSize(int page_size);
-    [[nodiscard]] int pageSize() const noexcept { return page_size_; }
-
-    void setPage(int page);
-    [[nodiscard]] int page() const noexcept { return page_; }
-    [[nodiscard]] int pageCount() const;
-    void refresh();
-
-    [[nodiscard]] int sourceRow(int page_row) const;
-
-    [[nodiscard]] int rowCount() const override;
-    [[nodiscard]] int columnCount() const override;
-    [[nodiscard]] std::string cellText(int row, int column) const override;
-    [[nodiscard]] std::string headerText(int column) const override;
-    void sort(int column, bool ascending) override;
-    bool setCellText(int row, int column, std::string text) override;
-
-private:
-    std::shared_ptr<TableModel> source_;
-    int page_size_ = 100;
-    int page_ = 0;
-    ScopedConnection source_changed_;
-};
-
 class TableView : public Widget {
 
 public:
@@ -284,6 +50,9 @@ public:
 
     // P7 generic item model adapter.
     void setModel(std::shared_ptr<ItemModel> model);
+    // Share a selection only between views of the same model. Null resets to local selection.
+    Status setSelectionModel(std::shared_ptr<ItemSelectionModel> selection);
+    [[nodiscard]] std::shared_ptr<ItemSelectionModel> selectionModel() const { return selection_; }
     [[nodiscard]] std::shared_ptr<ItemModel> itemModel() const noexcept { return item_model_; }
 
     [[nodiscard]] std::shared_ptr<TableModel> model() const noexcept { return model_; }
@@ -479,7 +248,12 @@ private:
 
     CellPainter cell_painter_;
 
+    void bindModels(std::shared_ptr<TableModel> table, std::shared_ptr<ItemModel> items);
+    void applyCurrentRow(int row);
     std::shared_ptr<ItemModel> item_model_;
+    std::shared_ptr<ItemSelectionModel> selection_;
+    ScopedConnection current_connection_;
+    ScopedConnection selection_connection_;
 
     std::shared_ptr<ItemDelegate> item_delegate_;
 

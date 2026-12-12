@@ -3,6 +3,7 @@ export module aurora.ui;
 
 import std;
 import aurora.core;
+export import aurora.models;
 
 export import :events;
 export import :paint;

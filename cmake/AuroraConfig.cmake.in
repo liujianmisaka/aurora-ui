@@ -20,7 +20,7 @@ endif()
 # Component status is derived from the installed targets so
 # find_package(Aurora COMPONENTS core ui) fails with a clear message instead of
 # silently linking a smaller package.
-foreach(_aurora_component aurora core ui network data media com webview aurora_abi)
+foreach(_aurora_component aurora core models ui network data media com webview aurora_abi)
     if(TARGET Aurora::${_aurora_component})
         set(Aurora_${_aurora_component}_FOUND TRUE)
     else()

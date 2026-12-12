@@ -1,5 +1,5 @@
 // Aurora UI: P7 generic item model, proxy and selection implementations.
-module aurora.ui;
+module aurora.models;
 
 import std;
 
@@ -12,15 +12,15 @@ SortFilterProxyModel::SortFilterProxyModel(std::shared_ptr<ItemModel> source) {
 void SortFilterProxyModel::setSource(std::shared_ptr<ItemModel> source) {
     source_changed_ = ScopedConnection();
     source_reset_ = ScopedConnection();
+    pending_reset_ = false;
     source_ = std::move(source);
-    if (source_ != nullptr) {
+    if (source_) {
+        source_reset_ = source_->reset.connect([this] { pending_reset_ = true; });
         source_changed_ = source_->changed.connect([this] {
+            const bool reset_requested = std::exchange(pending_reset_, false);
             rebuild();
-            notifyChanged();
-        });
-        source_reset_ = source_->reset.connect([this] {
-            rebuild();
-            notifyReset();
+            if (reset_requested) notifyReset();
+            else notifyChanged();
         });
     }
     rebuild();
@@ -149,10 +149,26 @@ void SortFilterProxyModel::sort(int column, bool ascending) {
 }
 
 ItemSelectionModel::ItemSelectionModel(std::shared_ptr<ItemModel> model)
-    : model_(std::move(model)) {}
+    : model_(std::move(model)) { observe(); }
+
+void ItemSelectionModel::observe() {
+    model_reset_ = ScopedConnection();
+    model_changed_ = ScopedConnection();
+    if (!model_) return;
+    model_reset_ = model_->reset.connect([this] { clear(); });
+    model_changed_ = model_->changed.connect([this] {
+        const int count = std::max(0, model_->rowCount());
+        const bool drop_current = current_row_ >= count;
+        if (drop_current) current_row_ = -1;
+        const auto removed = std::erase_if(selected_, [count](int row) { return row >= count; });
+        if (drop_current) currentChanged.emit(-1);
+        if (removed) selectionChanged.emit();
+    });
+}
 
 void ItemSelectionModel::setModel(std::shared_ptr<ItemModel> model) {
     model_ = std::move(model);
+    observe();
     current_row_ = -1;
     selected_.clear();
     currentChanged.emit(-1);
@@ -197,17 +213,7 @@ void ItemSelectionModel::clear() {
 }
 
 bool ItemSelectionModel::isRowSelected(int row) const {
-    return std::find(selected_.begin(), selected_.end(), row) != selected_.end();
-}
-
-void ItemDelegate::paint(Painter& painter, const Rect& cell,
-                         const ItemDelegatePaintContext& context, const Theme& theme) const {
-    if (context.selected) {
-        painter.fillRect(cell, theme.palette.selection);
-    }
-    painter.drawText(cell, context.text, theme.fonts.body,
-                     context.selected ? theme.palette.onAccent : theme.palette.text,
-                     TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
+    return std::binary_search(selected_.begin(), selected_.end(), row);
 }
 
 }  // namespace aurora

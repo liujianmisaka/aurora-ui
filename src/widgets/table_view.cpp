@@ -7,54 +7,6 @@ namespace aurora {
 
 namespace {
 
-class ItemModelTableAdapter final : public TableModel {
-public:
-    explicit ItemModelTableAdapter(std::shared_ptr<ItemModel> source)
-        : source_(std::move(source)) {
-        if (source_ != nullptr) {
-            changed_connection_ = source_->changed.connect([this] { notifyChanged(); });
-            reset_connection_ = source_->reset.connect([this] { notifyReset(); });
-        }
-    }
-
-    [[nodiscard]] int rowCount() const override {
-        return source_ != nullptr ? source_->rowCount() : 0;
-    }
-    [[nodiscard]] int columnCount() const override {
-        return source_ != nullptr ? source_->columnCount() : 0;
-    }
-    [[nodiscard]] std::string cellText(int row, int column) const override {
-        if (source_ == nullptr) {
-            return {};
-        }
-        return source_->data(ItemIndex{row, column}, ItemRole::Display).value_or("");
-    }
-    [[nodiscard]] std::string headerText(int column) const override {
-        if (source_ == nullptr) {
-            return {};
-        }
-        return source_->headerData(column).value_or("");
-    }
-    void sort(int column, bool ascending) override {
-        if (source_ != nullptr) {
-            source_->sort(column, ascending);
-        }
-    }
-    bool setCellText(int row, int column, std::string text) override {
-        if (source_ == nullptr) {
-            return false;
-        }
-        const ItemIndex index{row, column};
-        return source_->setData(index, ItemRole::Edit, text) ||
-               source_->setData(index, ItemRole::Display, std::move(text));
-    }
-
-private:
-    std::shared_ptr<ItemModel> source_;
-    ScopedConnection changed_connection_;
-    ScopedConnection reset_connection_;
-};
-
 constexpr float kHeaderHeight = 32.0f;
 constexpr float kCellPadding = 8.0f;
 constexpr float kScrollbarWidth = 8.0f;
@@ -67,24 +19,45 @@ TableView::TableView() : Widget("TableView") {
 TableView::~TableView() = default;
 
 void TableView::setModel(std::shared_ptr<TableModel> model) {
-    finishEditing(false);
-    model_changed_connection_ = ScopedConnection();
-    item_model_.reset();
-    model_ = std::move(model);
-    if (model_ != nullptr) {
-        model_changed_connection_ = model_->changed.connect([this] { refresh(); });
-    }
-    current_row_ = -1;
-    first_visible_row_ = 0;
-    update();
+    bindModels(model, asItemModel(model));
 }
 
 void TableView::setModel(std::shared_ptr<ItemModel> model) {
-    std::shared_ptr<ItemModel> stored = std::move(model);
-    setModel(std::shared_ptr<TableModel>(std::make_shared<ItemModelTableAdapter>(stored)));
-    // setModel(TableModel) clears the item model; restore the caller's handle.
-    item_model_ = std::move(stored);
-    refresh();
+    bindModels(asTableModel(model), model);
+}
+
+void TableView::bindModels(std::shared_ptr<TableModel> table, std::shared_ptr<ItemModel> items) {
+    finishEditing(false);
+    model_changed_connection_ = ScopedConnection();
+    model_ = std::move(table);
+    item_model_ = std::move(items);
+    current_row_ = -1;
+    first_visible_row_ = 0;
+    setSelectionModel(nullptr).value();
+    if (model_) {
+        model_changed_connection_ = model_->changed.connect([this] { refresh(); });
+    }
+    update();
+}
+
+Status TableView::setSelectionModel(std::shared_ptr<ItemSelectionModel> selection) {
+    if (selection && selection->model() != item_model_) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "different selection source"));
+    }
+    current_connection_ = ScopedConnection();
+    selection_connection_ = ScopedConnection();
+    selection_ = selection ? std::move(selection) : std::make_shared<ItemSelectionModel>(item_model_);
+    current_connection_ = selection_->currentChanged.connect([this](int row) {
+        if (selection_->model() != item_model_) {
+            setSelectionModel(nullptr).value();
+            return;
+        }
+        applyCurrentRow(row);
+    });
+    selection_connection_ = selection_->selectionChanged.connect([this] { update(); });
+    applyCurrentRow(selection_->currentRow());
+    update();
+    return {};
 }
 
 void TableView::setItemDelegate(std::shared_ptr<ItemDelegate> delegate) {
@@ -355,13 +328,14 @@ void TableView::finishEditingWithValue(int row, int column, std::string value) {
     }
     edit_row_ = -1;
     edit_column_ = -1;
-    if (model_ != nullptr && row >= 0 && column >= 0) {
+    if (auto target = model_; target && row >= 0 && column >= 0) {
         if (edit_validator_ && !edit_validator_(row, column, value)) {
             editRejected.emit(row, column);
             update();
             return;
         }
-        if (model_->setCellText(row, column, value)) {
+        if (target != model_ || row >= target->rowCount() || column >= target->columnCount()) return;
+        if (target->setCellText(row, column, value) && target == model_) {
             refresh();
         }
         cellEdited.emit(row, column, value);
@@ -412,18 +386,11 @@ void TableView::finishEditing(bool commit) {
     edit_column_ = -1;
     editor->hide();
     editor->deleteLater();
-    if (commit && model_ != nullptr && row >= 0 && column >= 0) {
-        if (edit_validator_ && !edit_validator_(row, column, value)) {
-            editRejected.emit(row, column);
-            update();
-            return;
-        }
-        if (model_->setCellText(row, column, value)) {
-            refresh();
-        }
-        cellEdited.emit(row, column, value);
+    if (commit) {
+        finishEditingWithValue(row, column, value);
+    } else {
+        update();
     }
-    update();
 }
 
 void TableView::setCellEditValidator(CellEditValidator validator) {
@@ -450,6 +417,11 @@ void TableView::refresh() {
 }
 
 void TableView::setCurrentRow(int row) {
+    // A listener may replace the model during the change.
+    if (auto selection = selection_) selection->setCurrentRow(row);
+}
+
+void TableView::applyCurrentRow(int row) {
     if (model_ == nullptr) {
         return;
     }
@@ -617,7 +589,8 @@ void TableView::paintEvent(PaintEvent& event) {
         for (int row = first_visible_row_; row < last_row; ++row) {
             const Rect row_rect{area.x, row_area_top + (row - first_visible_row_) * row_height_, area.width,
                                 row_height_};
-            if (row == current_row_) {
+            const bool selected = row == current_row_ || (selection_ && selection_->isRowSelected(row));
+            if (selected) {
                 painter.fillRect(row_rect, current_theme.palette.selection);
             } else if (row % 2 != 0) {
                 painter.fillRect(row_rect, current_theme.palette.surfaceAlt);
@@ -637,7 +610,7 @@ void TableView::paintEvent(PaintEvent& event) {
                     context.index = ItemIndex{row, column};
                     context.text = cell_text;
                     context.current = row == current_row_;
-                    context.selected = row == current_row_;
+                    context.selected = selected;
                     item_delegate_->paint(painter, cell_content, context, current_theme);
                 } else if (cell_painter_) {
                     cell_painter_(painter, cell_content, row, column, cell_text);

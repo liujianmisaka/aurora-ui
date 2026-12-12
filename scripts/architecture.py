@@ -50,7 +50,7 @@ def inspect(root, package=None):
                 errors.append(f"{name}: duplicate interface {module}")
             modules[module] = name
             edges[module] = {owner + i if i.startswith(":") else i for i in imports if i != "std"}
-            if owner == "aurora.core" and any(i.startswith("aurora.ui") for i in imports):
+            if owner in ("aurora.core", "aurora.models") and any(i.startswith("aurora.ui") for i in imports):
                 errors.append(f"{name}: core depends on UI")
     for partition, count in stats.copy().items():
         if partition.startswith("users:") and count == stats["ui_units"]:

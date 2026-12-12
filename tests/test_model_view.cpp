@@ -900,3 +900,61 @@ TEST_CASE("table_view.p18.paging_after_source_change") {
     CHECK_EQ(pages.pageCount(), 3);
     CHECK_EQ(pages.rowCount(), 10);
 }
+
+TEST_CASE("model_view.p19.one_invalidation_per_reset") {
+    auto model = std::make_shared<P7RowModel>();
+    auto proxy = std::make_shared<ui::SortFilterProxyModel>(model);
+    int visited = 0;
+    proxy->setFilter([&](ui::ItemIndex) { ++visited; return true; });
+    ui::ItemSelectionModel rows(proxy);
+    rows.selectRow(3);
+    proxy->setFilter([&](ui::ItemIndex index) { ++visited; return index.row < 2; });
+    CHECK(rows.currentRow() < 2);
+    CHECK(rows.selectedRows().empty());
+    rows.selectRow(0);
+    ui::TableView view;
+    view.setModel(proxy);
+    int changes = 0;
+    int resets = 0;
+    view.model()->changed.connect([&] { ++changes; });
+    proxy->reset.connect([&] { ++resets; });
+    visited = 0;
+    model->notifyReset();
+    CHECK(visited == 4);
+    CHECK(changes == 1);
+    CHECK(resets == 1);
+    CHECK(rows.currentRow() == -1);
+    CHECK(rows.selectedRows().empty());
+    rows.setModel(model);
+    rows.selectRow(1);
+    proxy->notifyReset();
+    CHECK(rows.isRowSelected(1));
+}
+
+TEST_CASE("model_view.p19.shared_selection_and_legacy_bridge") {
+    auto model = std::make_shared<P7RowModel>();
+    auto selection = std::make_shared<ui::ItemSelectionModel>(model);
+    ui::TableView first, second;
+    first.setModel(model);
+    second.setModel(model);
+    REQUIRE(first.setSelectionModel(selection).has_value());
+    REQUIRE(second.setSelectionModel(selection).has_value());
+    first.setCurrentRow(2);
+    CHECK(second.currentRow() == 2);
+    selection->selectRow(3);
+    CHECK(first.currentRow() == 3);
+    model->notifyReset();
+    CHECK(first.currentRow() == -1);
+    CHECK(second.currentRow() == -1);
+    auto legacy = std::make_shared<ui::PagedTableModel>(ui::asTableModel(model), 2);
+    legacy->setPage(1);
+    auto sorted = std::make_shared<ui::SortFilterProxyModel>(ui::asItemModel(legacy));
+    sorted->setSort(0, true);
+    second.setModel(sorted);
+    CHECK(!second.setSelectionModel(selection).has_value());
+    first.setCurrentRow(0);
+    CHECK(second.currentRow() == -1);
+    CHECK(second.model()->cellText(0, 0) == "delta");
+    CHECK(second.model()->setCellText(0, 0, "updated"));
+    CHECK(model->text({3, 0}).value_or("") == "updated");
+}

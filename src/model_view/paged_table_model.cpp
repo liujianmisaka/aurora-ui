@@ -1,5 +1,5 @@
 // Aurora UI: page window proxy model.
-module aurora.ui;
+module aurora.models;
 
 import std;
 
@@ -76,8 +76,10 @@ std::string PagedTableModel::headerText(int column) const {
 
 void PagedTableModel::sort(int column, bool ascending) {
     if (source_ != nullptr) {
+        bool notified = false;
+        ScopedConnection watch(source_->changed.connect([&] { notified = true; }));
         source_->sort(column, ascending);
-        refresh();
+        if (!notified) refresh();
     }
 }
 
