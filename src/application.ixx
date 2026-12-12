@@ -3,6 +3,9 @@ export module aurora.ui:application;
 import std;
 import aurora.core;
 import :theme;
+// See the friend declaration of Application before its definition. MSVC
+// otherwise decorates these entry points differently in the shared build.
+import :widget;
 
 export {
 namespace aurora {

@@ -7,7 +7,7 @@ module=aurora.ui:accessibility file=src/accessibility.ixx sha256=94e330284d2299c
 module=aurora.ui:advanced_controls file=src/advanced_controls.ixx sha256=f650d0d06bf65d724084a80af12a783c8f188529463a9905f5036f44b3f84a32
 module=aurora.core:animation file=src/animation.ixx sha256=42c511c955ed64d68ba3abbf5508d63f68deea28ef5cf02c7767e20f17cc4082
 module=aurora.ui:app file=src/app.ixx sha256=b7848242883773db5874e97625992fd6c2adbd2f8f84421992843ca28ed82d95
-module=aurora.ui:application file=src/application.ixx sha256=d2d94add07579c8d78274083a67abfbb874a0533c7aaf6d0aee0b7825ef6b353
+module=aurora.ui:application file=src/application.ixx sha256=df4aa98afd852fa65d96b4fb177189ec7afe3ca4387d1b5ca432436cbba6293c
 module=aurora.core file=src/aurora.core.ixx sha256=82e00515e2811b516227fb0b1211570bd27438dd997564eb3b3169814209970c
 module=aurora file=src/aurora.ixx sha256=755e236e7395b1fdfb841963afb96f847cddd41f39aa07bcf24d4d97a8e1dab3
 module=aurora.ui file=src/aurora.ui.ixx sha256=85c0093e1d7742d7b37458deaa90b72bcc5fc707cd5c897710f3435c4145de60
