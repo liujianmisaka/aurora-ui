@@ -123,4 +123,8 @@ set_tests_properties(aurora_render_no_cache PROPERTIES ENVIRONMENT "AURORA_NO_PA
 if(TARGET device_manager)
     add_test(NAME aurora_device_manager COMMAND $<TARGET_FILE:device_manager> --self-test)
     set_tests_properties(aurora_device_manager PROPERTIES LABELS "sample")
+    add_test(NAME aurora_device_soak
+        COMMAND $<TARGET_FILE:device_manager> --self-test --soak-seconds 2)
+    set_tests_properties(aurora_device_soak PROPERTIES LABELS "soak" TIMEOUT 45
+        PASS_REGULAR_EXPRESSION "device soak verified")
 endif()
