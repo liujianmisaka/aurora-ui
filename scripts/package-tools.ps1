@@ -12,5 +12,11 @@ foreach ($exe in 'aurora_lsp','resource_compiler','designer_editor','designer_pr
 }
 Copy-Item "$root/cmake/msvc-toolchain.cmake" -Destination "$kit/cmake"
 Copy-Item "$root/editors/vscode" -Destination $kit -Recurse
-Copy-Item "$root/LICENSE" -Destination $kit
+Copy-Item "$root/LICENSE","$root/templates/README.md" -Destination $kit
+Copy-Item "$root/templates" -Destination $kit -Recurse
+New-Item -ItemType Directory "$kit/scripts","$kit/tests" | Out-Null
+foreach ($script in 'install','uninstall','install-probe','install-state','aurora-pkg') {
+    Copy-Item "$PSScriptRoot/$script.ps1" -Destination "$kit/scripts"
+}
+Copy-Item "$root/tests/consumer_upgrade" -Destination "$kit/tests" -Recurse
 Compress-Archive -LiteralPath $kit -DestinationPath "$OutputDir/aurora-tools-$v-win64.zip" -Force

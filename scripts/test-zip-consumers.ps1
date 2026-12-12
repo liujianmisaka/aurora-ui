@@ -1,4 +1,4 @@
-# This script runs with only the archives, the toolchain and tests/consumer_*.
+# Uses the archives, toolchain, consumer sources and templates. No source checkout is required.
 param(
     [Parameter(Mandatory)][string]$ZipPath,
     [Parameter(Mandatory)][string]$Version,
@@ -13,8 +13,8 @@ $work = Join-Path $WorkRoot ("zip-" + [guid]::NewGuid().ToString('N').Substring(
 New-Item -ItemType Directory -Path $work | Out-Null
 $work = (Resolve-Path $work).Path
 Write-Host "Fresh consumer root: $work"
-Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$work/installed"
-$prefix = "$work/installed/$($zip.BaseName)"
+Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$work/独立 SDK"
+$prefix = "$work/独立 SDK/$($zip.BaseName)"
 $config = "$prefix/lib/cmake/Aurora"
 if (!(Test-Path "$config/AuroraConfig.cmake")) { throw "missing package config" }
 foreach ($file in Get-ChildItem -LiteralPath $config -File -Recurse -Filter "*.cmake") {
@@ -38,10 +38,13 @@ try {
     $env:NUGET_PACKAGES = "$work/profile/.nuget/packages"
     New-Item -ItemType Directory -Path $env:NUGET_PACKAGES | Out-Null
     $env:WEBVIEW2_USER_DATA_FOLDER = "$work/profile/browser"
-    foreach ($name in @("consumer_webview","consumer_upgrade","consumer_minimal","consumer_components",
+    Copy-Item -LiteralPath "$source/templates/controls" -Destination "$work/controls" -Recurse
+    foreach ($name in @("monitor","settings","consumer_webview","consumer_upgrade","consumer_minimal","consumer_components",
                          "consumer_models","consumer_extensions","consumer_abi")) {
         $src = "$work/$name"
-        Copy-Item -Recurse -LiteralPath "$source/tests/$name" -Destination $src
+        $example = $name -in 'monitor','settings'
+        $parent = if ($example) {'templates'} else {'tests'}
+        Copy-Item -Recurse -LiteralPath "$source/$parent/$name" -Destination $src
         $build = "$src/out"
         $argsList = @("-S", $src, "-B", $build, "-G", "Ninja", "-DCMAKE_TOOLCHAIN_FILE=$toolchain",
             "-DCMAKE_BUILD_TYPE=Release", "-DAurora_DIR=$config", "-DCMAKE_PREFIX_PATH=$prefix",
@@ -49,6 +52,9 @@ try {
         if ($name -eq "consumer_upgrade") { $argsList += "-DEXPECTED_VERSION=$Version" }
         cmake @argsList
         if ($LASTEXITCODE) { throw "$name configure failed" }
+        $loaded = (Select-String -LiteralPath "$build/CMakeCache.txt" -Pattern '^Aurora_DIR:[^=]+=(.*)$').Matches.Groups[1].Value
+        if ([IO.Path]::GetFullPath($loaded) -ne [IO.Path]::GetFullPath($config)) {throw "unexpected prefix $loaded"}
+        Write-Host "$name Aurora_DIR=$loaded"
         cmake --build $build --parallel 6
         if ($LASTEXITCODE) { throw "$name build failed" }
         $exe = "$build/$name.exe"
@@ -64,7 +70,7 @@ try {
         } else {
             Push-Location $build
             try {
-                & $exe
+                if ($example) { & $exe --self-test } else { & $exe }
                 if ($LASTEXITCODE) { throw "$name execution failed" }
                 if ($name -eq "consumer_upgrade" -and !(Test-Path "shot.png")) { throw "missing screenshot" }
             } finally { Pop-Location }
@@ -73,6 +79,11 @@ try {
             $abi = & "$build/version_probe.exe"
             if ($LASTEXITCODE -or $abi -cne $Version) { throw "C ABI version mismatch ($abi)" }
             Write-Host "SameMinorVersion, visible docs window, C ABI v2 product $abi ok"
+        }
+        if ($example) {
+            $schema = (Get-FileHash "$build/schema/gauge.aurora.schema").Hash
+            if ($name -eq 'monitor') {$firstSchema = $schema}
+            if ($firstSchema -cne $schema) {throw "schema divergence"}
         }
         Write-Host "$name ok"
     }

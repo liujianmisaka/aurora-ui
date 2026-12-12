@@ -86,6 +86,7 @@ jobs:
           name: consumer-kit
           path: |
             cmake/msvc-toolchain.cmake
+            templates/
             tests/consumer_minimal/
             tests/consumer_components/
             tests/consumer_models/
