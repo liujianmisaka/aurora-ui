@@ -103,6 +103,7 @@ target_compile_definitions(aurora_build_options INTERFACE
 set(AURORA_CORE_MODULES
     src/aurora.core.ixx
     src/core.ixx
+    src/commands.ixx
     src/types.ixx
     src/error.ixx
     src/strings.ixx

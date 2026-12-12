@@ -384,6 +384,9 @@ public:
     void addSpacer();
 };
 
+// The button retains its command subscription for its lifetime.
+void bindCommand(Button& button, std::shared_ptr<CommandRouter> router, std::string id);
+
 // Single-row status bar: left-aligned primary text, right-aligned secondary
 // text, small font and a 1 DIP separator along the top edge. Never takes focus.
 class StatusBar : public Widget {

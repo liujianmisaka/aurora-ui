@@ -340,6 +340,9 @@ public:
 
     Signal<void(Key, Modifier)> keyPressed;
 
+    void setCommandRouter(std::shared_ptr<CommandRouter> router) { commands_ = std::move(router); }
+    [[nodiscard]] std::shared_ptr<CommandRouter> commandRouter() const { return commands_; }
+
 protected:
 
     // Called when the user requests a close (WM_CLOSE / close()). Accepting
@@ -360,6 +363,7 @@ private:
 
     struct Impl;
 
+    std::shared_ptr<CommandRouter> commands_;
     std::unique_ptr<Impl> impl_;
 
     // Single native message entrance (Win32 values; see window.cpp).

@@ -203,6 +203,7 @@ void Window::keyPress(Key key, Modifier modifiers, bool auto_repeat) {
     if (handled) {
         return;
     }
+    if (auto router = commands_; router && router->dispatch(key, modifiers)) return;
     keyPressed.emit(key, modifiers);
     if (key == Key::Tab) {
         requestFocusTraversal(hasModifier(modifiers, Modifier::Shift));

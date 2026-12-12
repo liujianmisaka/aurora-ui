@@ -88,6 +88,10 @@ private:
     std::shared_ptr<ItemChange> change_ = std::make_shared<ItemChange>();
 };
 
+// Undoable edits require a key. Stale values and missing records reject replay.
+bool editItem(UndoStack& stack, const std::shared_ptr<ItemModel>& model,
+              ItemIndex index, std::string value, std::string label = "Edit");
+
 // Sorting/filtering proxy over an ItemModel. Visible rows are stored in a
 // source-row map, so views can virtualize without copying the data.
 class SortFilterProxyModel final : public ItemModel {

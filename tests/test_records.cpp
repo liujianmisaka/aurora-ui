@@ -184,3 +184,22 @@ TEST_CASE("records.p20.incremental_matches_fresh_projection") {
         REQUIRE(equal);
     }
 }
+
+TEST_CASE("records.p20.undo_uses_keys_and_refuses_conflicts") {
+    auto devices = std::make_shared<Devices>();
+    auto sorted = std::make_shared<ui::SortFilterProxyModel>(devices);
+    sorted->setSort(0, true);
+    ui::UndoStack stack;
+    REQUIRE(ui::editItem(stack, sorted, {1, 0}, "Z"));
+    CHECK(sorted->rowForKey("d1") == 2);
+    CHECK(stack.undo());
+    CHECK(devices->rows[0].name == "B");
+    CHECK(stack.redo());
+    devices->setData({0, 0}, ui::ItemRole::Edit, "remote");
+    CHECK(!stack.undo());
+    CHECK(stack.canUndo());
+    devices->rows.erase(devices->rows.begin());
+    devices->notifyRowsRemoved(0, 1);
+    CHECK(!stack.undo());
+    CHECK(devices->rows[0].name == "A");
+}

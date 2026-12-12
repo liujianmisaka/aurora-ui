@@ -47,6 +47,29 @@ Menu& Menu::addItem(std::string label, std::function<void()> action, std::string
     return *this;
 }
 
+Menu& Menu::addCommand(std::string label, std::shared_ptr<CommandRouter> router,
+                       std::string id, std::string shortcut) {
+    addItem(std::move(label), [router, id] {
+        if (router) router->execute(id);
+    }, std::move(shortcut));
+    items_.back().enabled = [router, id] { return router && router->canExecute(id); };
+    return *this;
+}
+
+bool Menu::isItemEnabled(std::size_t index) const {
+    if (index >= items_.size() || items_[index].separator) return false;
+    auto enabled = items_[index].enabled;
+    return !enabled || enabled();
+}
+
+bool Menu::trigger(std::size_t index) {
+    if (!isItemEnabled(index)) return false;
+    auto action = items_[index].action;
+    if (!action) return false;
+    action();
+    return true;
+}
+
 Menu& Menu::addSeparator() {
     Item item;
     item.separator = true;
@@ -69,6 +92,7 @@ struct MenuRow {
     std::string label;
     std::string shortcut;
     std::function<void()> action;
+    std::function<bool()> enabled;
 };
 
 }  // namespace
@@ -121,6 +145,7 @@ public:
                                  current_theme.palette.separator, current_theme.metrics.borderWidth);
                 continue;
             }
+            const bool enabled = !rows_[index].enabled || rows_[index].enabled();
             const bool hovered = static_cast<int>(index) == hover_index_;
             const bool pressed = static_cast<int>(index) == pressed_index_;
             if (hovered || pressed) {
@@ -131,11 +156,13 @@ public:
             }
             const float text_width = std::max(0.0f, row.width - 2.0f * kItemPaddingHorizontal);
             painter.drawText({row.x + kItemPaddingHorizontal, row.y, text_width, row.height}, rows_[index].label,
-                             body_font, current_theme.palette.text, left_alignment);
+                             body_font, enabled ? current_theme.palette.text : current_theme.palette.textDisabled,
+                             left_alignment);
             if (!rows_[index].shortcut.empty()) {
                 const Rect shortcut_rect{row.x, row.y, std::max(0.0f, row.width - kItemPaddingHorizontal), row.height};
                 painter.drawText(shortcut_rect, rows_[index].shortcut, small_font,
-                                 current_theme.palette.textSecondary, right_alignment);
+                                 enabled ? current_theme.palette.textSecondary : current_theme.palette.textDisabled,
+                                 right_alignment);
             }
         }
     }
@@ -231,6 +258,7 @@ private:
             if (rows_[index].separator) {
                 continue;
             }
+            if (rows_[index].enabled && !rows_[index].enabled()) continue;
             if (rowRect(static_cast<int>(index)).contains(point)) {
                 return static_cast<int>(index);
             }
@@ -501,6 +529,7 @@ void MenuBar::openMenu(int index) {
         row.label = item.label;
         row.shortcut = item.shortcut;
         row.action = item.action;
+        row.enabled = item.enabled;
         rows.push_back(std::move(row));
     }
     ensurePopup();

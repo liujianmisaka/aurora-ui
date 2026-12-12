@@ -46,4 +46,29 @@ void ItemModel::notifyRowsMoved(int first, int count, int destination) {
              .destination = destination});
 }
 
+bool editItem(UndoStack& stack, const std::shared_ptr<ItemModel>& model,
+              ItemIndex index, std::string value, std::string label) {
+    if (!model || !index.isValid() || index.row >= model->rowCount() ||
+        index.column >= model->columnCount()) return false;
+    const auto key = model->rowKey(index.row);
+    if (!key || model->rowForKey(*key) != index.row) return false;
+    const auto read = [](const ItemModel& source, ItemIndex i) {
+        auto result = source.data(i, ItemRole::Edit);
+        return result ? result : source.text(i);
+    };
+    const auto old = read(*model, index);
+    if (!old || *old == value) return false;
+    const auto write = [weak = std::weak_ptr(model), key = *key, column = index.column, read](
+                           const std::string& expected, const std::string& next) {
+        auto source = weak.lock();
+        if (!source || column >= source->columnCount()) return false;
+        const ItemIndex target{source->rowForKey(key), column};
+        return target.isValid() && target.row < source->rowCount() &&
+               source->rowKey(target.row) == key && read(*source, target) == expected &&
+               source->setData(target, ItemRole::Edit, next);
+    };
+    return stack.execute({std::move(label), [=] { return write(*old, value); },
+                           [=] { return write(value, *old); }});
+}
+
 }  // namespace aurora

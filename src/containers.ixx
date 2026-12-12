@@ -324,6 +324,10 @@ public:
     [[nodiscard]] const std::string& title() const noexcept { return title_; }
 
     Menu& addItem(std::string label, std::function<void()> action = {}, std::string shortcut = {});
+    Menu& addCommand(std::string label, std::shared_ptr<CommandRouter> router,
+                     std::string id, std::string shortcut = {});
+    [[nodiscard]] bool isItemEnabled(std::size_t index) const;
+    bool trigger(std::size_t index);
     Menu& addSeparator();
     void clear();
 
@@ -336,6 +340,7 @@ private:
         std::string label;
         std::string shortcut;
         std::function<void()> action;
+        std::function<bool()> enabled;
     };
 
     friend class MenuBar;
