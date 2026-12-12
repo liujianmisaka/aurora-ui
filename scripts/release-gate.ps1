@@ -88,6 +88,10 @@ Run-Step "lsp smoke" {
     & (Join-Path $root "scripts/test-lsp.ps1") -Exe (Join-Path $buildDir "bin/aurora_lsp.exe")
 }
 if (-not $SkipInstall) {
+    if (!$reference -or $Repackage) {
+        $candidate = New-AuroraBatch $buildDir library $commit $null $reference
+        $manifest = "$candidate/library-manifest.json"
+    }
     $zip = Get-ChildItem (Join-Path $buildDir "package") -Filter "aurora-ui-$releaseVersion-win64.zip" |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($null -eq $zip) {
@@ -95,15 +99,14 @@ if (-not $SkipInstall) {
     }
     Run-Step "consumer components" {
         $consumerPrefix = Join-Path $root "build/$run/installed"
-        & (Join-Path $root "scripts/install.ps1") -ZipPath $zip.FullName -InstallDir $consumerPrefix -Force
+        & (Join-Path $root "scripts/install.ps1") -ZipPath $zip.FullName -InstallDir $consumerPrefix -Force -Manifest $manifest -ExpectedCommit $commit
         & (Join-Path $root "scripts/consumer-components.ps1") `
             -InstallDir $consumerPrefix `
             -BuildRoot (Join-Path $root "build/$run/consumers") `
             -Config "Release"
     }
     Run-Step "install" {
-        $prefix = Join-Path $env:LOCALAPPDATA ("Programs/AuroraUI-Test-" + [guid]::NewGuid().ToString("N"))
-        & "$PSScriptRoot/test-install.ps1" -ZipPath $zip.FullName -Prefix $prefix
+        & "$PSScriptRoot/test-install.ps1" -ZipPath $zip.FullName -Manifest $manifest
     }
 }
 Run-Step "security" { & (Join-Path $root "scripts/security-audit.ps1") -Output "build/security-audit-p8.md" }

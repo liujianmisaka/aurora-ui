@@ -1,64 +1,17 @@
-# Aurora UI package helper: install/list/remove portable packages.
-param(
-    [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet("install", "list", "remove")]
-    [string]$Action,
-    [Parameter(Position = 1)]
-    [string]$Source = "",
-    [Parameter(Position = 2)]
-    [string]$Prefix = ""
-)
-
-$ErrorActionPreference = "Stop"
-if ($Action -ne "install" -and [string]::IsNullOrWhiteSpace($Prefix)) {
-    $Prefix = $Source
-    $Source = ""
-}
-$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$installScript = Join-Path $scriptDir "install.ps1"
-$uninstallScript = Join-Path $scriptDir "uninstall.ps1"
-$manifestName = "install-manifest.json"
-
-function Get-ManifestPath([string]$root) {
-    return Join-Path $root $manifestName
-}
-
+param([Parameter(Mandatory,Position=0)][ValidateSet('install','list','rollback','recover','remove')][string]$Action,
+      [Parameter(Position=1)][string]$Source,[Parameter(Position=2)][string]$Prefix,
+      [string]$Manifest,[string]$ExpectedCommit,[string]$LegacyZip)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/install-state.ps1"
+if ($Action -ne 'install' -and !$Prefix) {$Prefix = $Source}
+$Prefix = Resolve-AuroraPrefix $Prefix
 switch ($Action) {
-    "install" {
-        if ([string]::IsNullOrWhiteSpace($Source) -or [string]::IsNullOrWhiteSpace($Prefix)) {
-            throw "usage: aurora-pkg.ps1 install <zip-or-dir> <prefix>"
-        }
-        & $installScript -ZipPath $Source -InstallDir $Prefix -Force
-        if (-not (Test-Path (Join-Path $Prefix "include"))) {
-            throw "install failed: $Prefix\include missing"
-        }
-        $manifest = Get-ManifestPath $Prefix
-        $record = [ordered]@{
-            package = Split-Path -Leaf $Source
-            prefix = [System.IO.Path]::GetFullPath($Prefix)
-            installedAt = (Get-Date -Format o)
-        }
-        $record | ConvertTo-Json | Set-Content -Path $manifest -Encoding utf8
-        Write-Host "installed package into $Prefix"
-    }
-    "list" {
-        if ([string]::IsNullOrWhiteSpace($Prefix)) {
-            throw "usage: aurora-pkg.ps1 list <prefix>"
-        }
-        $manifest = Get-ManifestPath $Prefix
-        if (-not (Test-Path $manifest)) {
-            throw "no Aurora package at $Prefix"
-        }
-        Get-Content $manifest -Raw
-    }
-    "remove" {
-        if ([string]::IsNullOrWhiteSpace($Prefix)) {
-            throw "usage: aurora-pkg.ps1 remove <prefix>"
-        }
-        & $uninstallScript -InstallDir $Prefix
-        if (Test-Path $Prefix) {
-            throw "uninstall failed: $Prefix still exists"
-        }
-        Write-Host "removed package from $Prefix"
+    install {Invoke-AuroraInstall -Prefix $Prefix -Zip $Source -Manifest $Manifest -ExpectedCommit $ExpectedCommit -LegacyZip $LegacyZip -Force}
+    rollback {Invoke-AuroraInstall -Prefix $Prefix -Rollback -Force}
+    recover {Restore-AuroraState $Prefix $LegacyZip}
+    remove {Remove-AuroraFiles $Prefix $LegacyZip}
+    list {
+        Assert-AuroraIdle $Prefix
+        (Get-AuroraState $Prefix $Prefix $LegacyZip).record | ConvertTo-Json -Depth 6
     }
 }
