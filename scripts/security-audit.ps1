@@ -10,8 +10,17 @@ Set-Location $root
 $failures = [System.Collections.Generic.List[string]]::new()
 $checks = [System.Collections.Generic.List[string]]::new()
 
-$hpp = Get-ChildItem -Recurse -File -Filter *.hpp -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -notmatch '\\build\\' }
+# Exclude generated output relative to the checkout. A checkout itself may
+# legitimately live in a parent directory called "build" (local CI).
+$files = @(
+    Get-ChildItem -LiteralPath $root -File
+    foreach ($dir in Get-ChildItem -LiteralPath $root -Directory) {
+        if ($dir.Name -in @("build","dist","third_party",".git") -or $dir.Name -like "dist-*") { continue }
+        Get-ChildItem -LiteralPath $dir.FullName -File -Recurse |
+            Where-Object { $_.FullName.Substring($root.Length+1) -notmatch '(^|[\\/])(build|third_party)[\\/]' }
+    }
+)
+$hpp = @($files | Where-Object { $_.Extension -eq ".hpp" })
 if ($hpp.Count -eq 0) {
     $checks.Add("PASS: no .hpp files")
 } else {
@@ -21,16 +30,16 @@ if ($hpp.Count -eq 0) {
 
 $unsafePatterns = @('\bstrcpy\s*\(', '\bstrcat\s*\(', '\bgets\s*\(', '\bsprintf\s*\(', '\bscanf\s*\(')
 $unsafeHits = @()
-Get-ChildItem -Recurse -File -Include *.cpp, *.ixx, *.h -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -notmatch '\\build\\' -and $_.FullName -notmatch '\\third_party\\' } |
-    ForEach-Object {
-        foreach ($pattern in $unsafePatterns) {
-            $matches = Select-String -Path $_.FullName -Pattern $pattern -ErrorAction SilentlyContinue
-            foreach ($match in $matches) {
-                $unsafeHits += "$($_.FullName):$($match.LineNumber):$($match.Line.Trim())"
-            }
-        }
+$sourceFiles = @($files | Where-Object { $_.Extension -in @(".cpp",".ixx",".h",".inc") })
+if (!$sourceFiles.Count -or $sourceFiles.FullName -notcontains (Join-Path $root "src/aurora.ixx")) {
+    throw "Source inventory is empty or incomplete"
+}
+foreach ($file in $sourceFiles) {
+    foreach ($hit in Select-String -LiteralPath $file.FullName -Pattern $unsafePatterns) {
+        $relative = $file.FullName.Substring($root.Length+1)
+        $unsafeHits += "{0}:{1}:{2}" -f $relative, $hit.LineNumber, $hit.Line.Trim()
     }
+}
 if ($unsafeHits.Count -eq 0) {
     $checks.Add("PASS: no banned unsafe C string APIs")
 } else {
@@ -38,8 +47,6 @@ if ($unsafeHits.Count -eq 0) {
     $failures.Add("unsafe C string APIs")
 }
 
-$sourceFiles = Get-ChildItem -Recurse -File -Include *.cpp, *.ixx, *.h -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -notmatch '\\build\\' -and $_.FullName -notmatch '\\third_party\\' }
 $checks.Add("INFO: scanned $($sourceFiles.Count) source file(s)")
 
 $lines = [System.Collections.Generic.List[string]]::new()
