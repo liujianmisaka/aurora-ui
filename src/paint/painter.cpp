@@ -305,6 +305,118 @@ TextFormatCache*& textFormatCacheSlot() {
     return enabled;
 }
 
+// ---------------------------------------------------------------------------
+// Static text raster cache. GDI+ DrawString is the dominant cost for mostly
+// static UI text; cache the rendered glyph bitmap keyed by text, font, colour,
+// pixel box, alignment and DPI. Entries are bounded (LRU, 32 MiB) and the cache
+// is cleared before GdiplusShutdown by clearPainterCaches().
+// ---------------------------------------------------------------------------
+
+struct TextRasterEntry {
+    std::shared_ptr<Gdiplus::Bitmap> bitmap;
+    std::size_t bytes = 0;
+};
+
+struct TextRasterCache {
+    std::unordered_map<std::string, TextRasterEntry> entries;
+    std::list<std::string> order;  // most recently used front
+    std::size_t bytes = 0;
+    static constexpr std::size_t kByteLimit = 32U * 1024U * 1024U;
+};
+
+TextRasterCache*& textRasterCacheSlot() {
+    static TextRasterCache* cache = nullptr;
+    return cache;
+}
+
+void appendTextKeyPart(std::string& key, std::string_view part) {
+    key.append(part.data(), part.size());
+    key.push_back('\x1f');
+}
+
+[[nodiscard]] std::string textRasterKey(std::string_view text, const Font& font, Color color,
+                                        Gdiplus::RectF bounds, int pixel_width, int pixel_height,
+                                        float scale, TextAlignment alignment, bool wrap,
+                                        bool ellipsis) {
+    std::string key;
+    key.reserve(text.size() + 96);
+    appendTextKeyPart(key, text);
+    appendTextKeyPart(key, font.family());
+    appendTextKeyPart(key, std::to_string(font.size()));
+    appendTextKeyPart(key, std::to_string(static_cast<int>(font.weight())));
+    appendTextKeyPart(key, font.italic() ? "1" : "0");
+    appendTextKeyPart(key, std::format("{},{},{},{}", color.r, color.g, color.b, color.a));
+    appendTextKeyPart(key, std::format("{:.3f},{:.3f}", bounds.Width, bounds.Height));
+    appendTextKeyPart(key, std::to_string(pixel_width));
+    appendTextKeyPart(key, std::to_string(pixel_height));
+    appendTextKeyPart(key, std::format("{:.3f}", scale));
+    appendTextKeyPart(key, std::to_string(static_cast<int>(alignment.horizontal)));
+    appendTextKeyPart(key, std::to_string(static_cast<int>(alignment.vertical)));
+    appendTextKeyPart(key, std::to_string(static_cast<int>(alignment.direction)));
+    appendTextKeyPart(key, wrap ? "w1" : "w0");
+    appendTextKeyPart(key, ellipsis ? "e1" : "e0");
+    return key;
+}
+
+void touchTextCacheEntry(TextRasterCache& cache, const std::string& key) {
+    const auto found = std::find(cache.order.begin(), cache.order.end(), key);
+    if (found != cache.order.end()) {
+        cache.order.erase(found);
+    }
+    cache.order.push_front(key);
+}
+
+[[nodiscard]] std::shared_ptr<Gdiplus::Bitmap> lookupTextRaster(const std::string& key) {
+    TextRasterCache*& slot = textRasterCacheSlot();
+    if (slot == nullptr) {
+        return {};
+    }
+    const auto found = slot->entries.find(key);
+    if (found == slot->entries.end()) {
+        return {};
+    }
+    touchTextCacheEntry(*slot, key);
+    return found->second.bitmap;
+}
+
+void storeTextRaster(const std::string& key, std::shared_ptr<Gdiplus::Bitmap> bitmap,
+                     std::size_t bytes) {
+    TextRasterCache*& slot = textRasterCacheSlot();
+    if (slot == nullptr) {
+        slot = new TextRasterCache();
+    }
+    TextRasterCache& cache = *slot;
+    const auto existing = cache.entries.find(key);
+    if (existing != cache.entries.end()) {
+        cache.bytes -= existing->second.bytes;
+        cache.entries.erase(existing);
+    }
+    cache.entries.emplace(key, TextRasterEntry{std::move(bitmap), bytes});
+    cache.bytes += bytes;
+    touchTextCacheEntry(cache, key);
+    while (cache.bytes > TextRasterCache::kByteLimit && !cache.order.empty()) {
+        const std::string victim = cache.order.back();
+        cache.order.pop_back();
+        const auto found = cache.entries.find(victim);
+        if (found != cache.entries.end()) {
+            cache.bytes -= found->second.bytes;
+            cache.entries.erase(found);
+        }
+    }
+}
+
+void clearTextRasterCache() {
+    TextRasterCache*& slot = textRasterCacheSlot();
+    if (slot == nullptr) {
+        return;
+    }
+    slot->entries.clear();
+    slot->order.clear();
+    slot->bytes = 0;
+    delete slot;
+    slot = nullptr;
+}
+
 void configureTextFormat(Gdiplus::StringFormat& format, TextAlignment alignment, bool wrap, bool ellipsis) {
     format.SetAlignment(horizontalAlignment(alignment.horizontal));
     format.SetLineAlignment(verticalAlignment(alignment.vertical));
@@ -859,6 +971,74 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
         configureTextFormat(local_format, alignment, wrap, ellipsis);
         format = &local_format;
     }
+
+    // Cached raster path: only for translation/scale transforms, which is what
+    // the widget paint walk produces. Rotation/skew falls back to DrawString.
+    const int pixel_width = std::clamp(static_cast<int>(std::ceil(bounds.width * impl_->scale)), 1, 4096);
+    const int pixel_height = std::clamp(static_cast<int>(std::ceil(bounds.height * impl_->scale)), 1, 4096);
+    Gdiplus::Matrix transform;
+    Gdiplus::PointF corner(bounds.x, bounds.y);
+    bool cacheable = paintCachesEnabled() && text.size() <= 1024 &&
+                     static_cast<std::size_t>(pixel_width) * static_cast<std::size_t>(pixel_height) <=
+                         8U * 1024U * 1024U &&
+                     impl_->graphics->GetTransform(&transform) == Gdiplus::Ok;
+    if (cacheable) {
+        float elements[6]{};
+        transform.GetElements(elements);
+        cacheable = std::abs(elements[1]) < 0.001f && std::abs(elements[2]) < 0.001f &&
+                    std::abs(elements[0] - impl_->scale) < 0.001f &&
+                    std::abs(elements[3] - impl_->scale) < 0.001f;
+        if (cacheable) {
+            transform.TransformPoints(&corner, 1);
+        }
+    }
+    if (cacheable) {
+        const std::string key = textRasterKey(text, font, color,
+                                              Gdiplus::RectF(0.0f, 0.0f, bounds.width, bounds.height),
+                                              pixel_width, pixel_height, impl_->scale, alignment,
+                                              wrap, ellipsis);
+        if (std::shared_ptr<Gdiplus::Bitmap> cached = lookupTextRaster(key); cached) {
+            const Gdiplus::GraphicsState state = impl_->graphics->Save();
+            impl_->graphics->ResetTransform();
+            impl_->graphics->SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
+            impl_->graphics->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+            impl_->graphics->DrawImage(
+                cached.get(),
+                Gdiplus::RectF(static_cast<float>(std::lround(corner.X)),
+                               static_cast<float>(std::lround(corner.Y)),
+                               static_cast<float>(pixel_width), static_cast<float>(pixel_height)));
+            impl_->graphics->Restore(state);
+            return;
+        }
+        auto bitmap = std::make_shared<Gdiplus::Bitmap>(pixel_width, pixel_height, PixelFormat32bppPARGB);
+        if (bitmap->GetLastStatus() == Gdiplus::Ok) {
+            Gdiplus::Graphics cache_graphics(bitmap.get());
+            cache_graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            cache_graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+            cache_graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+            cache_graphics.SetCompositingMode(Gdiplus::CompositingModeSourceOver);
+            cache_graphics.ScaleTransform(impl_->scale, impl_->scale);
+            Gdiplus::SolidBrush brush(detail::toGdiColor(color));
+            cache_graphics.DrawString(wide.c_str(), static_cast<INT>(wide.size()), native,
+                                      Gdiplus::RectF(0.0f, 0.0f, bounds.width, bounds.height),
+                                      format, &brush);
+            storeTextRaster(key, bitmap,
+                            static_cast<std::size_t>(pixel_width) *
+                                static_cast<std::size_t>(pixel_height) * 4U);
+            const Gdiplus::GraphicsState state = impl_->graphics->Save();
+            impl_->graphics->ResetTransform();
+            impl_->graphics->SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
+            impl_->graphics->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+            impl_->graphics->DrawImage(
+                bitmap.get(),
+                Gdiplus::RectF(static_cast<float>(std::lround(corner.X)),
+                               static_cast<float>(std::lround(corner.Y)),
+                               static_cast<float>(pixel_width), static_cast<float>(pixel_height)));
+            impl_->graphics->Restore(state);
+            return;
+        }
+    }
+
     impl_->brush.SetColor(detail::toGdiColor(color));
     impl_->graphics->DrawString(wide.c_str(), static_cast<INT>(wide.size()), native, detail::toRectF(bounds), format,
                                 &impl_->brush);
@@ -956,6 +1136,7 @@ namespace aurora::detail {
 
 void clearPainterCaches() noexcept {
     // Must run before GdiplusShutdown: every object below owns GDI+ resources.
+    clearTextRasterCache();
     aurora::detail::D2DFrameRenderer::shutdown();
     if (MeasurementSurface*& surface = measurementSurfaceSlot(); surface != nullptr) {
         delete surface;

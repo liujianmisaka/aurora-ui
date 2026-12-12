@@ -674,6 +674,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/55-API稳定性与兼容策略.md](docs/55-API稳定性与兼容策略.md) | 公共 API 分级、版本、废弃与 shared DLL 边界 |
 | [docs/56-P17-支持矩阵.md](docs/56-P17-支持矩阵.md) | Windows/MSVC/CMake/CRT/组件支持范围 |
 | [docs/57-P17-验收报告.md](docs/57-P17-验收报告.md) | P17 库生产化验收与残项 |
+| [docs/58-P16-技术补齐计划.md](docs/58-P16-技术补齐计划.md) | P16 文本/控件/模型/UIA/可选模块补齐计划 |
 
 ## 脚本
 
