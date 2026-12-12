@@ -128,7 +128,7 @@ int main() {
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> [P18 报告](docs/62-P18-验收报告.md)保留上一版数据。运行 `scripts/library-gate.ps1` 后，`build/msvc-release/unit-results.log` 和 `ctest-results.xml` 分别给出当次用例、断言与跳过情况。检查项目覆盖退出、保存、UIA、渲染和独立包消费。
+> 本次 [P19 验收报告](docs/64-P19-验收报告.md)列出编译范围、运行结果与待验收项。运行 `scripts/library-gate.ps1` 后可在 `build/msvc-release/unit-results.log` 和 `ctest-results.xml` 查看当次结果。
 
 ## 环境要求
 
@@ -496,14 +496,15 @@ aurora-ui/
 ├─ cmake/msvc-toolchain.cmake          # 自动发现 MSVC/SDK，Ninja 构建
 ├─ .clangd                             # compile_commands -> build/compile-commands
 ├─ src/
-│  ├─ aurora.ixx                       # 聚合入口：export module aurora; export import :...
+│  ├─ aurora.ixx                       # 聚合入口，重导出主模块
 │  ├─ core.ixx events.ixx system.ixx   # 基础 value/event/timer/clipboard partitions
 │  ├─ paint.ixx theme.ixx layout.ixx   # 绘制、主题、布局 partitions
 │  ├─ widget.ixx controls.ixx          # Widget 基类与标准控件 partitions
-│  ├─ model_view.ixx app.ixx dialog.ixx# Model/View、Application/Window、Dialog partitions
+│  ├─ models.ixx model_view.ixx        # 无界面模型与 UI 视图
+│  ├─ application.ixx app.ixx dialog.ixx # 应用、窗口、对话框
 │  ├─ detail/*.ixx                    # 按职责组织的私有分区
-│  ├─ core/ paint/ theme/ layout/ widgets/ app/ detail/
-│  │                                   # module implementation units（module aurora; import std;）
+│  ├─ core/ model_view/ paint/ theme/ layout/ widgets/ app/ detail/
+│  │                                   # 实现单元归属各自组件，如 module aurora.ui;
 ├─ tests/
 │  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
@@ -667,6 +668,7 @@ Aurora 的相对优势：真实 C++23 modules、无需第三方 UI 框架、Wind
 | [docs/61-P18-稳定性与发布可靠性计划.md](docs/61-P18-稳定性与发布可靠性计划.md) | P18 生命周期、文档与控件状态、高 DPI、安装包迁移及发布验收计划 |
 | [docs/62-P18-验收报告.md](docs/62-P18-验收报告.md) | 0.7.1 的候选提交、测试、性能、ZIP 哈希与待验收项 |
 | [docs/63-P19-模块化与可扩展性计划.md](docs/63-P19-模块化与可扩展性计划.md) | 模块边界、扩展示例、兼容约束和验收方法 |
+| [docs/64-P19-验收报告.md](docs/64-P19-验收报告.md) | 0.7.2 的编译范围、行为回归、外部消费和待验收项 |
 
 ## 脚本
 

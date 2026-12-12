@@ -78,13 +78,7 @@ cmake --build --preset msvc
 ctest --preset msvc
 ```
 
-本机最终验证：
-
-- Debug/Release 均 `/W4 /WX` 零警告；
-- CTest 3/3：`aurora_tests`（120 用例 / 1300 checks）、`aurora_module_smoke`、`aurora_module_layers`；
-- `gallery --screenshot` 输出 8 张 PNG 与旧版 SHA-256 逐字节一致；
-- Release 基准（MSVC 19.51 + import std）：`paint_only_1x` ≈ 3.3 ms、`layout_and_paint_1x` ≈ 3.3 ms、
-  `event_dispatch_mouse_move` ≈ 0.3 µs、`build_scene` ≈ 29.7 µs。
+当前验证结果见 [P19 验收报告](64-P19-验收报告.md)，包含完整 Debug 和 Release 单测、CTest、截图、性能与 ZIP 消费。更新接口后需重编消费者。
 
 ## 6. 常见问题
 
