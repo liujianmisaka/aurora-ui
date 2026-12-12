@@ -9,7 +9,7 @@ module=aurora.core file=src\aurora.core.ixx sha256=1b63021e2b3c7034aadf66c4eb86e
 module=aurora file=src\aurora.ixx sha256=962c1711d04d7558d7a59625736f3bab307ba364ebbaec2cb59761b90b47b061
 module=aurora.ui file=src\aurora.ui.ixx sha256=fe71f9e4ee6d8c1e715f39126a7dc2bda8b7abc3d99869bd15902b0dd40e27b6
 module=aurora.com file=src\com.ixx sha256=1d064217c9f4fae800f4b2240047188d4f314789bf74423605c4ade56ea694eb
-module=aurora.ui:controls file=src\controls.ixx sha256=7c245b0b1a9d4aa5bb12f32f644c3d5412c1a8d437ed1afc25d1d2461401f2b4
+module=aurora.ui:controls file=src\controls.ixx sha256=354608083be103d24c5a79312d18fec83c5cc489938ad4b1b74139c008c83417
 module=aurora.core:core file=src\core.ixx sha256=4919eb4b9ecd2ce8b62ae6970c597cf25e5b09ae836dede8d34d42e441619bd3
 module=aurora.data file=src\data.ixx sha256=d7b13062aa6aa948b38e679ac268786496b0850ff7e79ceb24dc1546e6b1b6ed
 module=aurora.ui:dialog file=src\dialog.ixx sha256=ab53f662f564f331389c7d5ed356783a5e36e9ef425dee6f8064c572f71fc3af

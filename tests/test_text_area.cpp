@@ -129,6 +129,24 @@ TEST_CASE("text_area.rtl_direction") {
     REQUIRE(!image.isNull());
 }
 
+TEST_CASE("text_area.find_and_replace") {
+    ui::Window window(makeOptions());
+    auto& area = window.content().emplaceChild<ui::TextArea>("alpha beta\nGamma beta");
+    area.setGeometry({20.0f, 20.0f, 360.0f, 160.0f});
+    CHECK(area.findText("beta"));
+    CHECK_EQ(area.cursorLine(), 0);
+    CHECK_EQ(area.cursorColumn(), 6);
+    CHECK(area.findText("gamma"));
+    CHECK_EQ(area.cursorLine(), 1);
+    CHECK_EQ(area.cursorColumn(), 0);
+    CHECK(!area.findText("missing"));
+    CHECK_EQ(area.replaceAll("beta", "B"), 2);
+    CHECK_EQ(area.text(), std::string("alpha B\nGamma B"));
+    CHECK_EQ(area.replaceAll("beta", "B"), 0);
+    area.undo();
+    CHECK_EQ(area.text(), std::string("alpha beta\nGamma beta"));
+}
+
 TEST_CASE("text_area.auto_rtl_direction") {
     ui::Window window(makeOptions());
     auto& area = window.content().emplaceChild<ui::TextArea>();

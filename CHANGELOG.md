@@ -15,7 +15,7 @@
 
 - `DockContainer` / `Notification` / `TrayIcon` / Model 代理 / WebView2 / RichText find-replace 完成验证；
 - 版本 `0.6.0` → `0.7.0`；
-- 测试 295 用例 / 2,498 checks。
+- 测试 296 用例 / 2,509 checks。
 
 ### Compatibility
 
@@ -52,4 +52,5 @@
 - 静态库优先；1.0 前不承诺 shared DLL C++ ABI；
 - C ABI v2 保持不变；
 - C++ module 为源码兼容，需要同工具链重建。
+
 

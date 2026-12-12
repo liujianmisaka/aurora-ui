@@ -815,6 +815,13 @@ public:
     [[nodiscard]] std::string composition() const;
     [[nodiscard]] int compositionCursor() const noexcept { return composition_cursor_; }
 
+    // Finds `needle` from the caret (case-insensitive by default) and moves the
+    // caret to the match. Wraps to the beginning once.
+    bool findText(std::string_view needle, bool match_case = false);
+    // Replaces every occurrence and returns the replacement count.
+    int replaceAll(std::string_view needle, std::string_view replacement,
+                   bool match_case = false);
+
     [[nodiscard]] Size sizeHint() const override;
     void paintEvent(PaintEvent& event) override;
     [[nodiscard]] Rect caretRect() const override;

@@ -545,6 +545,96 @@ void TextArea::notifyTextChanged() {
     textChanged.emit();
 }
 
+namespace {
+
+[[nodiscard]] bool wideEqualsIgnoreCase(std::wstring_view left, std::wstring_view right) {
+    if (left.size() != right.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        if (std::towlower(static_cast<wint_t>(left[index])) !=
+            std::towlower(static_cast<wint_t>(right[index]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+[[nodiscard]] std::size_t findInLine(const std::wstring& line, std::wstring_view needle,
+                                     std::size_t start, bool match_case) {
+    if (needle.empty() || start >= line.size()) {
+        return std::wstring::npos;
+    }
+    if (match_case) {
+        return line.find(needle, start);
+    }
+    for (std::size_t index = start; index + needle.size() <= line.size(); ++index) {
+        if (wideEqualsIgnoreCase(std::wstring_view(line).substr(index, needle.size()), needle)) {
+            return index;
+        }
+    }
+    return std::wstring::npos;
+}
+
+}  // namespace
+
+bool TextArea::findText(std::string_view needle, bool match_case) {
+    const std::wstring wide_needle = utf8ToWide(needle);
+    if (wide_needle.empty() || lines_.empty()) {
+        return false;
+    }
+    const int start_line = std::clamp(caret_line_, 0, static_cast<int>(lines_.size()) - 1);
+    const std::size_t start_column = static_cast<std::size_t>(std::max(0, caret_column_));
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int line = pass == 0 ? start_line : 0;
+             line < static_cast<int>(lines_.size()); ++line) {
+            const std::size_t from =
+                (pass == 0 && line == start_line) ? start_column : 0U;
+            const std::size_t found = findInLine(lines_[static_cast<std::size_t>(line)],
+                                                 wide_needle, from, match_case);
+            if (found != std::wstring::npos) {
+                setCursorPosition(line, static_cast<int>(found));
+                return true;
+            }
+            if (pass == 1 && line >= start_line) {
+                break;
+            }
+        }
+    }
+    return false;
+}
+
+int TextArea::replaceAll(std::string_view needle, std::string_view replacement,
+                         bool match_case) {
+    const std::wstring wide_needle = utf8ToWide(needle);
+    if (wide_needle.empty()) {
+        return 0;
+    }
+    const std::wstring wide_replacement = utf8ToWide(replacement);
+    std::vector<std::wstring> updated = lines_;
+    int count = 0;
+    for (std::wstring& line : updated) {
+        std::size_t position = 0;
+        while (position < line.size()) {
+            const std::size_t found = findInLine(line, wide_needle, position, match_case);
+            if (found == std::wstring::npos) {
+                break;
+            }
+            line.replace(found, wide_needle.size(), wide_replacement);
+            position = found + wide_replacement.size();
+            ++count;
+        }
+    }
+    if (count == 0) {
+        return 0;
+    }
+    pushUndo();
+    lines_ = std::move(updated);
+    clampCursor();
+    notifyTextChanged();
+    return count;
+}
+
 }  // namespace aurora
 
 
