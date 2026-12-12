@@ -1,14 +1,7 @@
 // Aurora module implementation unit: toast notification widget.
-module;
-
-#include <windows.h>
-#include <objidl.h>
-#include <gdiplus.h>
-
 module aurora.ui;
 
 import std;
-import :internal;
 
 namespace aurora {
 

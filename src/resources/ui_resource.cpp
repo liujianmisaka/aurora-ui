@@ -1,12 +1,7 @@
 // Aurora UI: .aurora.ui parser and widget builder.
-module;
-
-#include <windows.h>
-
 module aurora.ui;
 
 import std;
-import :internal;
 
 namespace aurora {
 

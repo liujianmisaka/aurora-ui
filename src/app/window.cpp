@@ -1,4 +1,3 @@
-// Aurora module implementation unit: defines exported entities of module aurora.
 module;
 
 #include <windows.h>
@@ -19,8 +18,8 @@ module;
 module aurora.ui;
 
 import std;
-import :internal;
-
+import :win_window;
+import :accessibility_events;
 
 namespace aurora {
 

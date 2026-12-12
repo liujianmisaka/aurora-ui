@@ -76,7 +76,7 @@ target_compile_definitions(aurora_build_options INTERFACE
 # Sources are collected by suffix, not by hard-coded paths:
 #   src/*.ixx            primary module + layered public partitions + private internal
 #   src/*.cpp            module implementation units
-#   src/internal.ixx     private partition: Win32/GDI+ implementation helpers
+#   src/detail/*.ixx    private partitions, excluded from installed targets
 #
 # The public API is module-only; there are no .hpp files. Public partitions:
 #   core, events, system, paint, theme, layout, widget, controls, model_view,
@@ -110,10 +110,10 @@ file(GLOB_RECURSE AURORA_CORE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/system/*.cpp")
 list(APPEND AURORA_CORE_SOURCES src/animation.cpp src/i18n.cpp)
 
+file(GLOB AURORA_PRIVATE_MODULES CONFIGURE_DEPENDS "src/detail/*.ixx")
 set(AURORA_UI_MODULES
     src/aurora.ui.ixx
     src/events.ixx
-    src/internal.ixx
     src/paint.ixx
     src/theme.ixx
     src/layout.ixx
@@ -169,6 +169,7 @@ if(AURORA_BUILD_SHARED OR AURORA_TOOLING_ONLY)
     add_library(Aurora::aurora ALIAS aurora)
     if(NOT AURORA_TOOLING_ONLY)
         target_sources(aurora PUBLIC FILE_SET CXX_MODULES FILES ${AURORA_ALL_MODULE_FILES})
+        target_sources(aurora PRIVATE FILE_SET implementation TYPE CXX_MODULES FILES ${AURORA_PRIVATE_MODULES})
     endif()
     target_link_libraries(aurora PUBLIC aurora_build_options)
     target_compile_features(aurora PUBLIC cxx_std_23)
@@ -202,6 +203,7 @@ else()
         LINKS aurora_core gdiplus user32 gdi32 ole32 oleaut32 uuid shell32
               comdlg32 comctl32 uxtheme dwmapi imm32 dwrite d2d1 d3d11 dxgi
               uiautomationcore windowscodecs winspool msimg32)
+    target_sources(aurora_ui PRIVATE FILE_SET implementation TYPE CXX_MODULES FILES ${AURORA_PRIVATE_MODULES})
     aurora_component(aurora_network
         MODULES ${AURORA_NETWORK_MODULES}
         SOURCES ${AURORA_NETWORK_SOURCES}

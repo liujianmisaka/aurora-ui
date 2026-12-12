@@ -1,12 +1,7 @@
 // Aurora UI: minimal Wizard implementation.
-module;
-
-#include <windows.h>
-
 module aurora.ui;
 
 import std;
-import :internal;
 
 namespace aurora {
 

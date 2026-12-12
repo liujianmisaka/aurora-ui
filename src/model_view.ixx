@@ -4,8 +4,6 @@ export module aurora.ui:model_view;
 import std;
 import :events;
 import aurora.core;
-import :events;
-import aurora.core;
 import :paint;
 import :theme;
 import :widget;

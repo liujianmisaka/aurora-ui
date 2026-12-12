@@ -1,12 +1,7 @@
 // Aurora UI: P7 generic item model, proxy and selection implementations.
-module;
-
-#include <windows.h>
-
 module aurora.ui;
 
 import std;
-import :internal;
 
 namespace aurora {
 

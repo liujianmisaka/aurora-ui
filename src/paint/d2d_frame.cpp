@@ -18,7 +18,7 @@ module;
 module aurora.ui;
 
 import std;
-import :internal;
+import :gpu_frame;
 
 namespace aurora::detail {
 

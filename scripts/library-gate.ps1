@@ -62,6 +62,10 @@ Run-Step "package" {
 $installPrefix = Join-Path $buildDir ("stage-" + [guid]::NewGuid().ToString("N").Substring(0,8))
 Run-Step "install" { cmake --install $buildDir --prefix $installPrefix }
 
+Run-Step "architecture" {
+    python "$PSScriptRoot/architecture.py" --package (Join-Path $packageDir "aurora-ui-$releaseVersion-win64.zip")
+    if ($LASTEXITCODE -ne 0) { throw "Architecture or package inventory check failed" }
+}
 Run-Step "ZIP consumer matrix" {
     $zip = Join-Path $packageDir "aurora-ui-$releaseVersion-win64.zip"
     pwsh -NoProfile -File "$PSScriptRoot/test-zip-consumers.ps1" -ZipPath $zip -Version $releaseVersion

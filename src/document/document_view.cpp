@@ -6,7 +6,6 @@ module;
 module aurora.ui;
 
 import std;
-import :internal;
 
 #include "atomic_save.inc"
 

@@ -4,13 +4,9 @@ export module aurora.ui:controls;
 import std;
 import :events;
 import aurora.core;
-import :events;
-import aurora.core;
 import :paint;
 import :theme;
 import :widget;
-import :events;
-import aurora.core;
 
 export {
 // ===== widgets/panel.hpp =====

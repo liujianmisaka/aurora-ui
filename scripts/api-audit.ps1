@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 
-$publicModules = Get-ChildItem src -File -Filter *.ixx | Where-Object { $_.Name -ne "internal.ixx" }
+$publicModules = Get-ChildItem src -File -Filter *.ixx
 $leaks = @()
 foreach ($file in $publicModules) {
     $lines = Get-Content $file.FullName

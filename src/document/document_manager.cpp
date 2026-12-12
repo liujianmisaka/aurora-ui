@@ -1,12 +1,7 @@
 // Aurora UI: document manager, templates and print pagination.
-module;
-
-#include <windows.h>
-
 module aurora.ui;
 
 import std;
-import :internal;
 
 namespace aurora {
 

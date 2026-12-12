@@ -1,12 +1,7 @@
 // Aurora UI: in-app Notification banner.
-module;
-
-#include <windows.h>
-
 module aurora.ui;
 
 import std;
-import :internal;
 
 namespace aurora {
 

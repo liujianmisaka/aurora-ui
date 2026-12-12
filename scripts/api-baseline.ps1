@@ -30,7 +30,6 @@ if ($null -eq $versionMatch) {
 $version = $versionMatch.Matches[0].Groups[1].Value
 
 $publicModules = Get-ChildItem "$root/src" -File -Filter "*.ixx" |
-    Where-Object { $_.Name -ne "internal.ixx" } |
     Sort-Object Name
 $abiModule = Join-Path $root "src/abi/abi.ixx"
 

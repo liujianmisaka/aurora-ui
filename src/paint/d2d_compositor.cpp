@@ -12,7 +12,6 @@ module;
 module aurora.ui;
 
 import std;
-import :internal;
 
 namespace aurora {
 

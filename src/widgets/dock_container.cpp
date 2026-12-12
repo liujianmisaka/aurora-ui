@@ -1,12 +1,7 @@
 // Aurora UI: fixed-extent dock container.
-module;
-
-#include <windows.h>
-
 module aurora.ui;
 
 import std;
-import :internal;
 
 namespace aurora {
 

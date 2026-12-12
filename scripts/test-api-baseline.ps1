@@ -8,7 +8,7 @@ $check = @{ SourceRoot = $copy; Baseline = "$root/cmake/api-baseline.txt" }
 foreach ($crlf in @($false, $true)) {
     $encoding = [Text.UTF8Encoding]::new($crlf)
     foreach ($file in Get-ChildItem "$root/src" -Recurse -Filter "*.ixx" -File) {
-        if ($file.Name -eq "internal.ixx") { continue }
+        if ($file.Directory.Name -eq "detail") { continue }
         $target = Join-Path $copy $file.FullName.Substring($root.Length + 1)
         $text = [IO.File]::ReadAllText($file.FullName).Replace("`r`n", "`n")
         if ($crlf) { $text = $text.Replace("`n", "`r`n") }

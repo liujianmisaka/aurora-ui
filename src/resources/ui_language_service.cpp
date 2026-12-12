@@ -1,12 +1,7 @@
 // Aurora UI: lightweight .aurora.ui language service (diagnostics/completion).
-module;
-
-#include <windows.h>
-
 module aurora.ui;
 
 import std;
-import :internal;
 
 namespace aurora {
 

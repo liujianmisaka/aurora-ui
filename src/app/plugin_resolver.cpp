@@ -1,12 +1,7 @@
 // Aurora UI: plugin semantic versions and dependency resolution.
-module;
-
-#include <windows.h>
-
 module aurora.ui;
 
 import std;
-import :internal;
 
 namespace aurora {
 

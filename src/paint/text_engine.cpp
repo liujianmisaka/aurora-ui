@@ -3,14 +3,6 @@
 module;
 
 #include <windows.h>
-#include <objidl.h>
-#include <gdiplus.h>
-#include <dwmapi.h>
-#include <windowsx.h>
-#include <shellapi.h>
-#include <uxtheme.h>
-#include <imm.h>
-#include <objbase.h>
 #include <dwrite.h>
 #include <d2d1.h>
 #include <d2d1helper.h>
@@ -18,7 +10,7 @@ module;
 module aurora.ui;
 
 import std;
-import :internal;
+import :text_engine;
 
 namespace aurora::detail {
 

@@ -14,7 +14,8 @@ module;
 module aurora.ui;
 
 import std;
-import :internal;
+import :win_window;
+import :uia_providers;
 
 namespace aurora::detail {
 

@@ -1,12 +1,8 @@
 // Aurora UI: multi-line plain-text editor.
-module;
-
-#include <windows.h>
-
 module aurora.ui;
 
 import std;
-import :internal;
+import :editing;
 
 namespace aurora {
 

@@ -4,8 +4,6 @@ export module aurora.ui:dialog;
 import std;
 import :events;
 import aurora.core;
-import :events;
-import aurora.core;
 import :paint;
 import :theme;
 import :widget;
