@@ -173,6 +173,9 @@ public:
     [[nodiscard]] Rect clientRect() const noexcept;
 
     void centerOnScreen();
+    // Associate a secondary tool window and recover an off-screen position.
+    void setToolOwner(Window* owner);
+    void ensureOnScreen();
 
     // Outer top-left corner in screen DIPs (for Borderless windows this is the
 
@@ -339,6 +342,7 @@ public:
     // on Escape. Widgets get first chance to consume the key.
 
     Signal<void(Key, Modifier)> keyPressed;
+    Signal<void(Point)> pointerPressed;
 
     void setCommandRouter(std::shared_ptr<CommandRouter> router) { commands_ = std::move(router); }
     [[nodiscard]] std::shared_ptr<CommandRouter> commandRouter() const { return commands_; }
@@ -363,6 +367,7 @@ private:
 
     struct Impl;
 
+    bool auxiliary_ = false;
     std::shared_ptr<CommandRouter> commands_;
     std::unique_ptr<Impl> impl_;
 

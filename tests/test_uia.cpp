@@ -623,6 +623,20 @@ TEST_CASE("uia.table_and_grid_pattern") {
         IUIAutomationElement* element = findByName(automation, root, L"Grid table");
         CHECK(element != nullptr);
         if (element != nullptr) {
+            table.setMultiSelect(true);
+            table.selectRow(0);
+            table.selectRow(2, ui::Modifier::Control);
+            IUIAutomationSelectionPattern* multi = nullptr;
+            REQUIRE(SUCCEEDED(element->GetCurrentPatternAs(UIA_SelectionPatternId,
+                __uuidof(IUIAutomationSelectionPattern), reinterpret_cast<void**>(&multi))) && multi);
+            BOOL allowed = FALSE;
+            CHECK(SUCCEEDED(multi->get_CurrentCanSelectMultiple(&allowed)) && allowed);
+            IUIAutomationElementArray* rows_selected = nullptr;
+            REQUIRE(SUCCEEDED(multi->GetCurrentSelection(&rows_selected)) && rows_selected);
+            int row_count = 0;
+            CHECK(SUCCEEDED(rows_selected->get_Length(&row_count)) && row_count == 2);
+            rows_selected->Release();
+            multi->Release();
             IUIAutomationTablePattern* table_pattern = nullptr;
             if (SUCCEEDED(element->GetCurrentPatternAs(
                     UIA_TablePatternId, __uuidof(IUIAutomationTablePattern),

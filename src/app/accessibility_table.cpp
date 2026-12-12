@@ -25,7 +25,8 @@ class TableRowProvider final : public IRawElementProviderSimple,
                                public ISelectionItemProvider {
 public:
     TableRowProvider(Window& window, UiaProviderHost& root, TableView* table, int row)
-        : window_(window), root_(root), table_(table), row_(row) {}
+        : window_(window), root_(root), table_(table), row_(row),
+          model_(table->itemModel()), key_(table->itemModel() ? table->itemModel()->rowKey(row) : std::nullopt) {}
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
         if (object == nullptr) {
@@ -64,7 +65,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID pattern_id,
                                                  IUnknown** provider) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (provider == nullptr) {
             return E_INVALIDARG;
         }
@@ -76,7 +77,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID property_id, VARIANT* value) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr || table_ == nullptr) {
             return E_INVALIDARG;
         }
@@ -126,7 +127,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(
         IRawElementProviderSimple** provider) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (provider == nullptr) {
             return E_INVALIDARG;
         }
@@ -135,7 +136,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction,
                                        IRawElementProviderFragment** fragment) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (fragment == nullptr || table_ == nullptr) {
             return E_INVALIDARG;
         }
@@ -148,13 +149,13 @@ public:
         } else if (direction == NavigateDirection_PreviousSibling && row_ > 0) {
             *fragment = new TableRowProvider(window_, root_, table_, row_ - 1);
         }
-        if (*fragment != nullptr) {
+        if (*fragment != nullptr && direction == NavigateDirection_Parent) {
             (*fragment)->AddRef();
         }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** runtime_id) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (runtime_id == nullptr) {
             return E_INVALIDARG;
         }
@@ -174,7 +175,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect* rect) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (rect == nullptr || table_ == nullptr) {
             return E_INVALIDARG;
         }
@@ -189,7 +190,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** roots) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (roots == nullptr) {
             return E_INVALIDARG;
         }
@@ -197,7 +198,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE SetFocus() override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (table_ != nullptr) {
             table_->setFocus();
         }
@@ -205,7 +206,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE get_FragmentRoot(
         IRawElementProviderFragmentRoot** root) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (root == nullptr) {
             return E_INVALIDARG;
         }
@@ -213,7 +214,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Select() override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (table_ == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
         }
@@ -233,7 +234,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_IsSelected(BOOL* selected) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (selected == nullptr || table_ == nullptr) {
             return E_INVALIDARG;
         }
@@ -242,7 +243,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE get_SelectionContainer(
         IRawElementProviderSimple** container) override {
-        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
+        if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (container == nullptr || table_ == nullptr) {
             return E_INVALIDARG;
         }
@@ -257,7 +258,9 @@ public:
 
 private:
     bool validRow() const {
-        return table_ && table_->model() && row_ >= 0 && row_ < table_->model()->rowCount();
+        const auto model = model_.lock();
+        return table_ && model && model == table_->itemModel() && row_ >= 0 && row_ < model->rowCount() &&
+               (!key_ || model->rowKey(row_) == key_);
     }
     bool selectedRow() const {
         if (!validRow()) return false;
@@ -276,6 +279,8 @@ private:
     TableView* table_ = nullptr;
     std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(table_);
     int row_ = 0;
+    std::weak_ptr<ItemModel> model_;
+    std::optional<std::string> key_;
     std::atomic<ULONG> references_{1};
 };
 
@@ -319,7 +324,6 @@ public:
         for (int row : rows) {
             auto* item = new TableRowProvider(window_, root_, table_, row);
             IUnknown* unknown = static_cast<IRawElementProviderSimple*>(item);
-            unknown->AddRef();
             const auto result = ::SafeArrayPutElement(*selection, &index, unknown);
             unknown->Release();
             if (FAILED(result)) {

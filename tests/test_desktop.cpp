@@ -77,3 +77,117 @@ TEST_CASE("desktop.p21.custom_property_guard_and_recycled_form") {
     CHECK(!grid.setValue("limit", "90"));
 }
 }  // namespace
+
+TEST_CASE("desktop.p21.dock_float_autohide_restart") {
+    ui::Window window(ui::WindowOptions{});
+    auto& docks = window.content().emplaceChild<ui::DockContainer>();
+    docks.setGeometry({0, 0, 740, 430});
+    auto& center = docks.emplaceDock<ui::TabView>(ui::DockSide::Fill);
+    REQUIRE(docks.dockNamed("props", std::make_unique<ui::PropertyGrid>(), ui::DockSide::Right, 190));
+    REQUIRE(docks.dockNamed("tree", std::make_unique<ui::TreeView>(), ui::DockSide::Left, 140));
+    CHECK(!docks.dockNamed("tree", std::make_unique<ui::Panel>(), ui::DockSide::Left));
+    CHECK(center.geometry().width < 420);
+    auto* pane = docks.dockWidget("props");
+    REQUIRE(pane);
+    CHECK(docks.setDockMode("props", ui::DockMode::Floating));
+    auto* floating = docks.floatingWindow("props");
+    REQUIRE(floating && floating->isVisible());
+    CHECK(pane->window() == floating);
+    floating->setSize({370, 280});
+    CHECK(docks.setDockMode("tree", ui::DockMode::AutoHide));
+    auto* tree = docks.dockWidget("tree");
+    REQUIRE(tree);
+    CHECK(!tree->isVisible());
+    CHECK(docks.reveal("tree"));
+    CHECK(tree->isVisible());
+    CHECK(center.geometry().width > 650);
+    window.dispatchMousePress({500, 300});
+    window.dispatchMouseRelease({500, 300});
+    CHECK(!tree->isVisible());
+    const auto saved = docks.saveLayout();
+    CHECK(!docks.restoreLayout(saved + " extra"));
+    CHECK(docks.saveLayout() == saved);
+    floating->close();
+    (void)ui::Application::instance()->processEvents();
+    CHECK(pane->window() == &window);
+    CHECK(!docks.floatingWindow("props"));
+    docks.clearDocks();
+    ui::Window next(ui::WindowOptions{});
+    auto& restored = next.content().emplaceChild<ui::DockContainer>();
+    restored.setGeometry({0, 0, 740, 430});
+    CHECK(restored.dockNamed("tree", std::make_unique<ui::TreeView>(), ui::DockSide::Top));
+    CHECK(restored.dockNamed("props", std::make_unique<ui::PropertyGrid>(), ui::DockSide::Bottom));
+    const auto file = std::filesystem::current_path() /
+        ("aurora-dock-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".ini");
+    ui::Settings prefs(file);
+    prefs.setValue("workspace", saved);
+    REQUIRE(prefs.sync());
+    const auto reloaded = ui::Settings(file).value("workspace");
+    std::filesystem::remove(file);
+    REQUIRE(restored.restoreLayout(reloaded));
+    REQUIRE(restored.floatingWindow("props"));
+    CHECK_NEAR(restored.floatingWindow("props")->size().width, 370.0f, 2.0f);
+    CHECK(!restored.dockWidget("tree")->isVisible());
+    CHECK(restored.setDockMode("tree", ui::DockMode::Docked));
+    CHECK_NEAR(restored.dockWidget("tree")->geometry().width, 140.0f, 1.0f);
+    CHECK(restored.placeDock("props", ui::DockSide::Bottom, 110));
+    CHECK_NEAR(restored.dockWidget("props")->geometry().height, 110.0f, 1.0f);
+    CHECK(!next.renderToImage().isNull());
+}
+
+TEST_CASE("desktop.p21.mixed_documents_route_save_and_guard_dirty_close") {
+    ui::Window window(ui::WindowOptions{});
+    auto router = std::make_shared<ui::CommandRouter>();
+    window.setCommandRouter(router);
+    auto& host = window.content().emplaceChild<ui::DocumentWorkspace>(router);
+    host.setGeometry({0, 0, 740, 430});
+    auto text = std::make_shared<ui::Document>("Readme");
+    auto plain = ui::DocumentSession::text(text);
+    REQUIRE(plain);
+    CHECK(host.open(plain) == 0);
+    CHECK(host.open(plain) == 1);
+    text->setContent("updated");
+    CHECK(router->canExecute("save"));
+    auto* view = dynamic_cast<ui::DocumentView*>(host.currentView());
+    REQUIRE(view && view->editor().text() == "updated");
+    bool dirty = true, fail = true;
+    int saves = 0;
+    auto drawing = std::make_shared<ui::DocumentSession>("Plan", [] {
+        return std::make_unique<ui::Panel>();
+    }, [&] { return dirty; }, [&]() -> ui::Status {
+        ++saves;
+        if (fail) return std::unexpected(ui::Error::make(ui::ErrorCode::Io, "read only"));
+        dirty = false;
+        return {};
+    });
+    CHECK(host.open(drawing) == 2);
+    CHECK(!host.close(2, ui::ClosePolicy::Save));
+    CHECK(saves == 1 && host.count() == 3);
+    CHECK(drawing->lastError() == "read only");
+    CHECK(!host.close(2));
+    fail = false;
+    router->setShortcut(ui::Key::S, ui::Modifier::Control, "save");
+    window.dispatchKeyPress(ui::Key::S, ui::Modifier::Control);
+    CHECK(saves == 2 && !dirty);
+    CHECK(!router->canExecute("save"));
+    host.setCurrentIndex(1);
+    CHECK(host.close(1));
+    CHECK(host.currentIndex() == 1);
+    CHECK(host.currentSession() == drawing);
+    CHECK(!router->canExecute("save"));
+    CHECK(!host.close(0));
+    CHECK(host.close(0, ui::ClosePolicy::Discard));
+    CHECK(host.close(0));
+    CHECK(host.currentIndex() == -1 && !router->canExecute("save"));
+}
+
+TEST_CASE("desktop.p21.template_keeps_model_and_history") {
+    auto prototype = std::make_shared<ui::Document>("Plan");
+    prototype->setContent("from template");
+    ui::DocumentManager manager;
+    manager.registerTemplate(std::make_shared<ui::DocumentTemplate>("drawing", [=] { return prototype; }));
+    auto& created = manager.createFromTemplate("drawing");
+    CHECK(&created == prototype.get());
+    CHECK(created.content() == "from template");
+    CHECK(manager.hasUnsavedChanges());
+}

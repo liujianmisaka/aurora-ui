@@ -6,6 +6,7 @@ import aurora.core;
 import :widget;
 import :basic_controls;
 import :text_controls;
+import :containers;
 
 export {
 namespace aurora {
@@ -100,6 +101,67 @@ private:
 
     std::vector<DocumentView*> documents_;
     int current_ = -1;
+};
+
+// Type-erased model and view factory. A session can have several open views.
+class DocumentSession final {
+public:
+    using Factory = std::function<std::unique_ptr<Widget>()>;
+    using Dirty = std::function<bool()>;
+    using Save = std::function<Status()>;
+    DocumentSession(std::string title, Factory factory, Dirty modified, Save save);
+    DocumentSession(const DocumentSession&) = delete;
+    DocumentSession& operator=(const DocumentSession&) = delete;
+    static std::shared_ptr<DocumentSession> text(std::shared_ptr<Document> document);
+    [[nodiscard]] std::string title() const;
+    [[nodiscard]] bool isModified() const;
+    [[nodiscard]] std::shared_ptr<CommandTarget> commands() const { return commands_; }
+    [[nodiscard]] const std::string& lastError() const noexcept { return error_; }
+    Status save();
+    void invalidate();
+    Signal<void()> changed;
+private:
+    friend class DocumentWorkspace;
+    std::string title_;
+    Factory factory_;
+    Dirty dirty_;
+    Save save_;
+    std::string error_;
+    bool saving_ = false;
+    std::shared_ptr<Document> text_;
+    std::shared_ptr<CommandTarget> commands_ = std::make_shared<CommandTarget>();
+    ScopedConnection text_change_;
+};
+
+enum class ClosePolicy { RefuseDirty, Save, Discard };
+
+class DocumentWorkspace final : public Widget {
+public:
+    explicit DocumentWorkspace(std::shared_ptr<CommandRouter> router = {});
+    ~DocumentWorkspace() override;
+    int open(std::shared_ptr<DocumentSession> session, std::shared_ptr<CommandTarget> view = {});
+    bool close(int index, ClosePolicy policy = ClosePolicy::RefuseDirty);
+    [[nodiscard]] int count() const;
+    void setCurrentIndex(int index);
+    [[nodiscard]] int currentIndex() const;
+    [[nodiscard]] std::shared_ptr<DocumentSession> currentSession() const;
+    [[nodiscard]] Widget* currentView() const;
+    [[nodiscard]] std::shared_ptr<CommandRouter> commandRouter() const { return router_; }
+    Status saveAll();
+    Signal<void(int)> currentChanged;
+private:
+    struct Page {
+        std::shared_ptr<DocumentSession> session;
+        std::shared_ptr<CommandTarget> view;
+        ScopedConnection change;
+    };
+    void activate();
+    void refreshTitles();
+    TabView* tabs_ = nullptr;
+    std::vector<Page> pages_;
+    std::shared_ptr<CommandRouter> router_;
+    ScopedConnection switched_;
+    bool updating_ = false;
 };
 
 // Application-level document manager: new/open/save/close, dirty aggregation,

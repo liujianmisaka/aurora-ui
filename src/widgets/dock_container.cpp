@@ -1,4 +1,4 @@
-// Aurora UI: fixed-extent dock container.
+// Edge layout, drag resizing and ownership of docked content.
 module aurora.ui;
 
 import std;
@@ -13,7 +13,11 @@ constexpr float kGap = 1.0f;
 
 DockContainer::DockContainer() : Widget("DockContainer") {}
 
-DockContainer::~DockContainer() = default;
+DockContainer::~DockContainer() {
+    outside_press_.disconnect();
+    deactivate_.disconnect();
+    entries_.clear();
+}
 
 Widget& DockContainer::dock(std::unique_ptr<Widget> widget, DockSide side, float extent) {
     if (widget == nullptr) {
@@ -29,8 +33,10 @@ Widget& DockContainer::dock(std::unique_ptr<Widget> widget, DockSide side, float
 
 void DockContainer::clearDocks() {
     dragging_entry_ = -1;
+    dismiss();
     for (const auto& entry : std::exchange(entries_, {})) {
-        removeChild(*entry.widget);
+        if (entry.tab) removeChild(*entry.tab);
+        if (entry.mode != DockMode::Floating) removeChild(*entry.widget);
     }
     update();
 }
@@ -41,41 +47,35 @@ Size DockContainer::sizeHint() const {
 
 void DockContainer::arrangeDocks() {
     Rect remaining = rect();
-    for (Entry& entry : entries_) {
-        if (entry.widget == nullptr) {
-            continue;
+    const auto edge = [](Rect& space, DockSide side, float extent) {
+        Rect area = space;
+        if (side == DockSide::Left || side == DockSide::Right) {
+            area.width = std::min(extent, space.width);
+            if (side == DockSide::Left) space.x += area.width + kGap;
+            else area.x = space.right() - area.width;
+            space.width = std::max(0.f, space.width - area.width - kGap);
+        } else {
+            area.height = std::min(extent, space.height);
+            if (side == DockSide::Top) space.y += area.height + kGap;
+            else area.y = space.bottom() - area.height;
+            space.height = std::max(0.f, space.height - area.height - kGap);
         }
-        Rect area{};
-        switch (entry.side) {
-            case DockSide::Left:
-                area = {remaining.x, remaining.y, std::min(entry.extent, remaining.width),
-                        remaining.height};
-                remaining.x += area.width + kGap;
-                remaining.width = std::max(0.0f, remaining.width - area.width - kGap);
-                break;
-            case DockSide::Right:
-                area = {remaining.right() - std::min(entry.extent, remaining.width),
-                        remaining.y, std::min(entry.extent, remaining.width),
-                        remaining.height};
-                remaining.width = std::max(0.0f, remaining.width - area.width - kGap);
-                break;
-            case DockSide::Top:
-                area = {remaining.x, remaining.y, remaining.width,
-                        std::min(entry.extent, remaining.height)};
-                remaining.y += area.height + kGap;
-                remaining.height = std::max(0.0f, remaining.height - area.height - kGap);
-                break;
-            case DockSide::Bottom:
-                area = {remaining.x,
-                        remaining.bottom() - std::min(entry.extent, remaining.height),
-                        remaining.width, std::min(entry.extent, remaining.height)};
-                remaining.height = std::max(0.0f, remaining.height - area.height - kGap);
-                break;
-            case DockSide::Fill:
-                area = remaining;
-                break;
+        return area;
+    };
+    for (auto& pane : entries_) {
+        if (pane.side == DockSide::Fill) continue;
+        if (pane.mode == DockMode::AutoHide) {
+            pane.tab->setGeometry(edge(remaining, pane.side, 30));
+        } else if (pane.mode == DockMode::Docked) {
+            pane.widget->setGeometry(edge(remaining, pane.side, pane.extent));
         }
-        entry.widget->setGeometry(area);
+    }
+    for (auto& pane : entries_) {
+        if (pane.side == DockSide::Fill) pane.widget->setGeometry(remaining);
+        if (pane.mode == DockMode::AutoHide) {
+            Rect overlay = remaining;
+            pane.widget->setGeometry(edge(overlay, pane.side, pane.extent));
+        }
     }
 }
 
@@ -96,7 +96,7 @@ void DockContainer::mousePressEvent(MouseEvent& event) {
     constexpr float kGrab = 5.0f;
     for (int index = 0; index < static_cast<int>(entries_.size()); ++index) {
         Entry& entry = entries_[static_cast<std::size_t>(index)];
-        if (entry.widget == nullptr) {
+        if (entry.widget == nullptr || entry.mode != DockMode::Docked) {
             continue;
         }
         const Rect geometry = entry.widget->geometry();

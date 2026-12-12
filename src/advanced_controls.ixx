@@ -335,14 +335,24 @@ private:
 
 enum class DockSide : std::uint8_t { Left, Top, Right, Bottom, Fill };
 
-// Fixed-extent docking container: children are arranged into edge docks or a
-// remaining fill area. Extents are DIPs; no splitter yet.
+enum class DockMode : std::uint8_t { Docked, Floating, AutoHide, Hidden };
+
+// Resizable edge panes, optional floating tool windows and auto-hide strips.
+// Only explicitly named panes participate in layout persistence.
 class DockContainer final : public Widget {
 public:
     DockContainer();
     ~DockContainer() override;
 
     Widget& dock(std::unique_ptr<Widget> widget, DockSide side, float extent = 160.0f);
+    bool dockNamed(std::string id, std::unique_ptr<Widget> widget, DockSide side, float extent = 160);
+    [[nodiscard]] Widget* dockWidget(std::string_view id) const;
+    [[nodiscard]] Window* floatingWindow(std::string_view id) const;
+    bool setDockMode(std::string_view id, DockMode mode);
+    bool placeDock(std::string_view id, DockSide side, float extent);
+    bool reveal(std::string_view id);
+    [[nodiscard]] std::string saveLayout() const;
+    [[nodiscard]] Status restoreLayout(std::string_view layout);
     void clearDocks();
     [[nodiscard]] std::size_t dockCount() const noexcept { return entries_.size(); }
 
@@ -368,9 +378,18 @@ private:
         Widget* widget = nullptr;
         DockSide side = DockSide::Fill;
         float extent = 160.0f;
+        std::string id;
+        DockMode mode = DockMode::Docked;
+        Widget* tab = nullptr;
+        std::shared_ptr<Window> floating;
+        Rect bounds{80, 80, 320, 240};
     };
 
+    Entry* findDock(std::string_view id);
+    void dismiss();
     void arrangeDocks();
+    ScopedConnection outside_press_;
+    ScopedConnection deactivate_;
 
     std::vector<Entry> entries_;
     int dragging_entry_ = -1;

@@ -19,7 +19,13 @@ std::vector<std::shared_ptr<DocumentTemplate>> DocumentManager::templates() cons
 Document& DocumentManager::createFromTemplate(std::string_view template_name) {
     for (const auto& document_template : templates_) {
         if (document_template != nullptr && document_template->name() == template_name) {
-            return create(document_template->create()->title());
+            auto instance = document_template->create();
+            if (!instance) return create(std::string(template_name));
+            documents_.push_back(instance);
+            current_ = static_cast<int>(documents_.size()) - 1;
+            documentsChanged.emit();
+            currentChanged.emit(current_);
+            return *instance;
         }
     }
     return create(std::string(template_name));

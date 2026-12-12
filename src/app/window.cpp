@@ -417,8 +417,23 @@ bool Window::isVisible() const noexcept {
     return impl_->hwnd != nullptr && ::IsWindowVisible(impl_->hwnd) != FALSE;
 }
 
+void Window::setToolOwner(Window* owner) {
+    if (!impl_->hwnd || owner == this) return;
+    auto handle = owner ? static_cast<HWND>(owner->nativeHandle()) : nullptr;
+    ::SetLastError(ERROR_SUCCESS);
+    if (::SetWindowLongPtrW(impl_->hwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(handle)) ||
+        ::GetLastError() == ERROR_SUCCESS) auxiliary_ = handle != nullptr;
+}
+
+void Window::ensureOnScreen() {
+    RECT bounds{};
+    if (!impl_->hwnd || !::GetWindowRect(impl_->hwnd, &bounds)) return;
+    bounds.bottom = bounds.top + 24;
+    if (!::MonitorFromRect(&bounds, MONITOR_DEFAULTTONULL)) centerOnScreen();
+}
+
 bool Window::isPopupWindow() const noexcept {
-    return impl_->options.frame == WindowFrame::Borderless;
+    return auxiliary_ || impl_->options.frame == WindowFrame::Borderless;
 }
 
 void* Window::nativeHandle() const noexcept {

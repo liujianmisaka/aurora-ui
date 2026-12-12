@@ -88,6 +88,7 @@ void Window::mouseMove(Point position, Modifier modifiers) {
 }
 
 void Window::mousePress(Point position, MouseButton button, Modifier modifiers, int click_count) {
+    pointerPressed.emit(position);
     ensureLayout();
     if (!impl_->content) {
         return;
