@@ -177,6 +177,7 @@ UiRegistry::UiRegistry() {
             label->appendRun(TextRun{.text = text});
             return label;
         }).value();
+    installBindings();
 }
 
 Status UiRegistry::registerType(std::string name, Attributes attrs, Factory factory) {
@@ -189,7 +190,7 @@ Status UiRegistry::registerType(std::string name, Attributes attrs, Factory fact
         }
     }
     attrs.insert(commonAttributes().begin(), commonAttributes().end());
-    entries_.emplace(std::move(name), Entry{std::move(attrs), std::move(factory)});
+    entries_.emplace(std::move(name), Entry{std::move(attrs), std::move(factory), {}});
     return {};
 }
 
@@ -207,7 +208,34 @@ Status UiRegistry::validateAttribute(std::string_view type, std::string_view key
     return validate(found->second, key, value);
 }
 
+Status UiRegistry::registerBinding(std::string_view type, std::string property, UiPropertyBinding binding) {
+    auto it = entries_.find(type);
+    if (!binding.write || it == entries_.end() || !it->second.attributes.contains(property) ||
+        it->second.bindings.contains(property))
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid binding: " + property));
+    const auto kind = it->second.attributes.at(property);
+    binding.validate = [kind, property, check = std::move(binding.validate)](
+                           const Widget& w, std::string_view value) -> Status {
+        if (auto ok = validate(kind, property, value); !ok) return ok;
+        return check ? check(w, value) : Status{};
+    };
+    it->second.bindings.emplace(std::move(property), std::move(binding));
+    return {};
+}
+
 Result<std::unique_ptr<Widget>> UiRegistry::build(const UiNode& node, const UiBindings& bindings) const {
+    return buildNode(node, bindings, nullptr);
+}
+
+Result<std::unique_ptr<Widget>> UiRegistry::buildLive(
+    const UiNode& node, const std::shared_ptr<UiBindingContext>& context) const {
+    if (!context) return std::unexpected(Error::make(ErrorCode::InvalidArgument, "missing binding context"));
+    auto owner = context;
+    return buildNode(node, owner->values(), owner.get());
+}
+
+Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
+    const UiNode& node, const UiBindings& bindings, UiBindingContext* context) const {
     const auto entry = entries_.find(node.type);
     if (entry == entries_.end()) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, "unsupported UI node type: " + node.type));
@@ -218,6 +246,8 @@ Result<std::unique_ptr<Widget>> UiRegistry::build(const UiNode& node, const UiBi
         if (detail::isBinding(value)) {
             const auto binding = bindings.find(value.substr(2, value.size() - 3));
             if (binding != bindings.end()) value = binding->second;
+            else if (context)
+                return std::unexpected(Error::make(ErrorCode::NotFound, "missing value: " + value));
         }
         if (const auto attr = schema.find(key); attr != schema.end()) {
             if (auto ok = validate(attr->second, key, value); !ok) return std::unexpected(ok.error());
@@ -245,8 +275,31 @@ Result<std::unique_ptr<Widget>> UiRegistry::build(const UiNode& node, const UiBi
     if (!applyGeometry(*widget, resolved, error)) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, std::move(error)));
     }
+    if (context) {
+        for (const auto& [name, expression] : node.attributes) {
+            if (!detail::isBinding(expression)) continue;
+            UiPropertyBinding binding;
+            if (const auto prop = entry->second.bindings.find(name); prop != entry->second.bindings.end()) {
+                binding = prop->second;
+            } else if (name == "enabled" || name == "visible") {
+                binding.write = [name](Widget& w, const std::string& v) {
+                    if (name == "enabled") w.setEnabled(v == "true");
+                    else w.setVisible(v == "true");
+                };
+                binding.validate = [name](const Widget&, std::string_view v) {
+                    return validate(Kind::Boolean, name, v);
+                };
+            } else {
+                return std::unexpected(Error::make(ErrorCode::InvalidArgument,
+                                                   "unsupported live property: " + node.type + "." + name));
+            }
+            if (expression.front() == '$') binding.observe = {};
+            auto ok = context->attach(*widget, expression.substr(2, expression.size() - 3), std::move(binding));
+            if (!ok) return std::unexpected(ok.error());
+        }
+    }
     for (const UiNode& child : node.children) {
-        Result<std::unique_ptr<Widget>> child_widget = build(child, bindings);
+        Result<std::unique_ptr<Widget>> child_widget = buildNode(child, bindings, context);
         if (!child_widget.has_value()) {
             return std::unexpected(child_widget.error());
         }

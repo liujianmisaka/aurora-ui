@@ -106,3 +106,8 @@ set_tests_properties(aurora_lifecycle PROPERTIES TIMEOUT 30)
 
 add_test(NAME aurora_render_no_cache COMMAND aurora_tests --filter=render.p18.)
 set_tests_properties(aurora_render_no_cache PROPERTIES ENVIRONMENT "AURORA_NO_PAINT_CACHES=1")
+
+if(TARGET device_manager)
+    add_test(NAME aurora_device_manager COMMAND $<TARGET_FILE:device_manager> --self-test)
+    set_tests_properties(aurora_device_manager PROPERTIES LABELS "sample")
+endif()

@@ -19,3 +19,5 @@ foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     set_target_properties(aurora_sample_plugin PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/bin")
 endforeach()
+
+aurora_add_console_example(device_manager apps/device_manager/main.cpp)

@@ -64,6 +64,44 @@ struct UiDiagnostic {
 enum class UiAttributeKind { Text, Number, Boolean, NumberList };
 using UiBindings = std::unordered_map<std::string, std::string>;
 
+// A live property supplies a setter and, for editable controls, an observer.
+// Validators must be side-effect free. Setters receive only validated values.
+struct UiPropertyBinding {
+    using WriteBack = std::function<void(std::string)>;
+    std::function<void(Widget&, const std::string&)> write;
+    std::function<Connection(Widget&, WriteBack)> observe;
+    std::function<Status(const Widget&, std::string_view)> validate;
+};
+
+class UiBindingContext final : public std::enable_shared_from_this<UiBindingContext> {
+public:
+    using Validator = std::function<Status(std::string_view)>;
+    explicit UiBindingContext(UiBindings initial = {}) : values_(std::move(initial)) {}
+    UiBindingContext(const UiBindingContext&) = delete;
+    UiBindingContext& operator=(const UiBindingContext&) = delete;
+    Status set(std::string key, std::string value);
+    [[nodiscard]] const UiBindings& values() const noexcept { return values_; }
+    [[nodiscard]] std::string value(std::string_view key) const;
+    [[nodiscard]] std::string error(std::string_view key) const;
+    void setValidator(std::string key, Validator validator);
+    void setHistory(std::shared_ptr<UndoStack> history) { history_ = std::move(history); }
+    void unbind(Widget& subtree);
+    [[nodiscard]] std::size_t bindingCount() const noexcept { return targets_.size(); }
+    Signal<void(const std::string&, const std::string&)> changed;
+    Signal<void(const std::string&, const std::string&)> validationFailed;
+private:
+    friend class UiRegistry;
+    struct Target;
+    Status attach(Widget& widget, std::string key, UiPropertyBinding binding);
+    void detach(Widget* widget);
+    void edit(const std::shared_ptr<Target>& target, std::string value);
+    UiBindings values_, errors_;
+    std::unordered_map<std::string, Validator> validators_;
+    std::vector<std::shared_ptr<Target>> targets_;
+    std::shared_ptr<UndoStack> history_;
+    std::unordered_set<std::string> updating_;
+};
+
 // Local to an application or designer. The built-in registry is immutable.
 // A factory receives resolved attributes for one node. The builder owns
 // common properties, geometry and the recursive construction of children.
@@ -82,6 +120,9 @@ public:
         });
     }
 
+    Status registerBinding(std::string_view type, std::string property, UiPropertyBinding binding);
+    [[nodiscard]] Result<std::unique_ptr<Widget>> buildLive(
+        const UiNode& node, const std::shared_ptr<UiBindingContext>& context) const;
     [[nodiscard]] std::vector<std::string> nodeTypes() const;
     [[nodiscard]] Attributes attributes(std::string_view type) const;
     [[nodiscard]] Status validateAttribute(std::string_view type, std::string_view key,
@@ -95,7 +136,11 @@ private:
     struct Entry {
         Attributes attributes;
         Factory factory;
+        std::map<std::string, UiPropertyBinding, std::less<>> bindings;
     };
+    void installBindings();
+    Result<std::unique_ptr<Widget>> buildNode(const UiNode& node, const UiBindings& values,
+                                              UiBindingContext* context) const;
     std::map<std::string, Entry, std::less<>> entries_;
 };
 
