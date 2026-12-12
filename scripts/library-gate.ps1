@@ -94,5 +94,5 @@ Run-Step "install layout" {
 
 Run-Step "docs" { & "$PSScriptRoot/docs-consistency.ps1" -ResultsDir $buildDir }
 Run-Step "security" { & (Join-Path $root "scripts/security-audit.ps1") -Output "build/security-audit-p8.md" }
-Run-Step "release controls" { & "$PSScriptRoot/test-release.ps1" }
+Run-Step "release controls" { pwsh -NoProfile -File "$PSScriptRoot/test-release.ps1" }
 Complete-AuroraGate $buildDir library $gate

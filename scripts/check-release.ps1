@@ -73,4 +73,24 @@ foreach ($set in $sets.Keys) {
     }
     if ($release[$set].Count -ne $sets[$set].Count) {throw "$label $set unexpected entry"}
 }
+# Even a freshly hashed archive could be from another configuration.
+$archive = [IO.Compression.ZipFile]::OpenRead((Get-Item -LiteralPath (Join-Path $PackageDir $sdk)).FullName)
+try {
+    $folder = [IO.Path]::GetFileNameWithoutExtension($sdk)
+    $entry = $archive.GetEntry("$folder/lib/cmake/Aurora/AuroraConfig.cmake")
+    if (!$entry) {throw "$sdk missing AuroraConfig.cmake"}
+    $reader = [IO.StreamReader]::new($entry.Open())
+    try { $config = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    if (!$config.Contains('set(Aurora_VERSION "' + $version + '")')) {throw "$sdk version"}
+    if (!$config.Contains("set(Aurora_WEBVIEW2_ENABLED $($release.webview2))")) {throw "$sdk webview2"}
+    $loader = $archive.GetEntry("$folder/bin/WebView2Loader.dll")
+    if ([bool]$loader -ne ($release.webview2 -ceq 'ON')) {throw "$sdk webview2 loader"}
+    if ($loader) {
+        $stream = $loader.Open()
+        try {$hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream))}
+        finally {$stream.Dispose()}
+        $component = $inventory.components | Where-Object name -CEQ 'WebView2Loader.dll'
+        if ($hash -cne $component.sha256) {throw "$bom WebView2Loader.dll sha256"}
+    }
+} finally {$archive.Dispose()}
 Write-Host "Verified $($release.kind) $version $ExpectedCommit WebView2=$($release.webview2)"

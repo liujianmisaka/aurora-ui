@@ -1,7 +1,7 @@
 # Synthetic files make every negative control runnable without an archived release.
 param([string]$WorkRoot = 'build')
 $ErrorActionPreference = 'Stop'
-$dir = (New-Item -ItemType Directory -Path "$WorkRoot/check-$([guid]::NewGuid().ToString('N').Substring(0,8))").FullName
+$fixtureRoot = (New-Item -ItemType Directory -Path "$WorkRoot/check-$([guid]::NewGuid().ToString('N').Substring(0,8))").FullName
 $v = & "$PSScriptRoot/release-version.ps1"
 $ref = '1' * 40
 $id = [ordered]@{product='aurora-ui';version=$v;commit=$ref;configuration='Release';webview2='OFF'
@@ -16,9 +16,14 @@ $sdk = "aurora-ui-$v-win64.zip"
 $tools = "aurora-tools-$v-win64.zip"
 $inventory = 'aurora-sbom.json'
 function Test-Check([string]$Label, [string]$Field, [scriptblock]$Change) {
-    foreach ($name in $sdk,$tools,'gallery-win64.zip','sticky_notes-win64.zip') {
+    $dir = (New-Item -ItemType Directory -Path "$fixtureRoot/$Label").FullName
+    foreach ($name in $tools,'gallery-win64.zip','sticky_notes-win64.zip') {
         $name | Set-Content "$dir/$name"
     }
+    $stage = "$dir/fixture/aurora-ui-$v-win64/lib/cmake/Aurora"
+    $null = New-Item -ItemType Directory -Path $stage -Force
+    @("set(Aurora_VERSION `"$v`")","set(Aurora_WEBVIEW2_ENABLED OFF)") | Set-Content "$stage/AuroraConfig.cmake"
+    [IO.Compression.ZipFile]::CreateFromDirectory("$dir/fixture","$dir/$sdk")
     $bom = $id + @{schema='aurora-sbom/2';package='aurora-ui';sdk=(Get-Entry $sdk)
         components=@(@{type='first-party';version=$v});systemDependencies=@(@{component='icu.dll'})}
     Write-Fixture $inventory $bom
@@ -48,3 +53,13 @@ Test-Check hash 'aurora-ui-.*sha256' {$data.artifacts[0].sha256='F'*64}
 Test-Check missing-record 'gallery-win64.zip.*count' {$data.portableArtifacts=@($data.portableArtifacts[1])}
 Test-Check toolkit 'aurora-sbom.json.*toolchain' {$bom.toolchain='Other'; Write-Fixture $inventory $bom}
 Test-Check mixed-sdk 'aurora-sbom.json.*sdk.sha256' {$bom.sdk.sha256='0'*64; Write-Fixture $inventory $bom}
+
+Test-Check wrong-zip-mode 'aurora-ui-.*webview2' {
+    (Get-Content "$stage/AuroraConfig.cmake") -replace ' OFF',' ON' | Set-Content "$stage/AuroraConfig.cmake"
+    Remove-Item -LiteralPath "$dir/$sdk"
+    [IO.Compression.ZipFile]::CreateFromDirectory("$dir/fixture","$dir/$sdk")
+    $bom.sdk = Get-Entry $sdk
+    Write-Fixture $inventory $bom
+    $data.artifacts[0] = Get-Entry $sdk
+    $data.artifacts[1] = Get-Entry $inventory
+}
