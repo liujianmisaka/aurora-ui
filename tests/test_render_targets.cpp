@@ -213,3 +213,34 @@ TEST_CASE("render.p18.cache_hits_only_static_text") {
     CHECK(disabled ? hits == 0 : hits > 0);
     std::free(disabled);
 }
+
+TEST_CASE("render.p18.cache_evicts_least_recently_used_text") {
+    struct TextTile final : ui::Widget {
+        int index = 0;
+        void paintEvent(ui::PaintEvent& event) override {
+            event.painter().drawText({0, 0, 1024, 1024}, std::format("tile-{}", index),
+                                     theme().fonts.body, {0, 0, 0, 255});
+        }
+    };
+    ui::Window window(makeOptions());
+    auto& tile = window.content().emplaceChild<TextTile>();
+    tile.setGeometry({0, 0, 240, 100});
+    const auto hit = [&](int index) {
+        tile.index = index;
+        const auto before = ui::detail::rasterCacheHits();
+        REQUIRE(!window.renderToImage(1).isNull());
+        return ui::detail::rasterCacheHits() > before;
+    };
+    // Eight 4 MiB tiles fill the 32 MiB cache. Touching tile 0 protects it
+    // when tile 8 is inserted, so tile 1 must be evicted instead.
+    for (int index = 0; index < 8; ++index) CHECK(!hit(index));
+    char* disabled = nullptr;
+    std::size_t length = 0;
+    REQUIRE(_dupenv_s(&disabled, &length, "AURORA_NO_PAINT_CACHES") == 0);
+    const bool enabled = disabled == nullptr;
+    std::free(disabled);
+    CHECK_EQ(hit(0), enabled);
+    CHECK(!hit(8));
+    CHECK_EQ(hit(0), enabled);
+    CHECK(!hit(1));
+}

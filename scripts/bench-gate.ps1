@@ -29,13 +29,20 @@ if (-not (Test-Path $bench)) { throw "benchmark executable missing: $bench" }
 $output = & $bench 2>&1
 if ($LASTEXITCODE -ne 0) { throw "benchmark run failed" }
 
-$results = @{}
-foreach ($line in $output) {
-    if ($line -match '^(?<name>\S+)\s+\d+ ops\s+[\d.]+ ms\s+(?<us>[\d.]+) us/op') {
-        $results[$Matches.name] = [double]$Matches.us
+function Assert-Median([double]$Median, [string]$Raw, [string]$Name) {
+    $samples = [double[]]($Raw -split ',')
+    [Array]::Sort($samples)
+    if ($samples.Count -lt 5 -or ($samples.Count % 2) -ne 1 -or $samples[0] -le 0 -or
+        $samples[($samples.Count - 1) / 2] -ne $Median) {
+        throw "bench-gate: invalid median for $Name"
     }
 }
-
+$results = @{}
+foreach ($line in $output) {
+    if ($line -match '^(?<name>\S+)\s+\d+ ops\s+[\d.]+ ms\s+(?<us>[\d.]+) us/op samples_us=(?<raw>\d+\.\d+(?:,\d+\.\d+){4,})$') {
+        $results[$Matches.name] = $Matches
+    }
+}
 $checks = [ordered]@{
     paint_text_only = $MaxPaintTextUs
     raw_500_draw_text = $MaxRawTextUs
@@ -46,7 +53,9 @@ foreach ($name in $checks.Keys) {
     if (-not $results.ContainsKey($name)) {
         throw "bench-gate: missing scenario $name"
     }
-    $actual = $results[$name]
+    $actual = [double]$results[$name].us
+    Assert-Median $actual $results[$name].raw $name
+    Write-Host "$name samples_us=$($results[$name].raw)"
     $limit = $checks[$name]
     if ($actual -gt $limit) {
         Write-Host "bench-gate: $name ${actual} us/op > ${limit} us/op"
@@ -62,11 +71,7 @@ if ($line.Count -ne 1 -or $line[0] -notmatch '^wide_table_columns=30 render_ms=(
     throw "bench-gate: missing wide table measurements"
 }
 $median = [double]$Matches[1]
-$samples = [double[]]($Matches[2] -split ',')
-[Array]::Sort($samples)
-if (($samples.Count % 2) -ne 1 -or $samples[0] -le 0 -or $samples[($samples.Count - 1) / 2] -ne $median) {
-    throw "bench-gate: invalid wide table median"
-}
+Assert-Median $median $Matches[2] "wide_table_columns=30"
 Write-Host $line[0]
 if ($median -gt $MaxWideTableMs) {
     Write-Host "bench-gate: wide table $median ms > $MaxWideTableMs ms"

@@ -313,6 +313,7 @@ TextFormatCache*& textFormatCacheSlot() {
 // ---------------------------------------------------------------------------
 
 struct TextRasterEntry {
+    std::list<std::string>::iterator position;
     std::shared_ptr<Gdiplus::Bitmap> bitmap;
     std::size_t bytes = 0;
 };
@@ -359,14 +360,6 @@ void appendTextKeyPart(std::string& key, std::string_view part) {
     return key;
 }
 
-void touchTextCacheEntry(TextRasterCache& cache, const std::string& key) {
-    const auto found = std::find(cache.order.begin(), cache.order.end(), key);
-    if (found != cache.order.end()) {
-        cache.order.erase(found);
-    }
-    cache.order.push_front(key);
-}
-
 [[nodiscard]] std::shared_ptr<Gdiplus::Bitmap> lookupTextRaster(const std::string& key) {
     TextRasterCache*& slot = textRasterCacheSlot();
     if (slot == nullptr) {
@@ -377,7 +370,9 @@ void touchTextCacheEntry(TextRasterCache& cache, const std::string& key) {
         return {};
     }
     ++slot->hits;
-    touchTextCacheEntry(*slot, key);
+    // A hit costs one lookup and a list splice, independent of the number
+    // of other cached strings. Iterators remain valid after splicing.
+    slot->order.splice(slot->order.begin(), slot->order, found->second.position);
     return found->second.bitmap;
 }
 
@@ -391,15 +386,15 @@ void storeTextRaster(const std::string& key, std::shared_ptr<Gdiplus::Bitmap> bi
     const auto existing = cache.entries.find(key);
     if (existing != cache.entries.end()) {
         cache.bytes -= existing->second.bytes;
+        cache.order.erase(existing->second.position);
         cache.entries.erase(existing);
     }
-    cache.entries.emplace(key, TextRasterEntry{std::move(bitmap), bytes});
+    cache.order.push_front(key);
+    cache.entries.emplace(key, TextRasterEntry{cache.order.begin(), std::move(bitmap), bytes});
     cache.bytes += bytes;
-    touchTextCacheEntry(cache, key);
     while (cache.bytes > TextRasterCache::kByteLimit && !cache.order.empty()) {
-        const std::string victim = cache.order.back();
+        const auto found = cache.entries.find(cache.order.back());
         cache.order.pop_back();
-        const auto found = cache.entries.find(victim);
         if (found != cache.entries.end()) {
             cache.bytes -= found->second.bytes;
             cache.entries.erase(found);
@@ -960,20 +955,6 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
             }
         }
     }
-    Gdiplus::Font* native = nativeFontOf(font);
-    if (native == nullptr) {
-        return;
-    }
-    const std::wstring& wide = toWideScratch(text);
-    Gdiplus::StringFormat local_format;
-    const Gdiplus::StringFormat* format = nullptr;
-    if (paintCachesEnabled()) {
-        format = &cachedTextFormat(alignment, wrap, ellipsis);
-    } else {
-        configureTextFormat(local_format, alignment, wrap, ellipsis);
-        format = &local_format;
-    }
-
     // Cached raster path: only for translation/scale transforms, which is what
     // the widget paint walk produces. Rotation/skew falls back to DrawString.
     // A smaller bitmap would clip text laid out against the original bounds.
@@ -998,27 +979,45 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
             transform.TransformPoints(&corner, 1);
         }
     }
+    const auto blit = [&](Gdiplus::Bitmap* raster) {
+        const Gdiplus::GraphicsState state = impl_->graphics->Save();
+        impl_->graphics->ResetTransform();
+        impl_->graphics->SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
+        impl_->graphics->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+        impl_->graphics->DrawImage(
+            raster,
+            Gdiplus::RectF(static_cast<float>(std::lround(corner.X)),
+                           static_cast<float>(std::lround(corner.Y)),
+                           static_cast<float>(pixel_width), static_cast<float>(pixel_height)));
+        impl_->graphics->Restore(state);
+    };
+    std::string key;
     if (cacheable) {
-        const std::string key = textRasterKey(text, font, color,
-                                              Gdiplus::RectF(0.0f, 0.0f, bounds.width, bounds.height),
-                                              pixel_width, pixel_height, impl_->scale, alignment,
-                                              wrap, ellipsis);
-        const auto blit = [&](Gdiplus::Bitmap* raster) {
-            const Gdiplus::GraphicsState state = impl_->graphics->Save();
-            impl_->graphics->ResetTransform();
-            impl_->graphics->SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
-            impl_->graphics->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
-            impl_->graphics->DrawImage(
-                raster,
-                Gdiplus::RectF(static_cast<float>(std::lround(corner.X)),
-                               static_cast<float>(std::lround(corner.Y)),
-                               static_cast<float>(pixel_width), static_cast<float>(pixel_height)));
-            impl_->graphics->Restore(state);
-        };
+        key = textRasterKey(text, font, color,
+                            Gdiplus::RectF(0.0f, 0.0f, bounds.width, bounds.height),
+                            pixel_width, pixel_height, impl_->scale, alignment, wrap, ellipsis);
         if (auto cached = lookupTextRaster(key)) {
             blit(cached.get());
             return;
         }
+    }
+
+    // UTF-16 conversion and native objects are only needed on misses or bypass.
+    Gdiplus::Font* native = nativeFontOf(font);
+    if (native == nullptr) {
+        return;
+    }
+    const std::wstring& wide = toWideScratch(text);
+    std::optional<Gdiplus::StringFormat> local_format;
+    const Gdiplus::StringFormat* format = nullptr;
+    if (paintCachesEnabled()) {
+        format = &cachedTextFormat(alignment, wrap, ellipsis);
+    } else {
+        configureTextFormat(local_format.emplace(), alignment, wrap, ellipsis);
+        format = &*local_format;
+    }
+
+    if (cacheable) {
         auto bitmap = std::make_shared<Gdiplus::Bitmap>(pixel_width, pixel_height, PixelFormat32bppARGB);
         if (bitmap->GetLastStatus() == Gdiplus::Ok) {
             Gdiplus::Graphics cache_graphics(bitmap.get());

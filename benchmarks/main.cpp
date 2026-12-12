@@ -23,7 +23,7 @@ namespace {
 
 struct Measurement {
     int iterations = 0;
-    double total_ms = 0.0;
+    std::array<double, 5> samples_ms{};
 };
 
 template <typename Fn>
@@ -32,25 +32,29 @@ Measurement measure(int iterations, Fn&& fn) {
     for (int index = 0; index < warmup; ++index) {
         fn(index);
     }
-    // Best of three batches: CI/Windows timer noise on this machine is large
-    // enough that a single batch can vary by 5-10%.
-    double best_ms = 0.0;
-    for (int batch = 0; batch < 3; ++batch) {
+    Measurement measurement{iterations};
+    for (auto& sample : measurement.samples_ms) {
         const auto start = Clock::now();
         for (int index = 0; index < iterations; ++index) {
             fn(index);
         }
         const auto finish = Clock::now();
-        const double elapsed = std::chrono::duration<double, std::milli>(finish - start).count();
-        best_ms = batch == 0 ? elapsed : std::min(best_ms, elapsed);
+        sample = std::chrono::duration<double, std::milli>(finish - start).count();
     }
-    return {iterations, best_ms};
+    return measurement;
 }
 
 void report(const char* name, const Measurement& measurement) {
-    const double per_op_us = measurement.total_ms * 1000.0 / static_cast<double>(measurement.iterations);
-    std::printf("%-34s %7d ops %10.2f ms %10.1f us/op\n", name, measurement.iterations,
-                measurement.total_ms, per_op_us);
+    auto sorted = measurement.samples_ms;
+    std::ranges::sort(sorted);
+    const double median = sorted[sorted.size() / 2];
+    const double us_per_op = 1000.0 / static_cast<double>(measurement.iterations);
+    std::printf("%-34s %7d ops %10.2f ms %10.3f us/op samples_us=", name,
+                measurement.iterations, median, median * us_per_op);
+    for (std::size_t i = 0; i < measurement.samples_ms.size(); ++i) {
+        std::printf("%s%.3f", i ? "," : "", measurement.samples_ms[i] * us_per_op);
+    }
+    std::printf("\n");
 }
 
 template <typename Fn>
