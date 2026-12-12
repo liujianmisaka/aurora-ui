@@ -263,3 +263,59 @@ TEST_CASE("render.p24.cache_evicts_small_one_off_labels") {
     REQUIRE(!window.renderToImage(1).isNull());
     CHECK_EQ(ui::detail::rasterCacheHits(), hits);
 }
+
+TEST_CASE("render.p26.reused_text_survives_streaming_and_theme_changes") {
+    struct Restore {
+        ui::Application* app;
+        ui::Theme old;
+        ~Restore() { app->setTheme(old); }
+    };
+    auto* app = ui::Application::instance();
+    REQUIRE(app);
+    Restore restore{app, app->theme()};
+    struct Captions final : ui::Widget {
+        int first = 0;
+        void paintEvent(ui::PaintEvent& e) override {
+            auto& p = e.painter();
+            for (int i = 0; i < 480; ++i) {
+                const float x = static_cast<float>((i % 20) * 16);
+                const float y = static_cast<float>((i / 20) * 8);
+                p.drawText({x, y, 16, 8}, std::to_string(first + i), ui::Font{"Segoe UI", 6},
+                           theme().palette.text, {}, false, true);
+            }
+            p.drawText({2, 198, 210, 26}, "العربية 42 中文 abc", theme().fonts.body, theme().palette.accent,
+                       {ui::TextHAlign::Right, ui::TextVAlign::Middle, ui::TextDirection::RightToLeft}, false, true);
+        }
+    };
+    ui::Window window(makeOptions());
+    auto& captions = window.content().emplaceChild<Captions>();
+    captions.setGeometry({0, 0, kWidth, kHeight});
+    char* disabled = nullptr;
+    std::size_t len = 0;
+    REQUIRE(_dupenv_s(&disabled, &len, "AURORA_NO_PAINT_CACHES") == 0);
+    const bool enabled = !disabled;
+    std::free(disabled);
+    for (float scale : {1.f, 1.5f, 1.75f}) {
+        app->setTheme(ui::Theme::light());
+        captions.first = 1000;
+        const auto initial = window.renderToImage(scale).copyRgbPixels();
+        REQUIRE(initial.has_value());
+        for (int offset : {2000, 3000, 4000, 1000, 1000}) {
+            captions.first = offset;
+            REQUIRE(!window.renderToImage(scale).isNull());
+        }
+        const auto hits = ui::detail::rasterCacheHits();
+        const auto warm = window.renderToImage(scale).copyRgbPixels();
+        REQUIRE(warm.has_value());
+        CHECK(*warm == *initial);
+        CHECK_EQ(ui::detail::rasterCacheHits() - hits, enabled ? 481U : 0U);
+        app->setTheme(ui::Theme::dark());
+        const auto dark = window.renderToImage(scale).copyRgbPixels();
+        REQUIRE(dark.has_value());
+        CHECK(*dark != *initial);
+        app->setTheme(ui::Theme::light());
+        const auto restored = window.renderToImage(scale).copyRgbPixels();
+        REQUIRE(restored.has_value());
+        CHECK(*restored == *initial);
+    }
+}

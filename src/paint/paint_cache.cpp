@@ -293,6 +293,30 @@ struct TextRasterCache {
     // Tiny, rarely repeated labels also allocate a GDI+ image and two key strings.
     static constexpr std::size_t kEntryLimit = 768;
     static constexpr std::size_t kByteLimit = 32U * 1024U * 1024U;
+
+    // Start with half the entry budget for streams of one-off strings.
+    // A miss on a recently evicted key means a larger working set can
+    // benefit from the full LRU. Fingerprints affect capacity only: a hit
+    // still requires equality of the complete key, including DPI and style.
+    static constexpr std::size_t kInitialLimit = kEntryLimit / 2;
+    std::array<std::size_t, kEntryLimit - kInitialLimit> recent{};
+    std::size_t recorded = 0;
+    std::size_t cursor = 0;
+    std::size_t limit = kInitialLimit;
+
+    void observeMiss(const std::string& key) {
+        if (limit == kEntryLimit || recorded == 0) return;
+        const auto end = recent.begin() + recorded;
+        if (std::find(recent.begin(), end, std::hash<std::string>{}(key)) != end) {
+            limit = kEntryLimit;
+        }
+    }
+    void rememberEviction(const std::string& key) {
+        if (limit == kEntryLimit) return;
+        recent[cursor] = std::hash<std::string>{}(key);
+        cursor = (cursor + 1) % recent.size();
+        recorded = std::min(recorded + 1, recent.size());
+    }
 };
 
 TextRasterCache*& textRasterCacheSlot() {
@@ -358,10 +382,12 @@ void storeTextRaster(const std::string& key, std::shared_ptr<Gdiplus::Bitmap> bi
         cache.order.erase(existing->second.position);
         cache.entries.erase(existing);
     }
+    cache.observeMiss(key);
     cache.order.push_front(key);
     cache.entries.emplace(key, TextRasterEntry{cache.order.begin(), std::move(bitmap), bytes});
     cache.bytes += bytes;
-    while (cache.bytes > TextRasterCache::kByteLimit || cache.order.size() > TextRasterCache::kEntryLimit) {
+    while (cache.bytes > TextRasterCache::kByteLimit || cache.order.size() > cache.limit) {
+        if (cache.order.size() > cache.limit) cache.rememberEviction(cache.order.back());
         const auto found = cache.entries.find(cache.order.back());
         cache.order.pop_back();
         if (found != cache.entries.end()) {
