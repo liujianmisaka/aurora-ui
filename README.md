@@ -128,7 +128,7 @@ int main() {
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 运行 `scripts/library-gate.ps1` 后，`build/msvc-release/unit-results.log` 和 `ctest-results.xml` 分别给出当次用例、断言与跳过情况。检查项目覆盖退出、保存、UIA、渲染和独立包消费。
+> 参见 [0.7.1 本地验收结果](docs/62-P18-验收报告.md)。运行 `scripts/library-gate.ps1` 后，`build/msvc-release/unit-results.log` 和 `ctest-results.xml` 分别给出当次用例、断言与跳过情况。检查项目覆盖退出、保存、UIA、渲染和独立包消费。
 
 ## 环境要求
 
@@ -665,6 +665,7 @@ Aurora 的相对优势：真实 C++23 modules、无需第三方 UI 框架、Wind
 | [docs/59-P16-验收报告.md](docs/59-P16-验收报告.md) | P16 文本/控件/UIA/可选模块验收与残项 |
 | [docs/60-API参考.md](docs/60-API参考.md) | 库消费者 API 入口、控件/模块/诊断/生命周期 |
 | [docs/61-P18-稳定性与发布可靠性计划.md](docs/61-P18-稳定性与发布可靠性计划.md) | P18 生命周期、文档与控件状态、高 DPI、安装包迁移及发布验收计划 |
+| [docs/62-P18-验收报告.md](docs/62-P18-验收报告.md) | 0.7.1 的候选提交、测试、性能、ZIP 哈希与待验收项 |
 
 ## 脚本
 

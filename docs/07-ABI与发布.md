@@ -98,7 +98,8 @@ target_link_libraries(app PRIVATE Aurora::aurora_abi)
 - API baseline；
 - package；
 - install；
-- consumer_minimal / consumer_components / consumer_abi；
+- 从 ZIP 构建并运行 consumer_minimal、consumer_components、consumer_abi、consumer_upgrade 和 consumer_webview。
+- 视觉与 Release 性能检查。宽表为预热后七次中位数，其他绘制基准为五批中位数。
 - install layout（不得含测试/应用）；
 - docs consistency；
 - security audit；
