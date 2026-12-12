@@ -41,7 +41,7 @@ const UiRegistry::Attributes& commonAttributes() {
     static const UiRegistry::Attributes attrs{
         {"name", Kind::Text}, {"title", Kind::Text}, {"x", Kind::Number}, {"y", Kind::Number},
         {"width", Kind::Number}, {"height", Kind::Number}, {"visible", Kind::Boolean},
-        {"enabled", Kind::Boolean}};
+        {"enabled", Kind::Boolean}, {"stretch", Kind::Index}, {"dock", Kind::Dock}};
     return attrs;
 }
 
@@ -60,6 +60,23 @@ bool numeric(std::string_view value, bool wide = false) {
 }
 
 Status validate(Kind kind, std::string_view key, std::string_view value) {
+    if (kind == Kind::Columns || kind == Kind::Index) {
+        int n = 0;
+        const auto parsed = std::from_chars(value.data(), value.data() + value.size(), n);
+        if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() ||
+            n < (kind == Kind::Columns ? 1 : 0) || n > 65535)
+            return std::unexpected(Error::make(ErrorCode::InvalidFormat, "invalid integer: " + std::string(key)));
+    }
+    if ((kind == Kind::Spacing && (!numeric(value) || std::strtod(std::string(value).c_str(), nullptr) < 0)) ||
+        (kind == Kind::Layout && value != "absolute" && value != "horizontal" && value != "vertical" &&
+         value != "grid" && value != "flow") ||
+        (kind == Kind::Command && (value.empty() || !std::ranges::all_of(value, [](unsigned char c) {
+            return std::isalnum(c) || c == '_' || c == '-' || c == '.';
+        }))) ||
+        (kind == Kind::Dock && value != "left" && value != "right" && value != "top" &&
+         value != "bottom" && value != "fill")) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat, "invalid attribute: " + std::string(key)));
+    }
     if (kind == Kind::Number) {
         if (!numeric(value) || ((key == "width" || key == "height") &&
                                 std::strtod(std::string(value).c_str(), nullptr) < 1)) {
@@ -86,7 +103,7 @@ const UiRegistry& UiRegistry::defaults() {
 }
 
 UiRegistry::UiRegistry() {
-    registerType<Panel>("panel").value();
+    installControls();
     registerType("label", {{"text", Kind::Text}},
         [](const UiNode& node) {
             const auto text = node.attribute("text");
@@ -178,6 +195,34 @@ UiRegistry::UiRegistry() {
             return label;
         }).value();
     installBindings();
+    registerEvent("button", "onClick", [](Widget& widget, auto commands, std::string id) {
+        bindCommand(static_cast<Button&>(widget), std::move(commands), std::move(id));
+    }).value();
+    const auto event = [this]<class T, class S>(std::string_view type, S T::* signal,
+                                                std::string name = "onChange") {
+        registerEvent(type, std::move(name), [signal](Widget& widget, auto commands, std::string id) {
+            (static_cast<T&>(widget).*signal).connect([commands, id](auto&&...) { commands->execute(id); });
+        }).value();
+    };
+    event("textbox", &TextBox::submitted, "onSubmit");
+    event("textbox", &TextBox::textChanged);
+    event("textarea", &TextArea::textChanged);
+    event("richtexteditor", &RichTextEditor::textChanged);
+    event("checkbox", &CheckBox::toggled);
+    event("radiobutton", &RadioButton::toggled);
+    event("slider", &Slider::valueChanged);
+    event("scrollbar", &ScrollBar::valueChanged);
+    event("combobox", &ComboBox::currentChanged);
+    event("listbox", &ListBox::currentChanged);
+    event("tableview", &TableView::currentChanged);
+    event("treeview", &TreeView::currentChanged);
+    event("tabview", &TabView::currentChanged);
+    event("datepicker", &DatePicker::dateChanged);
+    event("daterangepicker", &DateRangePicker::rangeChanged);
+    event("colorpicker", &ColorPicker::colorChanged);
+    event("colorpickerbutton", &ColorPickerButton::colorChanged);
+    event("propertygrid", &PropertyGrid::valueChanged);
+    event("wizard", &Wizard::pageChanged);
 }
 
 Status UiRegistry::registerType(std::string name, Attributes attrs, Factory factory) {
@@ -190,7 +235,7 @@ Status UiRegistry::registerType(std::string name, Attributes attrs, Factory fact
         }
     }
     attrs.insert(commonAttributes().begin(), commonAttributes().end());
-    entries_.emplace(std::move(name), Entry{std::move(attrs), std::move(factory), {}});
+    entries_.emplace(std::move(name), Entry{std::move(attrs), std::move(factory), {}, {}});
     return {};
 }
 
@@ -206,6 +251,15 @@ Status UiRegistry::validateAttribute(std::string_view type, std::string_view key
     const auto found = schema.find(key);
     if (found == schema.end() || detail::isBinding(value)) return {};
     return validate(found->second, key, value);
+}
+
+Status UiRegistry::registerEvent(std::string_view type, std::string name, EventBinder binder) {
+    auto it = entries_.find(type);
+    if (!identifier(name) || !binder || it == entries_.end() || it->second.attributes.contains(name))
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid event: " + name));
+    it->second.attributes.emplace(name, Kind::Command);
+    it->second.events.emplace(std::move(name), std::move(binder));
+    return {};
 }
 
 Status UiRegistry::registerBinding(std::string_view type, std::string property, UiPropertyBinding binding) {
@@ -224,18 +278,30 @@ Status UiRegistry::registerBinding(std::string_view type, std::string property, 
 }
 
 Result<std::unique_ptr<Widget>> UiRegistry::build(const UiNode& node, const UiBindings& bindings) const {
-    return buildNode(node, bindings, nullptr);
+    return build(node, bindings, {});
+}
+
+Result<std::unique_ptr<Widget>> UiRegistry::build(
+    const UiNode& node, const UiBindings& bindings, std::shared_ptr<CommandRouter> commands) const {
+    return buildNode(node, bindings, nullptr, commands);
 }
 
 Result<std::unique_ptr<Widget>> UiRegistry::buildLive(
     const UiNode& node, const std::shared_ptr<UiBindingContext>& context) const {
+    return buildLive(node, context, {});
+}
+
+Result<std::unique_ptr<Widget>> UiRegistry::buildLive(
+    const UiNode& node, const std::shared_ptr<UiBindingContext>& context,
+    std::shared_ptr<CommandRouter> commands) const {
     if (!context) return std::unexpected(Error::make(ErrorCode::InvalidArgument, "missing binding context"));
     auto owner = context;
-    return buildNode(node, owner->values(), owner.get());
+    return buildNode(node, owner->values(), owner.get(), commands);
 }
 
 Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
-    const UiNode& node, const UiBindings& bindings, UiBindingContext* context) const {
+    const UiNode& node, const UiBindings& bindings, UiBindingContext* context,
+    const std::shared_ptr<CommandRouter>& commands) const {
     const auto entry = entries_.find(node.type);
     if (entry == entries_.end()) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, "unsupported UI node type: " + node.type));
@@ -275,6 +341,7 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
     if (!applyGeometry(*widget, resolved, error)) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, std::move(error)));
     }
+    if (resolved.has("stretch")) widget->setLayoutStretch(std::stoi(resolved.attribute("stretch")));
     if (context) {
         for (const auto& [name, expression] : node.attributes) {
             if (!detail::isBinding(expression)) continue;
@@ -299,11 +366,36 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
         }
     }
     for (const UiNode& child : node.children) {
-        Result<std::unique_ptr<Widget>> child_widget = buildNode(child, bindings, context);
+        Result<std::unique_ptr<Widget>> child_widget = buildNode(child, bindings, context, commands);
         if (!child_widget.has_value()) {
             return std::unexpected(child_widget.error());
         }
-        widget->addChild(std::move(*child_widget));
+        const auto resolveChild = [&](std::string_view key, std::string_view fallback) {
+            auto value = child.attribute(key, fallback);
+            if (detail::isBinding(value)) {
+                if (auto it = bindings.find(value.substr(2, value.size() - 3)); it != bindings.end())
+                    return it->second;
+            }
+            return value;
+        };
+        if (auto* tabs = dynamic_cast<TabView*>(widget.get())) {
+            tabs->addTab(resolveChild("title", child.type), std::move(*child_widget));
+        } else if (auto* scroll = dynamic_cast<ScrollView*>(widget.get())) {
+            if (node.children.size() > 1)
+                return std::unexpected(Error::make(ErrorCode::InvalidFormat, "scrollview expects one child"));
+            scroll->setContent(std::move(*child_widget));
+        } else if (auto* dock = dynamic_cast<DockContainer*>(widget.get())) {
+            const auto side = resolveChild("dock", "fill");
+            dock->dock(std::move(*child_widget), side == "left" ? DockSide::Left : side == "top" ? DockSide::Top
+                : side == "right" ? DockSide::Right : side == "bottom" ? DockSide::Bottom : DockSide::Fill);
+        } else {
+            widget->addChild(std::move(*child_widget));
+        }
+    }
+    if (commands) {
+        for (const auto& [event, bind] : entry->second.events) {
+            if (resolved.has(event)) bind(*widget, commands, resolved.attribute(event));
+        }
     }
     return widget;
 }

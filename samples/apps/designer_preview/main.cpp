@@ -9,11 +9,17 @@ namespace {
 
 int run(int argc, char** argv) {
     std::filesystem::path form_path = "samples/apps/designer_preview/form.aurora.ui";
+    auto registry = aurora::desktopRegistry();
+    bool inspect = false;
     std::filesystem::path screenshot;
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--form" && index + 1 < argc) {
             form_path = argv[++index];
+        } else if (argument == "--inspect") {
+            inspect = true;
+        } else if (argument == "--schema-dir" && index + 1 < argc) {
+            if (auto ok = registry.discoverSchemas(argv[++index]); !ok) throw std::runtime_error(ok.error().message);
         } else if (argument == "--screenshot" && index + 1 < argc) {
             screenshot = argv[++index];
         }
@@ -26,7 +32,7 @@ int run(int argc, char** argv) {
         return 1;
     }
     aurora::Result<std::unique_ptr<aurora::Widget>> root =
-        aurora::UiBuilder::build(resource->root());
+        registry.build(resource->root());
     if (!root) {
         std::fprintf(stderr, "cannot build form resource: %s\n", root.error().message.c_str());
         return 1;
@@ -44,6 +50,11 @@ int run(int argc, char** argv) {
     aurora::Window window(options);
     window.setContent(std::move(*root));
 
+    if (inspect) {
+        (void)window.renderToImage();
+        std::printf("%s", aurora::inspectWidgetTree(window.content()).c_str());
+        if (screenshot.empty()) return 0;
+    }
     if (!screenshot.empty()) {
         std::error_code error;
         std::filesystem::create_directories(screenshot.parent_path(), error);

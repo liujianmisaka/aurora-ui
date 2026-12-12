@@ -26,8 +26,10 @@ $requests = @(
     ('{"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{"textDocument":{"uri":"' + $uri + '"},"options":{}}}'),
     ('{"jsonrpc":"2.0","id":5,"method":"textDocument/definition","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":0,"character":0}}}'),
     ('{"jsonrpc":"2.0","id":6,"method":"textDocument/completion","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":1,"character":8}}}'),
-    '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///valid.aurora.ui","text":"panel\n  label text=\"你好 World\"\n  button variant=primary\n  slider value=@{progress}\nend\n"}}}',
+    '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///valid.aurora.ui","text":"panel\n  gauge percent=42\n  label text=\"你好 World\"\n  button variant=primary\n  slider value=@{progress}\nend\n"}}}',
     '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///invalid.aurora.ui","text":"slider value=12no"}}}',
+    '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///gauge.aurora.ui","text":"gauge percent=oops"}}}',
+    '{"jsonrpc":"2.0","id":8,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///gauge.aurora.ui"},"position":{"line":0,"character":3}}}',
     '{"jsonrpc":"2.0","id":7,"method":"shutdown","params":{}}',
     '{"jsonrpc":"2.0","method":"exit","params":{}}'
 )
@@ -35,6 +37,7 @@ $payload = ($requests | ForEach-Object { Frame $_ }) -join ""
 
 $start = New-Object System.Diagnostics.ProcessStartInfo
 $start.FileName = (Resolve-Path $Exe).Path
+$start.Arguments = '--schema-dir "' + (Join-Path $root 'tests/fixtures/designer') + '"'
 $start.UseShellExecute = $false
 $start.RedirectStandardInput = $true
 $start.RedirectStandardOutput = $true
@@ -71,7 +74,8 @@ foreach ($frame in ($output -csplit '(?=Content-Length: )')) {
     }
     ++$frames
 }
-if ($frames -ne 10 -or $notifications['file:///valid.aurora.ui'] -ne 0 -or
+if ($frames -ne 12 -or $notifications['file:///gauge.aurora.ui'] -ne 1 -or
+    !$output.Contains('"label":"gauge"') -or !$output.Contains('numeric attribute expected: percent') -or $notifications['file:///valid.aurora.ui'] -ne 0 -or
     $notifications['file:///invalid.aurora.ui'] -ne 1) {
     throw "Unexpected LSP frames or diagnostics ($frames frames)"
 }

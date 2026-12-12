@@ -315,9 +315,10 @@ int extractInt(const std::string& body, std::string_view key) {
     }
     return std::atoi(body.c_str() + position + needle.size());
 }
-std::string completionItems(const std::string& prefix) {    std::string result = "[";
+std::string completionItems(const aurora::UiRegistry& registry, const std::string& prefix) {
+    std::string result = "[";
     bool first = true;
-    for (const std::string& item : aurora::UiLanguageService::completions()) {
+    for (const std::string& item : registry.completions()) {
         if (!prefix.empty() && !item.starts_with(prefix)) {
             continue;
         }
@@ -361,7 +362,7 @@ int runSelfTest() {
     return 0;
 }
 
-int runStdio() {
+int runStdio(const aurora::UiRegistry& registry) {
 #ifdef _WIN32
     // LSP uses explicit CRLF delimiters and UTF-8 byte lengths on the wire.
     if (_setmode(_fileno(stdin), _O_BINARY) == -1 ||
@@ -410,7 +411,7 @@ int runStdio() {
             if (!uri.empty() && !text.empty()) {
                 documents[uri] = text;
             }
-            publishDiagnostics(uri, aurora::UiLanguageService::diagnostics(text));
+            publishDiagnostics(uri, registry.diagnostics(text));
         } else if (method == "textDocument/hover") {
             const std::string uri = extractString(body, "uri");
             const auto found = documents.find(uri);
@@ -443,7 +444,7 @@ int runStdio() {
                 wantsAttributeCompletion(documents[uri], cursor_line, cursor_character)) {
                 sendResult(id, attributeCompletionItems(prefix));
             } else {
-                sendResult(id, completionItems(prefix));
+                sendResult(id, completionItems(registry, prefix));
             }        } else if (method == "shutdown") {
             sendResult(id, "null");
         } else if (method == "exit") {
@@ -461,12 +462,17 @@ int runStdio() {
 int main(int argc, char** argv) {
     try {
         aurora::Application application("Aurora UI Language Server");
+        auto registry = aurora::desktopRegistry();
         for (int index = 1; index < argc; ++index) {
+            if (std::string_view(argv[index]) == "--schema-dir" && index + 1 < argc) {
+                if (auto ok = registry.discoverSchemas(argv[++index]); !ok) throw std::runtime_error(ok.error().message);
+                continue;
+            }
             if (std::string_view(argv[index]) == "--self-test") {
                 return runSelfTest();
             }
         }
-        return runStdio();
+        return runStdio(registry);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "aurora_lsp: %s\n", error.what());
         return 2;

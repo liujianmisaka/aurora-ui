@@ -61,7 +61,7 @@ struct UiDiagnostic {
     std::string message;
 };
 
-enum class UiAttributeKind { Text, Number, Boolean, NumberList };
+enum class UiAttributeKind { Text, Number, Boolean, NumberList, Command, Layout, Spacing, Columns, Index, Dock };
 using UiBindings = std::unordered_map<std::string, std::string>;
 
 // A live property supplies a setter and, for editable controls, an observer.
@@ -120,6 +120,16 @@ public:
         });
     }
 
+    using EventBinder = std::function<void(Widget&, std::shared_ptr<CommandRouter>, std::string)>;
+    Status registerEvent(std::string_view type, std::string name, EventBinder binder);
+    [[nodiscard]] Result<std::string> exportSchema(std::string_view type) const;
+    // Tooling proxies only. No plugin DLLs or scripts are executed.
+    Status discoverSchemas(const std::filesystem::path& directory);
+    [[nodiscard]] Result<std::unique_ptr<Widget>> build(
+        const UiNode& node, const UiBindings& bindings, std::shared_ptr<CommandRouter> commands) const;
+    [[nodiscard]] Result<std::unique_ptr<Widget>> buildLive(
+        const UiNode& node, const std::shared_ptr<UiBindingContext>& context,
+        std::shared_ptr<CommandRouter> commands) const;
     Status registerBinding(std::string_view type, std::string property, UiPropertyBinding binding);
     [[nodiscard]] Result<std::unique_ptr<Widget>> buildLive(
         const UiNode& node, const std::shared_ptr<UiBindingContext>& context) const;
@@ -137,12 +147,16 @@ private:
         Attributes attributes;
         Factory factory;
         std::map<std::string, UiPropertyBinding, std::less<>> bindings;
+        std::map<std::string, EventBinder, std::less<>> events;
     };
+    void installControls();
     void installBindings();
     Result<std::unique_ptr<Widget>> buildNode(const UiNode& node, const UiBindings& values,
-                                              UiBindingContext* context) const;
+                                              UiBindingContext* context, const std::shared_ptr<CommandRouter>& commands) const;
     std::map<std::string, Entry, std::less<>> entries_;
 };
+
+[[nodiscard]] std::string inspectWidgetTree(const Widget& root);
 
 // Editing model used by the designer: attribute/geometry updates, node
 // insertion/removal and serialization back to `.aurora.ui`.
@@ -158,6 +172,8 @@ public:
     [[nodiscard]] UiNode* nodeAt(std::span<const int> path);
     [[nodiscard]] const UiNode* nodeAt(std::span<const int> path) const;
 
+    Status setLayout(std::span<const int> path, std::string layout, float spacing = 8, int columns = 2);
+    Status bindEvent(std::span<const int> path, std::string event, std::string command);
     Status setAttribute(std::span<const int> path, std::string key, std::string value);
     Status removeAttribute(std::span<const int> path, std::string_view key);
     Status moveNode(std::span<const int> path, float dx, float dy);

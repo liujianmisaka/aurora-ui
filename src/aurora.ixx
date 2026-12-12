@@ -20,3 +20,14 @@ export import aurora.data;
 export import aurora.media;
 export import aurora.com;
 export import aurora.webview;
+
+// Keep optional adapters out of aurora.ui and the headless models.
+export namespace aurora {
+[[nodiscard]] inline UiRegistry desktopRegistry() {
+    UiRegistry registry;
+    registry.registerType<ActiveXHost>("activexhost").value();
+    registry.registerType<VideoPlayer>("videoplayer").value();
+    registry.registerType<WebView>("webview").value();
+    return registry;
+}
+}  // namespace aurora

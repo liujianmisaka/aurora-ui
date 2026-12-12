@@ -43,6 +43,19 @@ if(TARGET designer_editor)
     set_tests_properties(aurora_designer_editor_tool PROPERTIES LABELS "tool")
 endif()
 
+if(TARGET designer_editor AND TARGET designer_preview)
+    set(_schemas "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/designer")
+    add_test(NAME aurora_designer_roundtrip COMMAND $<TARGET_FILE:designer_editor>
+        --schema-dir "${_schemas}" --form "${_schemas}/device.aurora.ui"
+        --smoke-design "${CMAKE_BINARY_DIR}/p23-form.aurora.ui")
+    add_test(NAME aurora_designer_inspect COMMAND $<TARGET_FILE:designer_preview>
+        --schema-dir "${_schemas}" --form "${CMAKE_BINARY_DIR}/p23-form.aurora.ui"
+        --inspect --screenshot "${CMAKE_BINARY_DIR}/p23-form.png")
+    set_tests_properties(aurora_designer_roundtrip PROPERTIES LABELS "tool" FIXTURES_SETUP designer_form)
+    set_tests_properties(aurora_designer_inspect PROPERTIES LABELS "tool" FIXTURES_REQUIRED designer_form
+        PASS_REGULAR_EXPRESSION "Label meter.*Button save")
+endif()
+
 # OLE clipboard smoke test runs in its own process to isolate OLE global state
 # from D2D/UI tests.
 add_executable(aurora_ole_clipboard_test "${CMAKE_CURRENT_SOURCE_DIR}/ole_clipboard_test.cpp")

@@ -18,6 +18,11 @@
     "configuration": {
       "title": "Aurora UI",
       "properties": {
+        "aurora.schemaDirectory": {
+          "type": "string",
+          "default": "",
+          "description": "Directory of .aurora.schema files for form validation"
+        },
         "aurora.resourceCompilerPath": {
           "type": "string",
           "default": "resource_compiler",

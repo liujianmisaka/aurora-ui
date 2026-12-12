@@ -105,7 +105,19 @@ public:
         if (!resource.has_value()) {
             return false;
         }
-        auto built = aurora::UiBuilder::build(resource->root(), bindings_);
+        auto trace = std::make_shared<aurora::CommandTarget>();
+        const auto observe = [&](auto&& self, const aurora::UiNode& node) -> void {
+            for (const auto& [key, kind] : designer_.registry().attributes(node.type)) {
+                if (kind != aurora::UiAttributeKind::Command || !node.has(key)) continue;
+                const auto id = node.attribute(key);
+                trace->add(id, [this, id] { commandTriggered.emit(id); return true; });
+            }
+            for (const auto& child : node.children) self(self, child);
+        };
+        observe(observe, resource->root());
+        auto commands = std::make_shared<aurora::CommandRouter>();
+        commands->setApplication(trace);
+        auto built = designer_.registry().build(resource->root(), bindings_, commands);
         if (!built.has_value()) {
             return false;
         }
@@ -199,6 +211,7 @@ public:
         selectionChanged.emit();
     }
 
+    aurora::Signal<void(const std::string&)> commandTriggered;
     aurora::Signal<void()> selectionChanged;
     aurora::Signal<void()> documentChanged;
 
@@ -613,7 +626,8 @@ private:
     void placeNode(aurora::Point local, const std::string& type) {
         aurora::UiNode node;
         node.type = type;
-        node.attributes["text"] = defaultTextFor(type);
+        if (designer_.registry().attributes(type).contains("text"))
+            node.attributes["text"] = defaultTextFor(type);
         node.attributes["x"] = std::format("{:.0f}", local.x);
         node.attributes["y"] = std::format("{:.0f}", local.y);
         node.attributes["width"] = type == "panel" ? "180" : "140";
@@ -801,11 +815,17 @@ int runSelfTest() {
 }
 
 int run(int argc, char** argv) {
+    auto registry = std::make_shared<aurora::UiRegistry>(aurora::desktopRegistry());
+    std::filesystem::path roundtrip;
     std::filesystem::path form_path = "designer-form.aurora.ui";
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--form" && index + 1 < argc) {
             form_path = argv[++index];
+        } else if (argument == "--schema-dir" && index + 1 < argc) {
+            if (auto ok = registry->discoverSchemas(argv[++index]); !ok) throw std::runtime_error(ok.error().message);
+        } else if (argument == "--smoke-design" && index + 1 < argc) {
+            roundtrip = argv[++index];
         } else if (argument == "--self-test") {
             return runSelfTest();
         }
@@ -815,7 +835,7 @@ int run(int argc, char** argv) {
     std::vector<aurora::UiDesigner> documents;
     std::vector<std::filesystem::path> document_paths;
     std::vector<std::string> document_titles;
-    documents.emplace_back(std::move(resource));
+    documents.emplace_back(std::move(resource), registry);
     document_paths.push_back(form_path);
     document_titles.push_back(form_path.filename().string());
     aurora::UiDesigner designer = std::move(documents.front());
@@ -902,8 +922,11 @@ int run(int argc, char** argv) {
 
     auto& outline = root.emplaceChild<aurora::ListBox>();
     outline.setGeometry({780.0f, 60.0f, 240.0f, 170.0f});
-    auto& properties = root.emplaceChild<aurora::PropertyGrid>();
-    properties.setGeometry({780.0f, 240.0f, 240.0f, 120.0f});
+    auto& property_scroll = root.emplaceChild<aurora::ScrollView>();
+    property_scroll.setGeometry({780.0f, 240.0f, 240.0f, 120.0f});
+    auto grid = std::make_unique<aurora::PropertyGrid>();
+    auto& properties = *grid;
+    property_scroll.setContent(std::move(grid));
 
     auto& text_label = root.emplaceChild<aurora::Label>("Text");
     text_label.setGeometry({780.0f, 370.0f, 60.0f, 28.0f});
@@ -949,14 +972,28 @@ int run(int argc, char** argv) {
     bindings_edit.setPlaceholder("name=Alice;role=Admin");
     bindings_edit.setGeometry({840.0f, 690.0f, 180.0f, 28.0f});
     auto& variant_label = root.emplaceChild<aurora::Label>("Variant");
-    variant_label.setGeometry({660.0f, 660.0f, 70.0f, 28.0f});
+    variant_label.setGeometry({588.0f, 660.0f, 60.0f, 28.0f});
     auto& variant_combo = root.emplaceChild<aurora::ComboBox>();
     variant_combo.addItem("default");
     variant_combo.addItem("primary");
     variant_combo.addItem("ghost");
     variant_combo.addItem("danger");
     variant_combo.setPlaceholder("variant");
-    variant_combo.setGeometry({730.0f, 660.0f, 100.0f, 28.0f});
+    variant_combo.setGeometry({650.0f, 660.0f, 108.0f, 28.0f});
+
+    auto& catalog = root.emplaceChild<aurora::ComboBox>();
+    catalog.setGeometry({260, 700, 176, 28});
+    for (const auto& type : registry->nodeTypes()) catalog.addItem(type);
+    catalog.setCurrentIndex(0);
+    auto& place = root.emplaceChild<aurora::Button>("Place");
+    place.setGeometry({440, 700, 65, 28});
+    auto& layouts = root.emplaceChild<aurora::ComboBox>();
+    layouts.setGeometry({515, 700, 130, 28});
+    for (const auto* name : {"absolute", "horizontal", "vertical", "flow", "grid"}) layouts.addItem(name);
+    layouts.setCurrentIndex(2);
+    auto& apply_layout = root.emplaceChild<aurora::Button>("Set layout");
+    apply_layout.setGeometry({650, 700, 108, 28});
+    canvas.commandTriggered.connect([&](const std::string& id) { status.setText("Event " + id); });
 
     bool syncing = false;
     bool syncing_outline = false;
@@ -996,23 +1033,26 @@ int run(int argc, char** argv) {
         }
     };
     const auto refreshProperties = [&] {
-        if (canvas.selection().empty()) {
-            properties.setProperties({});
-            return;
-        }
         const aurora::UiNode* node = designer.nodeAt(std::span<const int>(canvas.selection()));
         if (node == nullptr) {
             return;
         }
-        properties.setProperties({
-            {"Node", "type", node->type},
-            {"Node", "text", node->attribute("text")},
-            {"Geometry", "x", node->attribute("x", "0")},
-            {"Geometry", "y", node->attribute("y", "0")},
-            {"Geometry", "width", node->attribute("width", "120")},
-            {"Geometry", "height", node->attribute("height", "28")},
-        });
         syncing = true;
+        std::vector<aurora::PropertyEntry> rows{{"Node", "type", node->type, {}, true}};
+        for (const auto& [key, kind] : registry->attributes(node->type)) {
+            const bool event = kind == aurora::UiAttributeKind::Command;
+            aurora::PropertyEntry row{event ? "Events" : "Properties", key, node->attribute(key)};
+            if (kind == aurora::UiAttributeKind::Boolean) row.choices = {"true", "false"};
+            if (kind == aurora::UiAttributeKind::Layout)
+                row.choices = {"absolute", "horizontal", "vertical", "flow", "grid"};
+            rows.push_back(std::move(row));
+            properties.setValidator(key, [&, type = node->type, key](std::string_view value) {
+                return registry->validateAttribute(type, key, value);
+            });
+        }
+        properties.setProperties(std::move(rows));
+        property_scroll.setScrollOffset({});
+        property_scroll.invalidateLayout();
         text_edit.setText(node->attribute("text"));
         x_edit.setText(node->attribute("x", "0"));
         y_edit.setText(node->attribute("y", "0"));
@@ -1067,7 +1107,7 @@ int run(int argc, char** argv) {
         if (!parsed.has_value()) {
             return;
         }
-        documents.emplace_back(std::move(*parsed));
+        documents.emplace_back(std::move(*parsed), registry);
         const std::string title = "Untitled " + std::to_string(documents.size());
         document_titles.push_back(title);
         document_paths.push_back({});
@@ -1101,7 +1141,7 @@ int run(int argc, char** argv) {
             status.setText("Open failed: " + loaded.error().message);
             return;
         }
-        documents.emplace_back(std::move(*loaded));
+        documents.emplace_back(std::move(*loaded), registry);
         document_titles.push_back(path.filename().string());
         document_paths.push_back(path);
         saved_snapshots.emplace_back();
@@ -1172,6 +1212,28 @@ int run(int argc, char** argv) {
         status.setText("Saved " + std::to_string(saved) + " documents");
     });
 
+    properties.valueChanged.connect([&](const std::string& key, const std::string& value) {
+        if (syncing) return;
+        const auto path = canvas.selection();
+        const auto* selected = designer.nodeAt(path);
+        if (!selected) return;
+        auto attrs = registry->attributes(selected->type);
+        if (!attrs.contains(key)) return;
+        const auto changed = attrs.at(key) == aurora::UiAttributeKind::Command
+            ? designer.bindEvent(path, key, value) : designer.setAttribute(path, key, value);
+        if (changed) {
+            canvas.update();
+            update_title();
+        }
+        status.setText(changed ? "Updated " + key : changed.error().message);
+    });
+    apply_layout.clicked.connect([&] {
+        auto changed = designer.setLayout(canvas.selection(), layouts.currentText());
+        if (changed) {
+            canvas.documentChanged.emit();
+            status.setText("Layout set. See Run View");
+        } else status.setText(changed.error().message);
+    });
     canvas.selectionChanged.connect([&] {
         refreshProperties();
         sync_outline_selection();
@@ -1205,7 +1267,8 @@ int run(int argc, char** argv) {
         canvas.beginPlacement(type);
         status.setText("Click canvas to place " + type);
     };
-        const auto wire_drop = [&](PaletteButton& button) {
+    place.clicked.connect([&] { place_node(catalog.currentText()); });
+    const auto wire_drop = [&](PaletteButton& button) {
         button.dropped = [&](std::string type, aurora::Point position) {
             canvas.placeAtWindow(position, type);
             status.setText("Placed " + type);
@@ -1216,7 +1279,7 @@ int run(int argc, char** argv) {
     wire_drop(add_text);
     wire_drop(add_check);
     wire_drop(add_panel);
-add_label.clicked.connect([&] { place_node("label"); });
+    add_label.clicked.connect([&] { place_node("label"); });
     add_button.clicked.connect([&] { place_node("button"); });
     add_text.clicked.connect([&] { place_node("textbox"); });
     add_check.clicked.connect([&] { place_node("checkbox"); });
@@ -1295,7 +1358,7 @@ add_label.clicked.connect([&] { place_node("label"); });
             status.setText("Preview parse failed");
             return;
         }
-        auto built = aurora::UiBuilder::build(resource->root(), *bindings);
+        auto built = designer.registry().build(resource->root(), *bindings);
         if (!built.has_value()) {
             status.setText("Preview build failed");
             return;
@@ -1363,7 +1426,7 @@ add_label.clicked.connect([&] { place_node("label"); });
     height_edit.textChanged.connect(resize_selection);
 
     set_attribute.clicked.connect([&] {
-        if (canvas.selection().empty() || key_edit.text().empty()) {
+        if (key_edit.text().empty()) {
             return;
         }
         const aurora::Status result = designer.setAttribute(
@@ -1375,7 +1438,7 @@ add_label.clicked.connect([&] { place_node("label"); });
         }
     });
     remove_attribute.clicked.connect([&] {
-        if (canvas.selection().empty() || key_edit.text().empty()) {
+        if (key_edit.text().empty()) {
             return;
         }
         const aurora::Status result = designer.removeAttribute(
@@ -1445,6 +1508,32 @@ add_label.clicked.connect([&] { place_node("label"); });
         canvas.update();
     });
 
+    refreshProperties();
+    if (!roundtrip.empty()) {
+        // Drive the same controls used interactively. The fixture includes an extension.
+        if (!registry->attributes("gauge").contains("percent")) return 3;
+        layouts.setCurrentIndex(4);
+        apply_layout.clicked.emit();
+        canvas.selectPath({0});
+        if (!properties.setValue("percent", "73")) return 4;
+        canvas.selectPath({1});
+        if (!properties.setValue("onClick", "device.save")) return 5;
+        if (!designer.save(roundtrip)) return 6;
+        auto restored = aurora::UiResource::load(roundtrip);
+        if (!restored || !registry->diagnostics(aurora::UiResource::serialize(restored->root())).empty() ||
+            restored->root().attribute("layout") != "grid" ||
+            restored->root().children.at(0).attribute("percent") != "73" ||
+            restored->root().children.at(1).attribute("onClick") != "device.save") return 7;
+        if (!canvas.enterRunMode()) return 8;
+        (void)window.renderToImage();
+        if (canvas.children().empty()) return 9;
+        auto& panel = *canvas.children().back();
+        auto& button = dynamic_cast<aurora::Button&>(*panel.children()[1]);
+        button.clicked.emit();
+        if (status.text() != "Event device.save" || button.geometry().x <= 0) return 10;
+        std::printf("%s", aurora::inspectWidgetTree(panel).c_str());
+        return 0;
+    }
     window.confirm_close = [&] {
         if (!any_dirty()) {
             return true;

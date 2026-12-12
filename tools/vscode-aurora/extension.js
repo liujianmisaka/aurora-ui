@@ -11,7 +11,10 @@ function validateDocument(document) {
     if (!compiler) {
         return;
     }
-    execFile(compiler, ['--validate', document.uri.fsPath], { timeout: 10000 }, (error, stdout, stderr) => {
+    const args = ['--validate', document.uri.fsPath];
+    const schemas = vscode.workspace.getConfiguration('aurora').get('schemaDirectory', '');
+    if (schemas) args.push('--schema-dir', schemas);
+    execFile(compiler, args, { timeout: 10000 }, (error, stdout, stderr) => {
         if (error) {
             const message = (stderr || stdout || error.message).toString().trim();
             vscode.window.showErrorMessage(`Aurora UI: ${message}`);

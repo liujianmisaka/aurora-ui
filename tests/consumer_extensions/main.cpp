@@ -29,6 +29,8 @@ int main() {
             return std::make_unique<Gauge>(std::stod(node.attribute("percent", "0")));
         });
     if (!registered || registry->completions("perc").empty()) return 1;
+    auto schema = registry->exportSchema("gauge");
+    if (!schema || *schema != "AuroraSchema 1 gauge\npercent number\n") return 6;
     constexpr auto source = "gauge percent=@{load}";
     auto resource = ui::UiResource::parse(source);
     if (!resource || !registry->diagnostics(source).empty()) return 2;

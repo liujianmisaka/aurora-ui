@@ -148,6 +148,30 @@ const UiNode* UiDesigner::nodeAt(std::span<const int> path) const {
     return const_cast<UiDesigner*>(this)->nodeAt(path);
 }
 
+Status UiDesigner::setLayout(std::span<const int> path, std::string layout, float spacing, int columns) {
+    auto* node = nodeAt(path);
+    if (!node || !registry().attributes(node->type).contains("layout"))
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "layout requires a container"));
+    const std::map<std::string, std::string> changes{
+        {"layout", std::move(layout)}, {"spacing", std::to_string(spacing)}, {"columns", std::to_string(columns)}};
+    for (const auto& [key, value] : changes)
+        if (auto ok = registry().validateAttribute(node->type, key, value); !ok) return ok;
+    for (const auto& [key, value] : changes) node->attributes[key] = value;
+    record();
+    return {};
+}
+
+Status UiDesigner::bindEvent(std::span<const int> path, std::string event, std::string command) {
+    auto* node = nodeAt(path);
+    if (node) {
+        const auto attrs = registry().attributes(node->type);
+        if (auto it = attrs.find(event); it != attrs.end() && it->second == UiAttributeKind::Command) {
+            return setAttribute(path, std::move(event), std::move(command));
+        }
+    }
+    return std::unexpected(Error::make(ErrorCode::InvalidArgument, "unknown event: " + event));
+}
+
 Status UiDesigner::setAttribute(std::span<const int> path, std::string key, std::string value) {
     UiNode* node = nodeAt(path);
     if (node == nullptr) {

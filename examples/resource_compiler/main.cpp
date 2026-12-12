@@ -19,11 +19,19 @@ int compileFile(const std::filesystem::path& input, const std::filesystem::path&
     return 0;
 }
 
-int validateFile(const std::filesystem::path& input) {
+int validateFile(const std::filesystem::path& input, const std::filesystem::path& schemas = {}) {
     const aurora::Result<aurora::UiResource> resource = aurora::UiResource::load(input);
     if (!resource) {
         std::fprintf(stderr, "resource parse failed: %s\n", resource.error().message.c_str());
         return 1;
+    }
+    if (!schemas.empty()) {
+        auto registry = aurora::desktopRegistry();
+        if (auto ok = registry.discoverSchemas(schemas); !ok) throw std::runtime_error(ok.error().message);
+        for (const auto& diag : registry.diagnostics(aurora::UiResource::serialize(resource->root()))) {
+            std::fprintf(stderr, "%d: %s\n", diag.line, diag.message.c_str());
+            if (diag.severity == "error") return 1;
+        }
     }
     std::printf("valid: %s (%s, %zu children)\n", input.string().c_str(),
                 resource->root().type.c_str(), resource->root().children.size());
@@ -62,6 +70,8 @@ int main(int argc, char** argv) {
         if (argc == 2 && std::string_view(argv[1]) == "--self-test") {
             return selfTest();
         }
+        if (argc == 5 && std::string_view(argv[1]) == "--validate" && std::string_view(argv[3]) == "--schema-dir")
+            return validateFile(argv[2], argv[4]);
         if (argc == 3 && std::string_view(argv[1]) == "--validate") {
             return validateFile(argv[2]);
         }

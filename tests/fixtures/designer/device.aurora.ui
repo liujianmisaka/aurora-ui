@@ -1,0 +1,3 @@
+panel name=root width=560 height=320
+  gauge name=meter percent=55
+  button name=save text=Save

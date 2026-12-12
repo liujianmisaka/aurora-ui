@@ -9,7 +9,7 @@ module=aurora.core:animation file=src/animation.ixx sha256=42c511c955ed64d68ba3a
 module=aurora.ui:app file=src/app.ixx sha256=7dd3636fb075350711ffb6f81230e389c90906772dcef9f51d0593725e4ffb3d
 module=aurora.ui:application file=src/application.ixx sha256=df4aa98afd852fa65d96b4fb177189ec7afe3ca4387d1b5ca432436cbba6293c
 module=aurora.core file=src/aurora.core.ixx sha256=491806a92474be1c5778136142243a3fdb760cd5de7e27f10b764f8f08cb19a3
-module=aurora file=src/aurora.ixx sha256=755e236e7395b1fdfb841963afb96f847cddd41f39aa07bcf24d4d97a8e1dab3
+module=aurora file=src/aurora.ixx sha256=c3ab1413197de37203b5ab6d8ba36bfd9b0787c561f3fbd9a2939115e6c875a0
 module=aurora.ui file=src/aurora.ui.ixx sha256=85c0093e1d7742d7b37458deaa90b72bcc5fc707cd5c897710f3435c4145de60
 module=aurora.ui:basic_controls file=src/basic_controls.ixx sha256=b479326af3354d3189bf966f299229b15fc2051ac42c7efed396dff3fac76895
 module=aurora.com file=src/com.ixx sha256=dab80f260e873dda29056edf0641c12b4315267c4002435105676bd6195f2d56
@@ -32,7 +32,7 @@ module=aurora.network file=src/network.ixx sha256=dbcf28a290846e302365765ff1a96d
 module=aurora.ui:paint file=src/paint.ixx sha256=3c20b3e05f64d00f5c508f921f69cfe5c0001b1c70fd2aa6774ea0ff00e77e3f
 module=aurora.ui:plugins file=src/plugins.ixx sha256=b299ff1c43a69da94ec3002bce68f8b1d020353cda21a74ffcc9036220f963ba
 module=aurora.ui:printing file=src/printing.ixx sha256=1ef7a94d0c434a6e471a01b65f9f78597aead4ec00c650d757ec1b79377fabdc
-module=aurora.ui:resources file=src/resources.ixx sha256=b60e7ae1a27eba8a4f60e600ac915d6df2a8276208d3fa8101a874d025e3999d
+module=aurora.ui:resources file=src/resources.ixx sha256=493a142b056c2d81b10810c30a0491602c264c711e449e7285e52b27e8f45e98
 module=aurora.core:signal file=src/signal.ixx sha256=5dec8915a30c68fce0e2c287c7fe7cf7941cfa8c2a61b9cc9e43e7f9ca6734af
 module=aurora.core:strings file=src/strings.ixx sha256=a40093380c809c2ad9c4cfc7ae61e21ed756e9c47e1b4d6aa52c337c76e0c42b
 module=aurora.core:system file=src/system.ixx sha256=4c7b44feba1e5798e13f2206fa125258fe9dc8e4a8bafaaebce4917c6c2123eb
