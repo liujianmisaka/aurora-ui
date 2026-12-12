@@ -294,11 +294,12 @@ struct TextRasterCache {
     static constexpr std::size_t kEntryLimit = 768;
     static constexpr std::size_t kByteLimit = 32U * 1024U * 1024U;
 
-    // Start with half the entry budget for streams of one-off strings.
+    // Fit two pages of 200 short labels with room for headers. Smaller
+    // budgets slowed large jumps in the eight-column table benchmark.
     // A miss on a recently evicted key means a larger working set can
     // benefit from the full LRU. Fingerprints affect capacity only: a hit
     // still requires equality of the complete key, including DPI and style.
-    static constexpr std::size_t kInitialLimit = kEntryLimit / 2;
+    static constexpr std::size_t kInitialLimit = 448;
     std::array<std::size_t, kEntryLimit - kInitialLimit> recent{};
     std::size_t recorded = 0;
     std::size_t cursor = 0;

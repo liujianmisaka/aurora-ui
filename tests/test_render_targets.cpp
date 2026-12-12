@@ -275,9 +275,10 @@ TEST_CASE("render.p26.reused_text_survives_streaming_and_theme_changes") {
     Restore restore{app, app->theme()};
     struct Captions final : ui::Widget {
         int first = 0;
+        int count = 400;
         void paintEvent(ui::PaintEvent& e) override {
             auto& p = e.painter();
-            for (int i = 0; i < 480; ++i) {
+            for (int i = 0; i < count; ++i) {
                 const float x = static_cast<float>((i % 20) * 16);
                 const float y = static_cast<float>((i / 20) * 8);
                 p.drawText({x, y, 16, 8}, std::to_string(first + i), ui::Font{"Segoe UI", 6},
@@ -295,6 +296,15 @@ TEST_CASE("render.p26.reused_text_survives_streaming_and_theme_changes") {
     REQUIRE(_dupenv_s(&disabled, &len, "AURORA_NO_PAINT_CACHES") == 0);
     const bool enabled = !disabled;
     std::free(disabled);
+
+    // Two pages of 200 short labels should fit on the first replay,
+    // without first having to miss and expand the budget.
+    REQUIRE(!window.renderToImage(1).isNull());
+    const auto cold = ui::detail::rasterCacheHits();
+    REQUIRE(!window.renderToImage(1).isNull());
+    CHECK_EQ(ui::detail::rasterCacheHits() - cold, enabled ? 401U : 0U);
+
+    captions.count = 480;
     for (float scale : {1.f, 1.5f, 1.75f}) {
         app->setTheme(ui::Theme::light());
         captions.first = 1000;
