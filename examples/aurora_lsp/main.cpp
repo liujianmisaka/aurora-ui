@@ -4,6 +4,10 @@
 // textDocument/completion, shutdown and exit. Diagnostics use
 // aurora::UiLanguageService; this is intentionally dependency-free.
 #include <cstdio>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 #include <iostream>
 #include <string>
 
@@ -358,6 +362,13 @@ int runSelfTest() {
 }
 
 int runStdio() {
+#ifdef _WIN32
+    // LSP uses explicit CRLF delimiters and UTF-8 byte lengths on the wire.
+    if (_setmode(_fileno(stdin), _O_BINARY) == -1 ||
+        _setmode(_fileno(stdout), _O_BINARY) == -1) {
+        return 1;
+    }
+#endif
     std::unordered_map<std::string, std::string> documents;
     std::string line;
     while (std::getline(std::cin, line)) {

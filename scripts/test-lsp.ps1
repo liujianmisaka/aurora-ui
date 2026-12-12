@@ -26,6 +26,8 @@ $requests = @(
     ('{"jsonrpc":"2.0","id":4,"method":"textDocument/formatting","params":{"textDocument":{"uri":"' + $uri + '"},"options":{}}}'),
     ('{"jsonrpc":"2.0","id":5,"method":"textDocument/definition","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":0,"character":0}}}'),
     ('{"jsonrpc":"2.0","id":6,"method":"textDocument/completion","params":{"textDocument":{"uri":"' + $uri + '"},"position":{"line":1,"character":8}}}'),
+    '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///valid.aurora.ui","text":"panel\n  label text=\"你好 World\"\n  button variant=primary\n  slider value=@{progress}\nend\n"}}}',
+    '{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///invalid.aurora.ui","text":"slider value=12no"}}}',
     '{"jsonrpc":"2.0","id":7,"method":"shutdown","params":{}}',
     '{"jsonrpc":"2.0","method":"exit","params":{}}'
 )
@@ -38,10 +40,12 @@ $start.RedirectStandardInput = $true
 $start.RedirectStandardOutput = $true
 $start.RedirectStandardError = $true
 $start.CreateNoWindow = $true
+$start.StandardInputEncoding = [Text.UTF8Encoding]::new($false)
+$start.StandardOutputEncoding = [Text.UTF8Encoding]::new($false, $true)
 $process = [System.Diagnostics.Process]::Start($start)
 $process.StandardInput.Write($payload)
 $process.StandardInput.Close()
-$output = $process.StandardOutput.ReadToEnd()
+$read = $process.StandardOutput.ReadToEndAsync()
 $process.WaitForExit(15000) | Out-Null
 if (-not $process.HasExited) {
     $process.Kill()
@@ -50,12 +54,30 @@ if (-not $process.HasExited) {
 if ($process.ExitCode -ne 0) {
     throw "aurora_lsp exit code $($process.ExitCode)"
 }
+$output = $read.GetAwaiter().GetResult()
+# Check the actual wire format. A substring smoke check misses CR-CR-LF on Windows.
+$notifications = @{}
+$frames = 0
+foreach ($frame in ($output -csplit '(?=Content-Length: )')) {
+    if (!$frame) { continue }
+    if ($frame -cnotmatch '(?s)\AContent-Length: ([0-9]+)\r\n\r\n(.+)\z') {
+        throw "Invalid LSP header or CRLF separator"
+    }
+    $json = $Matches[2]
+    if ([Text.Encoding]::UTF8.GetByteCount($json) -ne [int]$Matches[1]) { throw "Invalid LSP byte count" }
+    $message = $json | ConvertFrom-Json -AsHashtable
+    if ($message.method -eq 'textDocument/publishDiagnostics') {
+        $notifications[$message.params.uri] = $message.params.diagnostics.Count
+    }
+    ++$frames
+}
+if ($frames -ne 10 -or $notifications['file:///valid.aurora.ui'] -ne 0 -or
+    $notifications['file:///invalid.aurora.ui'] -ne 1) {
+    throw "Unexpected LSP frames or diagnostics ($frames frames)"
+}
 foreach ($needle in @("hoverProvider", "completionProvider", "text=", '"detail":"panel"', "newText", '"uri":"file:///aurora-lsp-test.aurora.ui"')) {
     if (-not $output.Contains($needle)) {
         throw "LSP response missing '$needle'`n$output"
     }
 }
 Write-Host "aurora_lsp stdio smoke ok"
-
-
-
