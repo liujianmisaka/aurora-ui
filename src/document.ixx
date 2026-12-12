@@ -64,6 +64,7 @@ private:
     TextArea* editor_ = nullptr;
     Label* title_ = nullptr;
     bool syncing_ = false;
+    ScopedConnection document_changed_;
 };
 
 // Multi-document host: tab strip + one DocumentView per tab.

@@ -139,3 +139,21 @@ TEST_CASE("i18n.textbox_placeholder") {
     CHECK_EQ(box.placeholder(), std::string("请输入"));
     ui::translator().setLanguage("en");
 }
+
+TEST_CASE("i18n.p18.tab_keys_follow_pages") {
+    auto& catalog = ui::translator();
+    const std::string original(catalog.language());
+    catalog.addCatalog("tabs", {{"one", "First"}, {"two", "Second"}});
+    ui::TabView tabs;
+    tabs.addTabKey("one", std::make_unique<ui::Panel>());
+    tabs.addTabKey("two", std::make_unique<ui::Panel>());
+    CHECK(tabs.removeTab(0));
+    catalog.setLanguage("tabs");
+    tabs.retranslate();
+    CHECK_EQ(tabs.tabTitle(0), std::string_view("Second"));
+    tabs.clearTabs();
+    tabs.addTab("literal", std::make_unique<ui::Panel>());
+    tabs.retranslate();
+    CHECK_EQ(tabs.tabTitle(0), std::string_view("literal"));
+    catalog.setLanguage(original);
+}

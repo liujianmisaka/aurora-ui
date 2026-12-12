@@ -158,3 +158,49 @@ TEST_CASE("text_area.auto_rtl_direction") {
     CHECK(caret.x > 150.0f);
     REQUIRE(!window.renderToImage(1.0f).isNull());
 }
+
+TEST_CASE("text_area.p18.replace_newlines_as_one_edit") {
+    for (const auto* separator : {"\n", "\r\n"}) {
+        ui::TextArea area("a,b\nc,d");
+        CHECK_EQ(area.replaceAll(",", separator), 2);
+        CHECK_EQ(area.text(), std::string("a\nb\nc\nd"));
+        CHECK_EQ(area.lineCount(), 4);
+        area.setCursorPosition(3, 1);
+        CHECK_EQ(area.cursorLine(), 3);
+        area.undo();
+        CHECK_EQ(area.text(), std::string("a,b\nc,d"));
+        CHECK(!area.canUndo());
+        area.redo();
+        CHECK_EQ(area.lineCount(), 4);
+    }
+}
+
+TEST_CASE("text_area.p18.cluster_navigation_deletion_and_mouse") {
+    ui::Window window(makeOptions());
+    auto& area = window.content().emplaceChild<ui::TextArea>();
+    area.setGeometry({0, 0, 320, 140});
+    area.setFocus();
+    for (const std::string cluster : {"e\xcc\x81", "e\xcc\x81\xcc\x80",
+                                      "\xf0\x9f\x98\x80", "\xf0\x9f\x98\x80\xcc\x81"}) {
+        const int end = static_cast<int>(ui::utf8ToWide(cluster).size());
+        area.setText(cluster + "!");
+        area.setCursorPosition(0, end);
+        window.dispatchKeyPress(ui::Key::Left);
+        CHECK_EQ(area.cursorColumn(), 0);
+        window.dispatchKeyPress(ui::Key::Right);
+        CHECK_EQ(area.cursorColumn(), end);
+        window.dispatchKeyPress(ui::Key::Backspace);
+        CHECK_EQ(area.text(), std::string("!"));
+        area.undo();
+        area.setCursorPosition(0, 0);
+        window.dispatchKeyPress(ui::Key::Delete);
+        CHECK_EQ(area.text(), std::string("!"));
+        area.setText(cluster);
+        for (int x = 6; x <= 44; x += 2) {
+            const ui::Point at{static_cast<float>(x), 15};
+            window.dispatchMousePress(at);
+            window.dispatchMouseRelease(at);
+            CHECK(area.cursorColumn() == 0 || area.cursorColumn() == end);
+        }
+    }
+}

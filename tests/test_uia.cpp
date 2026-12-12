@@ -14,7 +14,7 @@ import aurora;
 
 // UIA smoke: the native window responds to WM_GETOBJECT and exposes at least a
 // window element plus its content fragment. If the UIA client is unavailable
-// (minimal CI image), the test degrades to a WM_GETOBJECT check.
+// (minimal CI image), the test must report an explicit skip.
 
 namespace {
 
@@ -95,7 +95,7 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
     const HRESULT create_result = ::CoCreateInstance(
         CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&automation));
     if (FAILED(create_result) || automation == nullptr) {
-        return;
+        SKIP_TEST("UI Automation unavailable");
     }
 
     IUIAutomationElement* root = nullptr;
@@ -260,11 +260,12 @@ TEST_CASE("uia.scroll_view_pattern") {
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_PPV_ARGS(&automation))) ||
         automation == nullptr) {
-        return;
+        SKIP_TEST("UI Automation unavailable");
     }
     IUIAutomationElement* root = nullptr;
-    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
-        root != nullptr) {
+    REQUIRE(SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)));
+    REQUIRE(root != nullptr);
+    {
         IUIAutomationTreeWalker* walker = nullptr;
         (void)automation->get_RawViewWalker(&walker);
         IUIAutomationElement* element =
@@ -314,11 +315,12 @@ TEST_CASE("uia.list_box_selection_pattern") {
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_PPV_ARGS(&automation))) ||
         automation == nullptr) {
-        return;
+        SKIP_TEST("UI Automation unavailable");
     }
     IUIAutomationElement* root = nullptr;
-    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
-        root != nullptr) {
+    REQUIRE(SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)));
+    REQUIRE(root != nullptr);
+    {
         VARIANT name_value;
         ::VariantInit(&name_value);
         name_value.vt = VT_BSTR;
@@ -423,11 +425,12 @@ TEST_CASE("uia.table_view_selection_pattern") {
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_PPV_ARGS(&automation))) ||
         automation == nullptr) {
-        return;
+        SKIP_TEST("UI Automation unavailable");
     }
     IUIAutomationElement* root = nullptr;
-    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
-        root != nullptr) {
+    REQUIRE(SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)));
+    REQUIRE(root != nullptr);
+    {
         IUIAutomationElement* element = findByName(automation, root, L"Accessible table");
         CHECK(element != nullptr);
         if (element != nullptr) {
@@ -485,11 +488,12 @@ TEST_CASE("uia.property_toast_dock_types") {
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_PPV_ARGS(&automation))) ||
         automation == nullptr) {
-        return;
+        SKIP_TEST("UI Automation unavailable");
     }
     IUIAutomationElement* root = nullptr;
-    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
-        root != nullptr) {
+    REQUIRE(SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)));
+    REQUIRE(root != nullptr);
+    {
         const auto check_type = [&](const wchar_t* name, CONTROLTYPEID expected) {
             IUIAutomationElement* element = findByName(automation, root, name);
             CHECK(element != nullptr);
@@ -521,11 +525,12 @@ TEST_CASE("uia.tree_view_selection_and_expand") {
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_PPV_ARGS(&automation))) ||
         automation == nullptr) {
-        return;
+        SKIP_TEST("UI Automation unavailable");
     }
     IUIAutomationElement* root = nullptr;
-    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
-        root != nullptr) {
+    REQUIRE(SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)));
+    REQUIRE(root != nullptr);
+    {
         IUIAutomationElement* element = findByName(automation, root, L"Accessible tree");
         CHECK(element != nullptr);
         if (element != nullptr) {
@@ -609,11 +614,12 @@ TEST_CASE("uia.table_and_grid_pattern") {
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_PPV_ARGS(&automation))) ||
         automation == nullptr) {
-        return;
+        SKIP_TEST("UI Automation unavailable");
     }
     IUIAutomationElement* root = nullptr;
-    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
-        root != nullptr) {
+    REQUIRE(SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)));
+    REQUIRE(root != nullptr);
+    {
         IUIAutomationElement* element = findByName(automation, root, L"Grid table");
         CHECK(element != nullptr);
         if (element != nullptr) {
@@ -674,11 +680,12 @@ TEST_CASE("uia.text_pattern_document_range") {
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_PPV_ARGS(&automation))) ||
         automation == nullptr) {
-        return;
+        SKIP_TEST("UI Automation unavailable");
     }
     IUIAutomationElement* root = nullptr;
-    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
-        root != nullptr) {
+    REQUIRE(SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)));
+    REQUIRE(root != nullptr);
+    {
         IUIAutomationElement* edit = findByName(automation, root, L"Text editor");
         CHECK(edit != nullptr);
         if (edit != nullptr) {
@@ -780,11 +787,12 @@ TEST_CASE("uia.screen_reader_audit") {
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_PPV_ARGS(&automation))) ||
         automation == nullptr) {
-        return;
+        SKIP_TEST("UI Automation unavailable");
     }
     IUIAutomationElement* root = nullptr;
-    if (SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) &&
-        root != nullptr) {
+    REQUIRE(SUCCEEDED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)));
+    REQUIRE(root != nullptr);
+    {
         const auto has_pattern = [&](const wchar_t* name, PATTERNID pattern,
                                      REFIID iid) -> bool {
             IUIAutomationElement* element = findByName(automation, root, name);
@@ -815,4 +823,126 @@ TEST_CASE("uia.screen_reader_audit") {
     automation->Release();
 }
 
+TEST_CASE("uia.p18.detached_subtree_invalidates_element_and_pattern") {
+    IUIAutomation* client = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&client)))) {
+        SKIP_TEST("UI Automation unavailable");
+    }
+    for (int mode = 0; mode < 3; ++mode) {
+        auto window = std::make_unique<ui::Window>(makeOptions());
+        auto& panel = window->content().emplaceChild<ui::Panel>();
+        panel.setGeometry({0, 0, 200, 100});
+        auto& button = panel.emplaceChild<ui::Button>("old");
+        button.setGeometry({5, 5, 120, 36});
+        button.setName("old button");
+        button.setFocus();
+        IUIAutomationElement* root = nullptr;
+        REQUIRE(SUCCEEDED(client->ElementFromHandle(static_cast<HWND>(window->nativeHandle()), &root)));
+        IUIAutomationElement* element = findByName(client, root, L"old button");
+        REQUIRE(element != nullptr);
+        IUIAutomationInvokePattern* invoke = nullptr;
+        REQUIRE(SUCCEEDED(element->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&invoke))));
+        REQUIRE(invoke != nullptr);
+        std::unique_ptr<ui::Widget> detached;
+        if (mode == 0) {
+            detached = window->content().takeChild(panel);
+        } else if (mode == 1) {
+            window->setContent(std::make_unique<ui::Panel>());
+        } else {
+            window.reset();
+        }
+        BSTR name = nullptr;
+        const HRESULT result = element->get_CurrentName(&name);
+        ::SysFreeString(name);
+        REQUIRE(result == UIA_E_ELEMENTNOTAVAILABLE);
+        CHECK(invoke->Invoke() == UIA_E_ELEMENTNOTAVAILABLE);
+        if (window) {
+            CHECK(window->focusWidget() == nullptr);
+            auto& replacement = window->content().emplaceChild<ui::Button>("new");
+            replacement.setName("replacement");
+            replacement.setGeometry({5, 5, 120, 36});
+            auto* fresh = findByName(client, root, L"replacement");
+            REQUIRE(fresh != nullptr);
+            fresh->Release();
+        }
+        invoke->Release();
+        element->Release();
+        root->Release();
+    }
+    client->Release();
+}
 
+TEST_CASE("uia.p18.property_values_and_toast_invoke") {
+    ui::Window window(makeOptions());
+    auto& grid = window.content().emplaceChild<ui::PropertyGrid>();
+    grid.setGeometry({0, 0, 300, 150});
+    grid.setName("Properties");
+    grid.setProperties({{"General", "Name", "Aurora", "name"},
+                        {"General", "Id", "10", "id", true}});
+    auto& toast = window.content().emplaceChild<ui::Toast>("Saved", std::chrono::milliseconds{0});
+    toast.setActionText("Undo");
+    toast.setGeometry({0, 160, 280, 60});
+    int invoked = 0;
+    auto action = toast.actionTriggered.connect([&] { ++invoked; });
+    toast.present();
+    IUIAutomation* client = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&client))) || !client) {
+        SKIP_TEST("UI Automation unavailable");
+    }
+    IUIAutomationElement* root = nullptr;
+    REQUIRE(SUCCEEDED(client->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)));
+    REQUIRE(root != nullptr);
+    IUIAutomationElement* properties = findByName(client, root, L"Properties");
+    REQUIRE(properties != nullptr);
+    IUIAutomationGridPattern* pattern = nullptr;
+    REQUIRE(SUCCEEDED(properties->GetCurrentPatternAs(UIA_GridPatternId, IID_PPV_ARGS(&pattern))));
+    REQUIRE(pattern != nullptr);
+    int rows = 0, columns = 0;
+    CHECK(SUCCEEDED(pattern->get_CurrentRowCount(&rows)) && rows == 2);
+    CHECK(SUCCEEDED(pattern->get_CurrentColumnCount(&columns)) && columns == 2);
+    for (int row : {0, 1}) {
+        IUIAutomationElement* cell = nullptr;
+        REQUIRE(SUCCEEDED(pattern->GetItem(row, 1, &cell)) && cell);
+        IUIAutomationValuePattern* value = nullptr;
+        REQUIRE(SUCCEEDED(cell->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value))) && value);
+        BOOL locked = FALSE;
+        CHECK(SUCCEEDED(value->get_CurrentIsReadOnly(&locked)) && (locked != FALSE) == (row == 1));
+        BSTR old = nullptr;
+        REQUIRE(SUCCEEDED(value->get_CurrentValue(&old)) && old);
+        CHECK(std::wstring_view(old) == (row == 0 ? L"Aurora" : L"10"));
+        ::SysFreeString(old);
+        BSTR next = ::SysAllocString(L"New");
+        CHECK(SUCCEEDED(value->SetValue(next)) == (row == 0));
+        ::SysFreeString(next);
+        if (row == 0) CHECK_EQ(grid.value("name"), "New");
+        if (row == 1) {
+            grid.setProperties({{"General", "Name", "New", "name"},
+                                {"General", "Replacement", "safe", "replacement"}});
+            BSTR wrong = ::SysAllocString(L"wrong row");
+            CHECK(FAILED(value->SetValue(wrong)));
+            ::SysFreeString(wrong);
+            CHECK_EQ(grid.value("replacement"), "safe");
+        }
+        value->Release();
+        cell->Release();
+    }
+    CHECK_EQ(grid.value("name"), "New");
+    pattern->Release();
+    properties->Release();
+    IUIAutomationElement* button = findByName(client, root, L"Undo");
+    REQUIRE(button != nullptr);
+    CONTROLTYPEID type = 0;
+    CHECK(SUCCEEDED(button->get_CurrentControlType(&type)) && type == UIA_ButtonControlTypeId);
+    IUIAutomationInvokePattern* invoke = nullptr;
+    REQUIRE(SUCCEEDED(button->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&invoke))) && invoke);
+    CHECK(SUCCEEDED(invoke->Invoke()));
+    CHECK(!toast.isPresented());
+    (void)invoke->Invoke();
+    CHECK_EQ(invoked, 1);
+    invoke->Release();
+    button->Release();
+    root->Release();
+    client->Release();
+}

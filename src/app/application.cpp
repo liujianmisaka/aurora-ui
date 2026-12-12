@@ -23,6 +23,22 @@ namespace {
 Application* g_instance = nullptr;
 constexpr UINT kPostedTaskMessage = WM_APP + 1;
 
+// One queue per Application. Late posts cannot reach a replacement singleton.
+struct PostedQueue {
+    std::mutex mutex;
+    std::deque<std::move_only_function<void()>> tasks;
+    const DWORD thread = ::GetCurrentThreadId();
+    bool closed = false;
+
+    void push(std::move_only_function<void()> task) {
+        const std::lock_guard lock(mutex);
+        if (!closed && task) {
+            tasks.push_back(std::move(task));
+            ::PostThreadMessageW(thread, kPostedTaskMessage, 0, 0);
+        }
+    }
+};
+
 [[nodiscard]] Theme systemTheme() {
     HIGHCONTRASTW high_contrast{};
     high_contrast.cbSize = sizeof(high_contrast);
@@ -41,9 +57,7 @@ struct Application::Impl {
     bool quit_on_last_window_closed = true;
     Theme theme;
     std::vector<Window*> windows;
-    std::deque<std::move_only_function<void()>> posted_tasks;
-    std::mutex posted_mutex;
-    DWORD ui_thread = 0;
+    std::shared_ptr<PostedQueue> queue = std::make_shared<PostedQueue>();
     ULONG_PTR gdiplus_token = 0;
     bool gdiplus_started = false;
     bool com_initialized = false;
@@ -57,7 +71,6 @@ Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
         throw std::runtime_error("aurora::Application: only one Application instance may exist at a time");
     }
     impl_->name = std::move(name);
-    impl_->ui_thread = ::GetCurrentThreadId();
     impl_->theme = systemTheme();
 
     // Per-monitor v2 DPI awareness. Fails when awareness was already set (e.g.
@@ -101,8 +114,10 @@ Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
     impl_->animation_timer.timeout.connect([] { tickAnimations(std::chrono::milliseconds{16}); });
     impl_->animation_timer.start(std::chrono::milliseconds{16});
     g_instance = this;
-    setUiTaskDispatcher([this](UiTask task) {
-        post(std::move_only_function<void()>(std::move(task)));
+    setUiTaskDispatcher([queue = std::weak_ptr(impl_->queue)](UiTask task) {
+        if (auto target = queue.lock()) {
+            target->push(std::move(task));
+        }
     });
 }
 
@@ -110,7 +125,16 @@ Application::~Application() {
     if (!impl_) {
         return;
     }
-    setUiTaskDispatcher({});
+    {
+        // Release captures on the UI thread, outside the lock and before GDI+ teardown.
+        std::deque<std::move_only_function<void()>> pending;
+        {
+            const std::lock_guard lock(impl_->queue->mutex);
+            impl_->queue->closed = true;
+            pending.swap(impl_->queue->tasks);
+        }
+        setUiTaskDispatcher({});
+    }
     if (!impl_->windows.empty()) {
         std::cerr << "aurora::Application: destroying Application while Window instances are still alive\n";
         impl_->windows.clear();
@@ -169,14 +193,7 @@ int Application::run() {
 }
 
 void Application::post(std::move_only_function<void()> task) {
-    if (!task) {
-        return;
-    }
-    {
-        const std::lock_guard lock(impl_->posted_mutex);
-        impl_->posted_tasks.push_back(std::move(task));
-    }
-    ::PostThreadMessageW(impl_->ui_thread, kPostedTaskMessage, 0, 0);
+    impl_->queue->push(std::move(task));
 }
 
 void Application::processPostedTasks() {
@@ -184,8 +201,8 @@ void Application::processPostedTasks() {
     // and may destroy widgets/windows safely because we are not in their stack.
     std::deque<std::move_only_function<void()>> tasks;
     {
-        const std::lock_guard lock(impl_->posted_mutex);
-        tasks.swap(impl_->posted_tasks);
+        const std::lock_guard lock(impl_->queue->mutex);
+        tasks.swap(impl_->queue->tasks);
     }
     for (auto& task : tasks) {
         if (task) {

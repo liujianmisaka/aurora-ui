@@ -8,6 +8,8 @@ module aurora.ui;
 import std;
 import :internal;
 
+#include "atomic_save.inc"
+
 namespace aurora {
 
 namespace {
@@ -54,13 +56,8 @@ Status Document::save() {
 }
 
 Status Document::saveAs(std::filesystem::path path) {
-    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
-    if (!stream) {
-        return std::unexpected(Error::make(ErrorCode::Io, "cannot open document for writing"));
-    }
-    stream.write(content_.data(), static_cast<std::streamsize>(content_.size()));
-    if (!stream) {
-        return std::unexpected(Error::make(ErrorCode::Io, "cannot write document"));
+    if (auto result = saveAtomically(path, content_); !result) {
+        return result;
     }
     file_path_ = std::move(path);
     modified_ = false;
@@ -105,26 +102,25 @@ DocumentView::DocumentView(std::shared_ptr<Document> document) : Widget("Documen
 DocumentView::~DocumentView() = default;
 
 void DocumentView::setDocument(std::shared_ptr<Document> document) {
+    document_changed_.disconnect();
+    const bool switched = document_ != document;
     document_ = std::move(document);
+    if (document_) {
+        document_changed_ = document_->changed.connect([this] { syncFromDocument(); });
+    }
+    // Switching documents must reset undo history even for identical contents.
+    if (switched) {
+        syncing_ = true;
+        editor_->setText(document_ ? document_->content() : std::string{});
+        syncing_ = false;
+    }
     syncFromDocument();
 }
 
 void DocumentView::syncFromDocument() {
-    if (document_ == nullptr) {
-        if (title_ != nullptr) {
-            title_->setText("Untitled");
-        }
-        if (editor_ != nullptr) {
-            syncing_ = true;
-            editor_->setText({});
-            syncing_ = false;
-        }
-        return;
-    }
-    if (title_ != nullptr) {
-        title_->setText(document_->title() + (document_->isModified() ? " *" : ""));
-    }
-    if (editor_ != nullptr) {
+    title_->setText(document_ ? document_->title() + (document_->isModified() ? " *" : "")
+                             : "Untitled");
+    if (!syncing_ && document_ && editor_->text() != document_->content()) {
         syncing_ = true;
         editor_->setText(document_->content());
         syncing_ = false;
@@ -177,18 +173,28 @@ void DocumentHost::removeDocument(int index) {
     if (index < 0 || index >= static_cast<int>(documents_.size())) {
         return;
     }
+    DocumentView* removed = documents_[static_cast<std::size_t>(index)];
+    const int old_current = current_;
     documents_.erase(documents_.begin() + index);
-    current_ = std::clamp(current_, 0, std::max(0, static_cast<int>(documents_.size()) - 1));
-    if (documents_.empty()) {
-        current_ = -1;
-    }
+    current_ = index < current_ ? current_ - 1
+                               : std::min(current_, static_cast<int>(documents_.size()) - 1);
+    removeChild(*removed);
     updateVisibility();
+    if (index <= old_current) {
+        currentChanged.emit(current_);
+    }
 }
 
 void DocumentHost::clearDocuments() {
-    documents_.clear();
+    if (documents_.empty()) {
+        return;
+    }
     current_ = -1;
+    for (DocumentView* view : std::exchange(documents_, {})) {
+        removeChild(*view);
+    }
     update();
+    currentChanged.emit(-1);
 }
 
 DocumentView* DocumentHost::documentAt(int index) const {

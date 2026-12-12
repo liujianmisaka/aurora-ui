@@ -3,6 +3,7 @@
 # These are built for development, visual review and smoke tests, but they are
 # not part of the installed library package and not part of library-gate.ps1.
 aurora_add_gui_example(gallery apps/gallery/main.cpp)
+target_compile_definitions(gallery PRIVATE AURORA_GALLERY_VERSION="${AURORA_VERSION_STRING}")
 aurora_add_gui_example(sticky_notes apps/sticky_notes/main.cpp)
 aurora_add_console_example(designer_preview apps/designer_preview/main.cpp)
 aurora_add_console_example(designer_editor apps/designer_editor/main.cpp)

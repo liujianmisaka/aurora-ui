@@ -1,4 +1,4 @@
-# 09 · Aurora UI 与 Qt / MFC 差距（P17 库定位）
+# 09 · Aurora UI 与 Qt / MFC 差距（P18 稳定性与发布）
 
 > 本文替代 P4 时代的旧版差距快照。当前架构与能力以 [README](../README.md)、[docs/01](01-架构与设计.md)、[docs/40](archive/40-P10-验收报告.md)、[docs/53](53-P15-验收报告.md)、[docs/54](54-P17-库生产化计划.md) 为准。
 >
@@ -29,7 +29,7 @@
 - 文本/IME/Undo/Redo/基础 BiDi；
 - UIA provider 与 audit 工具；
 - network/data/media/com/webview 可选模块；
-- 296 用例 / 2,509 checks、CTest 18/18、release gate；
+- [P18](61-P18-稳定性与发布可靠性计划.md) 覆盖退出、文档、嵌套子树、模型刷新及文本边界，测试数字由当次报告提供。
 - 静态/组件 consumer、CMake package、SBOM、文档门禁。
 
 ## 3. 主要差距
@@ -41,16 +41,19 @@
 3. 无跨平台工具链/IDE/生态；
 4. 无 Qt 级设计器与商业支持；
 5. 无完整 GPU 合成器/RHI；
-6. 1.0 才刚建立 API/ABI 契约，长期兼容历史短；
+6. 0.7.x 提供同 MINOR 源码兼容与独立 C ABI v2，长期兼容历史短。
 7. shared DLL 完整 C++ module 导出未解决。
 
 ### 3.2 控件与产品能力
 
-- PropertyGrid、DockPanel、图表、托盘、Toast、Wizard；
-- 成熟 DataGrid/树表（分组、冻结、列拖拽、代理组合）；
-- 富文本块级文档模型、查找替换、复杂脚本整形；
-- 媒体/PDF/图片编辑器级 UI；
-- 完整打印分页/打印机选择。
+| 已实现 | 仍需补齐 |
+|---|---|
+| PropertyGrid 文本、布尔、选项、只读与 UIA 编辑 | 自定义编辑器、校验和复杂属性模型 |
+| DockContainer 固定停靠、TabView、文档多视图和安全保存 | 浮动、停靠布局恢复、复杂工作区管理 |
+| TableView 筛选、分页、编辑和可见区域渲染 | 分组、冻结列和复杂代理组合 |
+| TextArea 查找替换、代理对和组合符处理、基础富文本 | 完整 Unicode 字素和双向文本、块级文档、TextBox 查找替换 |
+| Chart 折线和柱形、Wizard、TrayIcon、Toast 操作 | 复杂图表、通知队列、完整工作流与系统集成 |
+| 可选媒体、打印及预览 | 设备矩阵、编辑器级工具、复杂打印分页 |
 
 ### 3.3 无障碍与实机验证
 
@@ -93,13 +96,6 @@
 
 优先级：
 
-1. 库生产化（P17）：API/包/consumer/文档/支持矩阵；
-2. shared DLL 导出或明确静态-only；
-3. 控件矩阵（PropertyGrid/Dock/Chart/Tray）；
-4. 文本与模型层深化；
-5. 设计器/工具链；
-6. GPU/文本缓存；
-7. 屏幕阅读器与实机矩阵。
-
-
-
+1. 扩展读屏、混合 DPI、多 GPU 及 Windows 实机验收。
+2. 深化文本、模型、停靠和属性编辑，补齐复杂业务场景。
+3. 改进设计器、部署和性能诊断。C++ DLL 与 GPU 合成器另行评估。

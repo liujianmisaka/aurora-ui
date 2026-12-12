@@ -9,6 +9,8 @@ module aurora.network;
 import std;
 import aurora.core;
 
+#include "../detail/ui_dispatch.inc"
+
 namespace aurora {
 
 struct HttpRequestHandle::State {
@@ -49,7 +51,8 @@ std::optional<Result<HttpResponse>> HttpRequestHandle::result() const {
 std::shared_ptr<HttpRequestHandle> HttpClient::sendAsync(HttpRequest request) {
     auto handle = std::shared_ptr<HttpRequestHandle>(new HttpRequestHandle());
     const std::shared_ptr<HttpRequestHandle::State> state = handle->state_;
-    std::thread([state, request = std::move(request), handle]() mutable {
+    std::thread([state, request = std::move(request), handle,
+                 dispatch = detail::captureUiDispatcher()]() mutable {
         Result<HttpResponse> response = [&]() -> Result<HttpResponse> {
             if (state->cancelled.load()) {
                 return std::unexpected(Error::make(ErrorCode::InvalidArgument, "request cancelled"));
@@ -70,7 +73,9 @@ std::shared_ptr<HttpRequestHandle> HttpClient::sendAsync(HttpRequest request) {
                 handle->completed.emit(response);
             }
         };
-        if (!postToUiThread(deliver)) {
+        if (dispatch) {
+            dispatch(deliver);
+        } else {
             deliver();
         }
         state->ready.notify_all();

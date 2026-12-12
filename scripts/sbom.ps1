@@ -1,13 +1,25 @@
 # Generates a lightweight SBOM/dependency inventory for Aurora UI.
 param(
     [string]$Output = "build/aurora-sbom.json",
-    [string]$Version = "0.5.0"
+    [string]$Version,
+    [string]$BuildDir = "build/msvc-release"
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 
+$expected = & "$PSScriptRoot/release-version.ps1"
+if (!$Version) { $Version = $expected }
+if ($Version -cne $expected) { throw "SBOM version mismatch: $Version, expected $expected" }
+$optional = @()
+if ((Test-Path "$BuildDir/AuroraConfig.cmake") -and
+    (Select-String "$BuildDir/AuroraConfig.cmake" -Pattern 'set\(Aurora_WEBVIEW2_ENABLED ON\)')) {
+    $dll = Get-Item "$BuildDir/bin/WebView2Loader.dll"
+    $optional += @{ name = "WebView2 SDK"; type = "build-dependency"; version = $dll.VersionInfo.FileVersion }
+    $optional += @{ name = "WebView2Loader.dll"; type = "runtime-dependency"; optional = $true
+        version = $dll.VersionInfo.FileVersion; sha256 = (Get-FileHash $dll.FullName).Hash }
+}
 $sbom = [ordered]@{
     schema = "aurora-sbom/1"
     package = "aurora-ui"
@@ -15,13 +27,11 @@ $sbom = [ordered]@{
     generatedAt = (Get-Date -Format o)
     components = @(
         @{ name = "Aurora UI modules"; type = "first-party"; version = $Version },
-        @{ name = "WebView2 SDK (optional)"; type = "build-dependency"; version = "1.0.3719.77" },
-        @{ name = "WebView2Loader.dll"; type = "runtime-dependency"; optional = $true },
         @{ name = "Windows SDK"; type = "toolchain" },
         @{ name = "MSVC"; type = "toolchain" },
         @{ name = "CMake"; type = "build-tool" },
         @{ name = "Ninja"; type = "build-tool" }
-    )
+    ) + $optional
     systemDependencies = @(
         @{ name = "WinHTTP"; component = "winhttp.dll" },
         @{ name = "Direct2D"; component = "d2d1.dll" },

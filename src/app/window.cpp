@@ -552,14 +552,7 @@ void Window::setContent(std::unique_ptr<Widget> new_content) {
         throw std::invalid_argument("aurora::Window::setContent: content widget must be a root widget");
     }
     if (impl_->content) {
-        // Drop all references into the old tree before it is detached and
-        // destroyed, otherwise hover/focus/capture pointers would dangle.
-        impl_->hover_widget = nullptr;
-        impl_->focus_widget = nullptr;
-        impl_->capture_widget = nullptr;
-        if (impl_->hwnd != nullptr && ::GetCapture() == impl_->hwnd) {
-            ::ReleaseCapture();
-        }
+        widgetBeingDestroyed(*impl_->content);
         impl_->content->detachFromWindow();
     }
     impl_->content = std::move(new_content);
@@ -1445,7 +1438,12 @@ void Window::widgetDisabled(Widget& widget) {
 }
 
 void Window::widgetBeingDestroyed(Widget& widget) {
-    detail::invalidateWidgetUiaProvider(this, &widget);
+    if (impl_->uia_provider != nullptr) {
+        widget.forEachPreorder([this](Widget& item) {
+            item.uia_attachment_.reset();
+            detail::invalidateWidgetUiaProvider(this, &item);
+        });
+    }
     const auto refers_to_widget = [&widget](const Widget* candidate) {
         return candidate != nullptr && (candidate == &widget || widget.isAncestorOf(*candidate));
     };
@@ -1751,6 +1749,9 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
             break;
         case WM_DESTROY: {
             if (impl_->uia_provider != nullptr) {
+                if (impl_->content) {
+                    widgetBeingDestroyed(*impl_->content);
+                }
                 detail::disconnectWindowUiaProvider(impl_->uia_provider);
                 impl_->uia_provider = nullptr;
             }

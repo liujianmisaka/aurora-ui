@@ -1128,6 +1128,7 @@ protected:
     void keyPressEvent(KeyEvent& event) override;
 
 private:
+    friend struct detail::WindowPrivate;
     [[nodiscard]] int rowAt(Point point) const;
     [[nodiscard]] Rect rowRect(int item_index) const;
     [[nodiscard]] int nextSelected(int direction) const;
@@ -1478,6 +1479,7 @@ private:
     struct Tab {
         std::string title;
         Widget* page = nullptr;
+        std::string translation_key;
     };
 
     // Recomputes the cached tab rectangles for the current geometry/alignment.
@@ -1491,7 +1493,6 @@ private:
     [[nodiscard]] Rect pageRect() const;
 
     std::vector<Tab> tabs_;
-    std::vector<std::string> tab_keys_;
     int current_index_ = -1;
     int hover_index_ = -1;
     Align alignment_ = Align::Start;
@@ -1544,6 +1545,9 @@ public:
 protected:
     void mousePressEvent(MouseEvent& event) override;
 
+    void mouseReleaseEvent(MouseEvent& event) override;
+    void keyPressEvent(KeyEvent& event) override;
+
 private:
     [[nodiscard]] Rect actionRect() const noexcept;
     [[nodiscard]] bool hasAction() const noexcept { return !action_text_.empty(); }
@@ -1553,7 +1557,7 @@ private:
     std::string action_text_;
     std::chrono::milliseconds duration_{4000};
     bool presented_ = false;
-    bool dismiss_emitted_ = false;
+    bool activating_ = false;
     Timer timer_;
     Connection timer_connection_;
 };

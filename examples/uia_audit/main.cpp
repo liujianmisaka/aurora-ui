@@ -9,6 +9,7 @@
 #include <objbase.h>
 #include <oleauto.h>
 #include <uiautomation.h>
+#include <wrl/client.h>
 
 import std;
 import aurora;
@@ -208,13 +209,43 @@ void report(AuditResult& result, const char* label, bool ok) {
     std::printf("[%s] %s\n", ok ? " OK " : "FAIL", label);
 }
 
-int runAudit(aurora::Window& window) {
+bool propertyInteraction(IUIAutomation* client, IUIAutomationElement* root,
+                         aurora::PropertyGrid& grid) {
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IUIAutomationElement> element, cell;
+    element.Attach(findElementByName(client, root, L"Audit properties"));
+    ComPtr<IUIAutomationGridPattern> pattern;
+    ComPtr<IUIAutomationValuePattern> value;
+    if (!element || FAILED(element->GetCurrentPatternAs(UIA_GridPatternId, IID_PPV_ARGS(&pattern))) ||
+        !pattern || FAILED(pattern->GetItem(0, 1, &cell)) || !cell ||
+        FAILED(cell->GetCurrentPatternAs(UIA_ValuePatternId, IID_PPV_ARGS(&value))) || !value) {
+        return false;
+    }
+    BSTR current = nullptr;
+    const bool read = SUCCEEDED(value->get_CurrentValue(&current)) && current &&
+                      std::wstring_view(current) == L"Original";
+    ::SysFreeString(current);
+    BSTR next = ::SysAllocString(L"Edited");
+    const bool edited = next && SUCCEEDED(value->SetValue(next)) && grid.value("name") == "Edited";
+    ::SysFreeString(next);
+    return read && edited;
+}
+
+bool toastInteraction(IUIAutomation* client, IUIAutomationElement* root) {
+    Microsoft::WRL::ComPtr<IUIAutomationElement> element;
+    element.Attach(findElementByName(client, root, L"Undo"));
+    Microsoft::WRL::ComPtr<IUIAutomationInvokePattern> invoke;
+    return element && SUCCEEDED(element->GetCurrentPatternAs(UIA_InvokePatternId,
+        IID_PPV_ARGS(&invoke))) && invoke && SUCCEEDED(invoke->Invoke());
+}
+
+int runAudit(aurora::Window& window, aurora::PropertyGrid& grid, aurora::Toast& toast) {
     IUIAutomation* automation = nullptr;
     if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_PPV_ARGS(&automation))) ||
         automation == nullptr) {
         std::fprintf(stderr, "UIAutomation client unavailable\n");
-        return 2;
+        return 77;
     }
     IUIAutomationElement* root = nullptr;
     if (FAILED(automation->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) ||
@@ -290,6 +321,20 @@ int runAudit(aurora::Window& window) {
     report(result, "table enabled", isEnabled(automation, root, L"Audit table"));
     report(result, "tree enabled", isEnabled(automation, root, L"Audit tree"));
     report(result, "focus traversal", focusWalk(automation, root));
+    report(result, "PropertyGrid read and edit", propertyInteraction(automation, root, grid));
+    int actions = 0;
+    auto connection = toast.actionTriggered.connect([&] { ++actions; });
+    window.dispatchMousePress({665, 435});
+    window.dispatchMouseRelease({440, 435});
+    report(result, "Toast cancel on drag out", actions == 0 && toast.isPresented());
+    toast.setFocus();
+    window.dispatchKeyPress(aurora::Key::Enter);
+    report(result, "Toast keyboard", actions == 1 && !toast.isPresented());
+    toast.present();
+    const bool invoked = toastInteraction(automation, root);
+    toast.activateAction();
+    report(result, "Toast Invoke exactly once", invoked && actions == 2 && !toast.isPresented());
+    connection.disconnect();
     root->Release();
     automation->Release();
     std::printf("\n%d checks, %d failures\n", result.checks, result.failures);
@@ -389,6 +434,14 @@ int main(int argc, char** argv) {
         progress.setGeometry({220.0f, 420.0f, 180.0f, 16.0f});
         progress.setValue(0.5f);
 
+        auto& grid = root.emplaceChild<aurora::PropertyGrid>();
+        grid.setGeometry({420, 330, 300, 65});
+        grid.setName("Audit properties");
+        grid.setProperties({{"General", "Name", "Original", "name"}});
+        auto& toast = root.emplaceChild<aurora::Toast>("Saved", std::chrono::milliseconds{0});
+        toast.setGeometry({420, 400, 300, 70});
+        toast.setActionText("Undo");
+        toast.present();
         window.show();
         (void)application.processEvents();
         if (!screenshot.empty()) {
@@ -404,7 +457,7 @@ int main(int argc, char** argv) {
             (void)std::getchar();
             return 0;
         }
-        return runAudit(window);
+        return runAudit(window, grid, toast);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "uia_audit failed: %s\n", error.what());
         return 1;

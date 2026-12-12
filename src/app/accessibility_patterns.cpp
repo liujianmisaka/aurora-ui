@@ -53,8 +53,15 @@ public:
         return remaining;
     }
     HRESULT STDMETHODCALLTYPE Invoke() override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (widget_ == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
+        }
+        if (!widget_->isEnabled()) return UIA_E_ELEMENTNOTENABLED;
+        if (auto* toast = dynamic_cast<Toast*>(widget_)) {
+            if (!toast->isPresented() || toast->actionText().empty()) return UIA_E_ELEMENTNOTAVAILABLE;
+            toast->activateAction();
+            return S_OK;
         }
         const Point center = widget_->mapToWindow(widget_->rect().center());
         window_.dispatchMousePress(center);
@@ -66,6 +73,7 @@ private:
     ~InvokePatternProvider() = default;
     Window& window_;
     Widget* widget_ = nullptr;
+    std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     std::atomic<ULONG> references_{1};
 };
 
@@ -95,6 +103,7 @@ public:
         return remaining;
     }
     HRESULT STDMETHODCALLTYPE get_ToggleState(ToggleState* state) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (state == nullptr) {
             return E_INVALIDARG;
         }
@@ -108,6 +117,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Toggle() override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (auto* box = dynamic_cast<CheckBox*>(widget_)) {
             box->toggle();
         } else if (auto* radio = dynamic_cast<RadioButton*>(widget_)) {
@@ -121,6 +131,7 @@ public:
 private:
     ~TogglePatternProvider() = default;
     Widget* widget_ = nullptr;
+    std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     std::atomic<ULONG> references_{1};
 };
 
@@ -150,6 +161,7 @@ public:
         return remaining;
     }
     HRESULT STDMETHODCALLTYPE SetValue(double value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (auto* slider = dynamic_cast<Slider*>(widget_)) {
             slider->setValue(static_cast<float>(value));
             return S_OK;
@@ -161,6 +173,7 @@ public:
         return UIA_E_ELEMENTNOTAVAILABLE;
     }
     HRESULT STDMETHODCALLTYPE get_Value(double* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -175,6 +188,7 @@ public:
         return UIA_E_ELEMENTNOTAVAILABLE;
     }
     HRESULT STDMETHODCALLTYPE get_Maximum(double* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -189,6 +203,7 @@ public:
         return UIA_E_ELEMENTNOTAVAILABLE;
     }
     HRESULT STDMETHODCALLTYPE get_Minimum(double* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -203,6 +218,7 @@ public:
         return UIA_E_ELEMENTNOTAVAILABLE;
     }
     HRESULT STDMETHODCALLTYPE get_LargeChange(double* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -214,6 +230,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_SmallChange(double* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -225,6 +242,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -235,6 +253,7 @@ public:
 private:
     ~RangeValuePatternProvider() = default;
     Widget* widget_ = nullptr;
+    std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     std::atomic<ULONG> references_{1};
 };
 
@@ -263,6 +282,7 @@ class ExpandCollapsePatternProvider final : public IExpandCollapseProvider {publ
         return remaining;
     }
     HRESULT STDMETHODCALLTYPE Expand() override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         auto* combo = dynamic_cast<ComboBox*>(widget_);
         if (combo == nullptr || !combo->isEnabled()) {
             return UIA_E_ELEMENTNOTAVAILABLE;
@@ -271,6 +291,7 @@ class ExpandCollapsePatternProvider final : public IExpandCollapseProvider {publ
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Collapse() override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         auto* combo = dynamic_cast<ComboBox*>(widget_);
         if (combo == nullptr || !combo->isEnabled()) {
             return UIA_E_ELEMENTNOTAVAILABLE;
@@ -279,6 +300,7 @@ class ExpandCollapsePatternProvider final : public IExpandCollapseProvider {publ
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(ExpandCollapseState* state) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (state == nullptr) {
             return E_INVALIDARG;
         }
@@ -291,6 +313,7 @@ class ExpandCollapsePatternProvider final : public IExpandCollapseProvider {publ
 private:
     ~ExpandCollapsePatternProvider() = default;
     Widget* widget_ = nullptr;
+    std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     std::atomic<ULONG> references_{1};
 };
 
@@ -320,6 +343,7 @@ public:
         return remaining;
     }
     HRESULT STDMETHODCALLTYPE SetValue(LPCWSTR value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         auto* box = dynamic_cast<TextBox*>(widget_);
         if (box == nullptr || value == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
@@ -331,6 +355,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_Value(BSTR* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         auto* box = dynamic_cast<TextBox*>(widget_);
         if (box == nullptr || value == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
@@ -339,6 +364,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_IsReadOnly(BOOL* read_only) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         auto* box = dynamic_cast<TextBox*>(widget_);
         if (box == nullptr || read_only == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
@@ -350,6 +376,7 @@ public:
 private:
     ~ValuePatternProvider() = default;
     Widget* widget_ = nullptr;
+    std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     std::atomic<ULONG> references_{1};
 };
 
@@ -381,6 +408,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE get_HorizontallyScrollable(BOOL* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -388,6 +416,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_VerticallyScrollable(BOOL* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -395,6 +424,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_HorizontalScrollPercent(double* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -402,6 +432,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_VerticalScrollPercent(double* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -409,6 +440,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_HorizontalViewSize(double* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -416,6 +448,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE get_VerticalViewSize(double* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -424,6 +457,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE Scroll(ScrollAmount horizontal_amount,
                                      ScrollAmount vertical_amount) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         auto* view = dynamic_cast<ScrollView*>(widget_);
         if (view == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
@@ -441,6 +475,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE SetScrollPercent(double horizontal_percent,
                                                double vertical_percent) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         auto* view = dynamic_cast<ScrollView*>(widget_);
         if (view == nullptr) {
             return UIA_E_ELEMENTNOTAVAILABLE;
@@ -516,6 +551,7 @@ private:
 
     ~ScrollPatternProvider() = default;
     Widget* widget_ = nullptr;
+    std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     std::atomic<ULONG> references_{1};
 };
 

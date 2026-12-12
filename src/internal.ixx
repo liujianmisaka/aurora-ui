@@ -225,9 +225,24 @@ namespace detail {
 // Window class name shared by Application (registration) and Window (creation).
 inline constexpr wchar_t kTopLevelWindowClass[] = L"AuroraUI.TopLevelWindow";
 
-// Native trampoline. Kept outside the public Window class so that <windows.h>
-// stays out of public headers while the WndProc can still reach Window internals.
+// Limit the bypass to the current editor paint, including IME overlays.
+struct EditableTextScope {
+    static inline thread_local bool active = false;
+    bool previous = std::exchange(active, true);
+    ~EditableTextScope() { active = previous; }
+};
+
+// Native trampoline and access to implementation details shared by UIA providers.
 struct WindowPrivate {
+    static Rect propertyRowRect(PropertyGrid& grid, int row) {
+        return grid.rowRect(row);
+    }
+    static std::weak_ptr<int> uiaAttachment(Widget* widget) {
+        if (!widget->uia_attachment_) {
+            widget->uia_attachment_ = std::make_shared<int>(0);
+        }
+        return widget->uia_attachment_;
+    }
     static LRESULT CALLBACK wndProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
 };
 
@@ -357,6 +372,7 @@ IUnknown* createTextProvider(Window& window, UiaProviderHost& root, Widget* widg
 IUnknown* createListBoxSelectionProvider(Window& window, UiaProviderHost& root, ListBox* list);
 IUnknown* createTableSelectionProvider(Window& window, UiaProviderHost& root, TableView* table);
 IUnknown* createTableGridProvider(Window& window, UiaProviderHost& root, TableView* table);
+IUnknown* createTableGridProvider(Window& window, UiaProviderHost& root, PropertyGrid* table);
 IUnknown* createTreeSelectionProvider(Window& window, UiaProviderHost& root, TreeView* tree);
 
 [[nodiscard]] std::wstring textOfWidget(Widget* widget);

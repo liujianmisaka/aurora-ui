@@ -2,7 +2,7 @@
 
 > 自研 Windows 桌面 UI 库 · **C++23** · **C++ modules** · **Win32 + GDI+** · 静态库 · **MIT**
 
-Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt**（Widget 树、布局、信号槽、主题、DPI）与 **MFC**（Win32 消息驱动），但**全部自绘**，不依赖 Qt / MFC / .NET / Direct2D。
+Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt**（Widget 树、布局、信号槽、主题、DPI）与 **MFC**（Win32 消息驱动），常用控件自绘，不依赖 Qt / MFC / .NET / Direct2D。
 
 - **纯 C++23 + 真正的 C++ modules**：公共入口是 `export module aurora;`；P10 后拆为 `aurora.core / aurora.ui / aurora.network / aurora.data / aurora.media / aurora.com / aurora.webview` 七个 primary modules，内部再按 `core / events / i18n / system / animation / paint / theme / layout / widget / controls / model_view / app / dialog / document / resources` 分层；实现由 `src/**/*.cpp` 的 module implementation units 提供。消费者可继续 `import aurora;`，无 moc、无反射、无代码生成。
 - **MSVC 19.51 + Ninja + import std**：真实 module 接口/实现单元与标准库模块；`/std:c++latest`、`/W4 /WX`。另外提供 `compile-commands` preset（clang-cl）生成 `compile_commands.json` 供编辑器智能提示。
@@ -11,7 +11,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **状态**：`v0.7.0`（库定位）。P17 将项目收敛为 **Windows-only、C++23 modules、静态库优先、源码兼容的 UI 库**：新增 API 基线、`find_package(Aurora COMPONENTS ...)`、三个最小 consumer、`library-gate.ps1`、支持矩阵与文档清理。应用示例移入 `samples/`，应用打包/安装器/签名不在库发布链路。shared DLL 仍为 experimental。详见 [P17 计划](docs/54-P17-库生产化计划.md)、[API 策略](docs/55-API稳定性与兼容策略.md)、[支持矩阵](docs/56-P17-支持矩阵.md)。
+> **当前版本 `v0.7.1`**。P18 修复生命周期、文档保存与多视图、表格状态、文本导航和高 DPI 裁切，并以真实 ZIP 验证跨目录安装。详见 [P18 计划](docs/61-P18-稳定性与发布可靠性计划.md)、[API 策略](docs/55-API稳定性与兼容策略.md)、[支持矩阵](docs/56-P17-支持矩阵.md)。
 
 ## 目录
 
@@ -54,7 +54,7 @@ Aurora Notes 便签看板（`sticky_notes.exe --screenshot` 离屏渲染）：
 
 ## 作为库使用
 
-Aurora 的发布形态是**静态库 + CMake package**。1.0 只支持静态库；shared DLL 是 experimental。
+Aurora 的发布形态是**静态库 + CMake package**。0.7.x 的 C++ 兼容承诺以源码为准。共享 DLL 仍为实验功能。
 
 ```cmake
 cmake_minimum_required(VERSION 4.2)
@@ -74,7 +74,9 @@ import aurora.ui;
 int main() {
     aurora::Application app("MyApp");
     aurora::Window window({.title = "MyApp", .size = {640.0f, 480.0f}});
-    window.content().emplaceChild<aurora::Label>("Hello Aurora");
+    auto& label = window.content().emplaceChild<aurora::Label>("Hello Aurora");
+    label.setGeometry({20, 20, 200, 32});
+    window.show();
     return app.run();
 }
 ```
@@ -82,7 +84,8 @@ int main() {
 - 完整 facade：`find_package(Aurora COMPONENTS aurora)` + `Aurora::aurora` + `import aurora;`
 - 组件：`Aurora::core` / `Aurora::ui` / `Aurora::network` / `Aurora::data` / `Aurora::media` / `Aurora::com` / `Aurora::webview`
 - 稳定 C ABI：`Aurora::aurora_abi` + `import aurora.abi;`
-- 消费者示例：`tests/consumer_minimal`、`tests/consumer_components`、`tests/consumer_abi`
+- 消费示例见 `tests/consumer_minimal`、`consumer_components`、`consumer_abi`、`consumer_upgrade`、`consumer_webview`。
+- `import aurora;` 聚合七个 C++ 模块。只需基础 UI 时可按上例选择 core 和 ui。单独的 `aurora.abi` 提供稳定 C ABI v2。WebView2 SDK 只用于构建启用浏览器的库，使用控件需把包内 Loader 复制到应用目录并安装 Runtime，详见 [安装说明](docs/07-ABI与发布.md)。
 - 支持矩阵与稳定性等级见 [docs/56](docs/56-P17-支持矩阵.md)、[docs/55](docs/55-API稳定性与兼容策略.md)
 
 ## 性能与模块化
@@ -111,28 +114,28 @@ int main() {
 | 模型/视图与树表 | ✅ 已实现 | 抽象 `TableModel` + `FilteredTableModel` + `TableView`（选择/键盘/滚轮/双击激活/双击内联编辑/表头排序/过滤代理）；自持有 `TreeNode` + `TreeView`（展开/折叠/键盘导航/双击重命名/拖拽节点重挂载） |
 | 复杂控件（D 组） | ✅ 已实现 | `TabView` / `MenuBar` / `ToolBar` / `Ribbon` / `DatePicker` / `Dialog` / `MessageDialog` / `FileDialog`（见 [docs/03](docs/03-控件与实现约定.md) 契约） |
 | 无障碍 | ✅ 已实现（UIA 客户端测试） | 顶层窗口 UIA provider + 控件级 fragment 树（Name/ControlType/Bounds/Enabled/Focus、父子/兄弟导航、SetFocus）；Button/CheckBox/RadioButton/TextBox 的 Invoke/Toggle/Value Pattern，ComboBox 的 ExpandCollapse Pattern，ListBox 的 Selection/SelectionItem Pattern，TextBox/TextArea 的 TextPattern，TableView/TreeView 的 Selection Pattern、TableView 的 Table/Grid Pattern，TreeItem 的 ExpandCollapse/SelectionItem，ScrollView 的 Scroll Pattern；`WM_GETOBJECT` 暴露完整 fragment 树；焦点/名称变更事件；高对比度主题 |
-| 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG COMPONENTS ...)`、`Aurora::aurora`、组件 targets、`Aurora::aurora_abi`；CPack ZIP `aurora-ui-0.7.0-win64.zip`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) 与 [docs/55](docs/55-API稳定性与兼容策略.md) |
+| 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG COMPONENTS ...)`、`Aurora::aurora`、组件 targets、`Aurora::aurora_abi`；CPack ZIP `aurora-ui-0.7.1-win64.zip`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) 与 [docs/55](docs/55-API稳定性与兼容策略.md) |
 | 模块化构建 | ✅ 已实现 | P10 后为 `aurora.core/ui/network/data/media/com/webview` primary modules + `aurora` facade + `aurora.abi`；静态构建有独立 CMake 组件 target；`src/**/*.cpp` 全部是 module implementation units |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |
 | Aurora Notes 看板示例 | ✅ 已实现 | `sticky_notes.exe`：三列看板、卡片拖放/滚动、选中编辑、增删/移动、`%APPDATA%/AuroraNotes/board.dat` 本地持久化；`--screenshot <path>` 离屏截图 |
-| i18n | ✅ 已实现（基础） | `aurora:i18n` partition：`Translator`/`tr()`、key=value catalog、文件加载、缺失 key 回退、Window/TabView/Label/Button/TextBox retranslate |
+| i18n | ✅ 已实现（基础） | `aurora.core:i18n` partition：`Translator`/`tr()`、key=value catalog、文件加载、缺失 key 回退、Window/TabView/Label/Button/TextBox retranslate |
 | Settings | ✅ 已实现（基础） | INI 持久化：string/int/bool、reload/remove/sync、窗口几何与主题保存/恢复 |
 | COM | ✅ 已实现（基础） | `ComApartment` RAII 封装 |
 | 插件边界 | ✅ 已实现（基础） | `Plugin` LoadLibrary/GetProcAddress 封装、move-only 生命周期、`aurora_plugin_init` ABI 校验 |
 | 打印预览 | ✅ 已实现（多页） | `PrintPreviewDialog` + `ImageView`、上一页/下一页、`printRequested` |
 | 无障碍工具 | ✅ 已实现（基础） | `uia_audit.exe`：UIA Pattern 审计；`--interactive` 供 Narrator/NVDA 遍历 |
-| 测试套件 | ✅ 已建立 | 自研框架 + **296 用例 / 2,509 checks**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
+| 测试套件 | ✅ 已建立 | 自研框架 + **主测试与独立进程回归**；module smoke、module 结构门禁、stress、fuzz smoke、memory smoke；高 DPI 像素回归、局部渲染一致性、gallery 截图冒烟 |
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 功能状态以 `src/aurora.ixx`、`src/` 与 `tests/` 的实际内容为准；仓库无 `.hpp`；最近一次全量构建 `/W4 /WX` 零警告，单元测试 296 用例 / 2,509 checks、CTest 18/18 全绿，gallery 截图人工审查通过。版本：`v0.7.0`。
+> 运行 `scripts/library-gate.ps1` 后，`build/msvc-release/unit-results.log` 和 `ctest-results.xml` 分别给出当次用例、断言与跳过情况。检查项目覆盖退出、保存、UIA、渲染和独立包消费。
 
 ## 环境要求
 
 | 项目 | 要求 | 说明 |
 |---|---|---|
-| 操作系统 | **Windows 10 版本 2004（build 19041）及以上 / Windows 11，x64** | 使用 per-monitor DPI v2、DWM 暗色标题栏；Windows 7/8 未支持 |
-| 编译器 | **MSVC 19.40+**（实测 19.51.36252 / VS 2022-18 Professional） | Ninja + `import std`；CMake 配置阶段检查 MSVC |
+| 操作系统 | **Windows 11 x64 主目标 / Windows 10 22H2 x64 代码级支持，实机矩阵待验收** | 使用 per-monitor DPI v2、DWM 暗色标题栏；Windows 7/8 未支持 |
+| 编译器 | **MSVC 19.40+**（实测 19.51.36252 / Visual Studio 18 Professional） | Ninja + `import std`；CMake 配置阶段检查 MSVC |
 | CMake | **>= 4.2**（实测 4.3.2） | `FILE_SET CXX_MODULES`、`CXX_MODULE_STD` 与 CMake Presets v6 |
 | 生成器 | **Ninja** | 单配置；`cmake/msvc-toolchain.cmake` 自动定位 MSVC/SDK，无需 Developer Prompt |
 | 工具链 | Visual Studio C++ workload + Windows 10/11 SDK | `cmake/msvc-toolchain.cmake` 自动发现；`import std` 由 CMake 构建 `std`/`std.compat` BMI |
@@ -167,7 +170,7 @@ cmake --build --preset msvc
 # 7. 生成 Aurora Notes 离线截图
 .\build\msvc\bin\sticky_notes.exe --screenshot build\sticky-shots
 
-# 8. 运行测试（296 用例 + module smoke + module gate + Aurora Notes smoke）
+# 8. 运行测试（主测试 + module smoke + module gate + Aurora Notes smoke）
 ctest --preset msvc
 
 # 9. Release 构建与性能基准
@@ -229,10 +232,7 @@ int main() {
 
 说明：
 
-- 模块入口是 **`src/aurora.ixx`**（`export module aurora;` + `export import :partition;`）；各层声明在
-  `src/{core,events,system,paint,theme,layout,widget,controls,model_view,app,dialog}.ixx`。CMake 按
-  `src/**/*.ixx` / `src/**/*.cpp` 后缀收集；实现是 `src/**/*.cpp` 的 module implementation units
-  （`module aurora; import std;`），仍可访问全部导出声明与私有 `:internal` 分区。
+- `src/aurora.ixx` 聚合七个命名模块。`src/aurora.core.ixx` 和 `src/aurora.ui.ixx` 分别组织基础层与 UI 分区。UI 的实现单元通过 `import :internal;` 访问共享实现。
 - MSVC 允许 `#include <windows.h>` 与 `import std;` / `import aurora;` 出现在同一 TU；
   示例/测试都采用这种写法。
 - 构建系统使用 Ninja + MSVC，因为 CMake 的 Visual Studio 生成器不支持 `CXX_MODULE_STD`；
@@ -478,18 +478,10 @@ const float scale = window.scale();  // 1.0、1.25、1.5、2.0 ...
 ### 离屏截图
 
 ```cpp
-// 不要求窗口可见，也不需要消息循环
 aurora::Status status = window.saveScreenshot("shot.png", 1.5f);
 if (!status) {
-    std::fprintf(stderr, "screenshot failed: %s
-", status.error().toString().c_str());
-}
-
-// 或者拿 Image 自行处理/断言像素
-aurora::Image image = window.renderToImage(2.0f);
-if (!image.isNull()) {
-    const aurora::Color pixel = image.pixelAt(10, 10);
-    image.savePng("shot@2x.png");
+    std::fprintf(stderr, "screenshot failed: %s\n", status.error().toString().c_str());
+    return 1;
 }
 ```
 
@@ -509,20 +501,20 @@ aurora-ui/
 │  ├─ paint.ixx theme.ixx layout.ixx   # 绘制、主题、布局 partitions
 │  ├─ widget.ixx controls.ixx          # Widget 基类与标准控件 partitions
 │  ├─ model_view.ixx app.ixx dialog.ixx# Model/View、Application/Window、Dialog partitions
-│  ├─ internal.ixx                     # 私有分区 aurora:internal：Win32/GDI+ 实现辅助
+│  ├─ internal.ixx                     # 私有分区 aurora.ui:internal，Win32/GDI+ 实现辅助
 │  ├─ core/ paint/ theme/ layout/ widgets/ app/ detail/
 │  │                                   # module implementation units（module aurora; import std;）
 ├─ tests/
 │  ├─ aurora_test.inc                  # 测试框架宏/注册器（仅测试 TU 文本包含）
 │  ├─ module/                          # 只使用 import std/aurora 的 module smoke
-│  └─ *.cpp                            # 296 用例 / 2,509 checks
-├─ examples/hello, gallery, sticky_notes, module_demo
+│  └─ *.cpp                            # 主测试与独立进程回归
+├─ examples/hello, examples/module_demo, samples/apps/{gallery,sticky_notes}
 ├─ benchmarks/                         # aurora_benchmarks
 ├─ docs/（01 架构 / 02 快速上手 / 03 控件 / 04 审查 / 05 性能与模块化 / 06 MSVC 工具链与模块）
 └─ scripts/                            # build/test/screenshot/bench 辅助
 ```
 
-**没有 `.hpp` 文件**：公共 API 全部在 `src/*.ixx` 的 module partitions；实现共享的 Win32/GDI+ 辅助在私有分区
+**没有 `.hpp` 文件**，模块入口和分区位于 `src/*.ixx` 及 `src/abi/abi.ixx`；实现共享的 Win32/GDI+ 辅助在私有分区
 `src/internal.ixx`（`import :internal;`，消费者不可见）；测试宏在 `tests/aurora_test.inc`。
 编译产物在 `build/msvc{,-release}/{bin,lib}`（已被 `.gitignore` 忽略）；IntelliSense 数据库在
 `build/compile-commands/compile_commands.json`。
@@ -542,7 +534,7 @@ aurora-ui/
 | `[[nodiscard]]` / `constexpr` 几何 | ✅ 已使用 | 全库静态检查；`Point/Size/Rect/Insets` 为 `constexpr` 值类型 |
 | `std::flat_map` | ❌ 未采用 | 评估后认为主题/测量缓存收益不足，未列入实现（设计文档已同步） |
 | `std::print` / `std::println` | ❌ 禁用 | 当前输出统一使用 `std::format` + `std::fprintf` / `std::cout`，避免不同 STL/工具链差异 |
-| C++ modules | ✅ 真实模块实现 | `src/aurora.ixx` 在 module purview 声明全部 API；`src/**/*.cpp` 是 module implementation units；消费者 `import aurora;`，详见 [docs/06](docs/06-MSVC-工具链.md) |
+| C++ modules | ✅ 真实模块实现 | `src/aurora.ixx` 聚合七个命名模块；`src/**/*.cpp` 是 module implementation units；消费者 `import aurora;`，详见 [docs/06](docs/06-MSVC-工具链.md) |
 
 其他约定：MSVC `/std:c++latest`、`/W4 /WX`；标准库以 `import std;` 使用。
 
@@ -554,29 +546,28 @@ aurora-ui/
 |---|---|---|---|
 | 定位 | 跨平台应用框架 | Windows 原生 C++ 类库 | Windows-only 自绘 UI 工具包 |
 | 对象模型 | QObject 元对象 + moc | `CWnd` + 消息映射 | 纯 C++ 类，无 moc / 无反射；模板信号槽 |
-| 控件广度 | 数百个类、完整生态 | 原生控件封装 + 文档/视图/Ribbon | 约 25 个基础控件；无富文本/图表/媒体 |
+| 控件广度 | 数百个类、完整生态 | 原生控件封装 + 文档/视图/Ribbon | 基础控件、富文本、图表、属性表和可选媒体模块 |
 | 布局 | QLayout + sizePolicy | 手写 `OnSize` | Constraints + measure/arrange，简化 stretch/alignment |
-| 文本/IME | 成熟富文本、i18n、无障碍 | 原生控件 + 系统 IME | DirectWrite 布局/回退、组合串/候选窗；缺 BiDi/字形簇/富文本 |
+| 文本/IME | 成熟富文本、i18n、无障碍 | 原生控件 + 系统 IME | DirectWrite 布局/回退、组合串/候选窗；基础方向和组合符处理，复杂脚本有限 |
 | 渲染 | 多后端 + 合成器 | GDI 为主 | GDI+ 默认；D2D WIC 批处理 opt-in；DXGI GPU 呈现 / D2D HwndRenderTarget 呈现 opt-in；无 D2D 矢量绘制/合成器 |
 | 无障碍 | 完整 UIA/QML 无障碍 | 原生控件 UIA | UIA fragment + 部分 Pattern；缺屏幕阅读器验收 |
-| 框架服务 | 网络/SQL/多媒体/i18n/插件 | 文档视图/OLE/打印 | 核心 UI + Timer/clipboard；其余应用自写 |
-| 工具链 | Designer/Creator/部署 | 资源编辑器/VS | 无设计器；MSVC + Ninja + modules |
-| ABI/部署 | 稳定二进制兼容 | Windows 原生 | 静态库优先；shared/`aurora.abi` 实验性 C ABI |
+| 框架服务 | 网络/SQL/多媒体/i18n/插件 | 文档视图/OLE/打印 | 文档视图、诊断、网络、SQLite、OLE 和媒体组件 |
+| 工具链 | Designer/Creator/部署 | 资源编辑器/VS | 设计器预览与编辑工具，MSVC + Ninja + modules |
+| ABI/部署 | 稳定二进制兼容 | Windows 原生 | 静态库优先，独立 C ABI v2 稳定，共享 C++ DLL 实验性 |
 
-Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-only 专注、自绘主题/DPI 一致、源码透明、可回归的测试与安装消费者验证。
+Aurora 的相对优势：真实 C++23 modules、无需第三方 UI 框架、Windows-only 专注、自绘主题/DPI 一致、源码透明、可回归的测试与安装消费者验证。
 
 ## 设计约定
 
 实现者与使用者都建议遵守（细节见 [docs/01-架构与设计.md](docs/01-架构与设计.md)）：
 
-- **分层依赖严格向下**：`widgets → layout → core → platform`；Win32/GDI+ 只出现在 `src/app/`、`src/paint/`、`src/detail/`。
-- **模块接口不包含 `<windows.h>`**；Win32/GDI+ 只出现在实现单元与私有分区 `src/internal.ixx`，需要原生句柄处使用 `void*`（如 `Window::nativeHandle()`）。
+- **平台依赖**分布在窗口、绘制、控件、文档、系统服务、网络、媒体、COM 和浏览器等实现。UI 实现共享 `aurora.ui:internal`，公开 API 不要求使用者直接引入 Windows 头。
 - **坐标与尺寸一律 DIP（`float`）**；Win32 物理像素只在平台层边界转换。
 - **字符串一律 UTF-8**（`std::string`）；内部需要 UTF-16 时才经 `utf8ToWide` / `wideToUtf8`。
-- **所有权清晰**：Widget 树用 `std::unique_ptr` 父子所有权；`Widget/Window/Application/Timer` 不可拷贝或不可移动，`Signal` 仅可移动；不用裸 `new/delete`。
+- **所有权清晰**：Widget 树用 `std::unique_ptr` 父子所有权；`Widget/Window/Application/Timer` 不可拷贝或不可移动，`Signal` 仅可移动。COM Provider 按引用计数管理。
 - **错误策略**：可恢复错误返回 `Result<T>` / `Status`；构造期致命错误抛 `std::runtime_error`；参数错误抛 `std::invalid_argument` / `std::logic_error`。
-- **零警告**：`-Wall -Wextra -Wshadow -Wnon-virtual-dtor -Wno-unused-parameter -Werror`（`AURORA_WARNINGS_AS_ERRORS=ON` 默认开启）。
-- **主题化**：颜色、圆角、控件高、间距一律来自 `Theme`，不硬编码；控件状态（hover/focus/disabled）统一从私有分区 `aurora:internal` 的 `detail::ControlVisualState` 取视觉状态。
+- **零警告**：`/W4 /WX`（`AURORA_WARNINGS_AS_ERRORS=ON` 默认开启）。
+- **主题化**：颜色、圆角、控件高、间距一律来自 `Theme`，不硬编码；控件状态（hover/focus/disabled）统一从私有分区 `aurora.ui:internal` 的 `detail::ControlVisualState` 取视觉状态。
 - **生命周期**：`Application` 最先构造、最后析构；`Window` 及其 Widget 树必须先于 `Application` 销毁（GDI+ 在 Application 析构时关闭）。
 
 ## 已知限制
@@ -588,17 +579,13 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 - **`ScrollView` 尺寸**：未显式设置 stretch/尺寸时，其 `sizeHint` 等于内容完整尺寸（放进 Box 可能撑大父窗口）；
   实际使用请 `setLayoutStretch(1)` 或 `setFixedSize`。
 - **窗口坐标语义**：`MouseEvent/WheelEvent::globalPosition()` 当前是窗口内容区 DIP 坐标，`ContextMenuEvent` 是屏幕物理像素，统一语义留待 0.2。
-- **IME / 复杂文本**：`TextBox`/`TextArea` 已接入 `WM_IME_COMPOSITION`、`CompositionEvent` 与候选窗定位；仍缺 BiDi、字形簇级光标和富文本。
-  候选窗通过 `ImmSetCandidateWindow` 定位到 TextBox 光标，仍未做 BiDi / 字形簇级光标 / 复杂文本整形（DirectWrite 已负责布局度量与字体回退）。
-- **可访问性**：已提供顶层窗口 UIA provider、控件级 fragment 树以及 Invoke/Toggle/Value Pattern；
-  已补充 ExpandCollapse Pattern，并通过 `WM_GETOBJECT` 暴露完整 fragment 树；客户端可枚举 ComboBox 子元素并验证 ExpandCollapse。屏幕阅读器实测仍待补充。
+- **文本**支持 IME 组合串和候选窗。TextArea 支持 LF/CRLF 替换、基本方向、代理对和连续组合符导航，尚未覆盖完整 Unicode 字素分割、复杂脚本和所有双向文本编辑情况。
+- **可访问性**支持控件树及部分 Pattern。属性表已验证 Grid、Table 与值列读写，有操作的 Toast 支持 Invoke 和键盘。真实读屏顺序和语音仍待 [实机验收](docs/13-屏幕阅读器验收.md)。
 - **渲染后端**：默认 GDI+ CPU 光栅；文本布局/度量/回退走 DirectWrite；`WindowOptions::direct2d_text`
   可选 Direct2D 批处理后端（`gallery --direct2d`）：形状/渐变/Path/图像/文本批量画到 WIC bitmap，
   再一次性合成到 GDI+ backbuffer；硬件加速动画/合成器未做。
-- **其他非目标**：原生控件嵌入、多线程 UI、跨平台、可视化设计器、资源编译器、字符串国际化（预留位置，不实现）。
-- **工程化**：已提供 `install` / `find_package(Aurora)`、`AURORA_BUILD_SHARED` 实验性 DLL 构建、CI、stress/fuzz/memory smoke；ABI 策略见
-  [docs/07-ABI与发布.md](docs/07-ABI与发布.md)，当前不承诺二进制 ABI。
-- **日志**：暂无统一日志设施；需要时用 `std::format` + `std::fprintf` / `OutputDebugStringW`。
+- **工具与服务**有设计器原型、资源编译器、翻译工具和 `Diagnostics::log`。多 UI 线程、跨平台后端及完整的 IDE 设计体验仍不在支持范围。
+- **工程化**提供安装包、CI 和压力测试。C ABI 与 C++ 布局的不同保证见 [兼容策略](docs/55-API稳定性与兼容策略.md)。
 - **工具链**：当前仅支持 **MSVC 19.40+ + Ninja**。CMake 的 Visual Studio 生成器不支持 `CXX_MODULE_STD`，因此不使用 VS 生成器；`compile-commands` preset 只生成 IntelliSense 数据库，不参与构建。
 - **构建警告**：库/示例/测试统一 `/W4 /WX`；新增代码必须零警告。
 
@@ -610,7 +597,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | M2 | 基础控件（Label/Button/CheckBox/RadioButton/ProgressBar/Slider/GroupBox/Separator/Spacer/StatusBar）+ Box/Grid/Flow 布局 | ✅ |
 | M3 | 文本与滚动控件（TextBox/ListBox/ScrollBar/ScrollView/ComboBox） | ✅ |
 | M4 | 复杂控件（TabView/MenuBar/Dialog/MessageDialog）+ `gallery` + `--screenshot` 视觉审查 | ✅ |
-| M5 | 测试套件（296 用例 / 2,509 checks，含控件交互、高 DPI 像素回归、局部渲染一致性、gallery 冒烟）、完整文档、R1 审查修复 | ✅ |
+| M5 | 测试套件（主测试与独立进程回归，含控件交互、高 DPI 像素回归、局部渲染一致性、gallery 冒烟）、完整文档、R1 审查修复 | ✅ |
 | M6 | 性能基准与优化、真实 C++ modules（接口 + 36 个实现单元 + import std）、MSVC/Ninja 双预设（构建 + compile_commands） | ✅ |
 | 后续 | IME、可访问性、高对比度、Direct2D/DirectWrite 后端、文本/控件光栅缓存、延迟销毁机制、图表等高级控件、安装包与 CMake 导出 | ⏳ |
 
@@ -627,7 +614,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/07-ABI与发布.md](docs/07-ABI与发布.md) | 模块 BCI/静态库/DLL 策略、`aurora.abi` 稳定 C ABI、安装与 consumer |
 | [docs/08-Aurora-Notes.md](docs/08-Aurora-Notes.md) | Aurora Notes 便签看板示例：功能、运行、持久化与实现结构 |
 | [docs/09-Qt-MFC-差距.md](docs/09-Qt-MFC-差距.md) | 与 Qt/MFC 的完整差距分析、优劣势、P0/P1/P2 路线图 |
-| [docs/archive/10-P0-验收.md](docs/archive/10-P0-验收.md) | v0.7.0 P0 交付项、测试结果与剩余 P0 项 |
+| [docs/archive/10-P0-验收.md](docs/archive/10-P0-验收.md) | 历史 P0 交付项、测试结果与剩余 P0 项 |
 | [docs/12-C++-ABI策略.md](docs/12-C%2B%2B-ABI策略.md) | C ABI 稳定边界与 C++ module 源码兼容策略 |
 | [docs/13-屏幕阅读器验收.md](docs/13-屏幕阅读器验收.md) | UIA 自动化审计 + Narrator/NVDA 人工验收清单 |
 | [docs/archive/14-P1-进度.md](docs/archive/14-P1-进度.md) | 动画、样式、Model/View、资源/设计器、GPU 的 P1 进度 |
@@ -677,6 +664,7 @@ Aurora 的相对优势：真实 C++23 modules、零第三方依赖、Windows-onl
 | [docs/58-P16-技术补齐计划.md](docs/58-P16-技术补齐计划.md) | P16 文本/控件/模型/UIA/可选模块补齐计划 |
 | [docs/59-P16-验收报告.md](docs/59-P16-验收报告.md) | P16 文本/控件/UIA/可选模块验收与残项 |
 | [docs/60-API参考.md](docs/60-API参考.md) | 库消费者 API 入口、控件/模块/诊断/生命周期 |
+| [docs/61-P18-稳定性与发布可靠性计划.md](docs/61-P18-稳定性与发布可靠性计划.md) | P18 生命周期、文档与控件状态、高 DPI、安装包迁移及发布验收计划 |
 
 ## 脚本
 

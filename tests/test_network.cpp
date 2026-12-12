@@ -10,80 +10,7 @@ import aurora;
 
 namespace ui = aurora;
 
-namespace {
-
-struct WsaInit {
-    WsaInit() {
-        WSADATA data{};
-        (void)::WSAStartup(MAKEWORD(2, 2), &data);
-    }
-    ~WsaInit() { ::WSACleanup(); }
-};
-
-class LoopbackHttpServer {
-public:
-    LoopbackHttpServer() {
-        listen_ = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-        if (listen_ == INVALID_SOCKET) {
-            return;
-        }
-        sockaddr_in address{};
-        address.sin_family = AF_INET;
-        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        address.sin_port = 0;
-        if (::bind(listen_, reinterpret_cast<const sockaddr*>(&address),
-                   sizeof(address)) == SOCKET_ERROR) {
-            ::closesocket(listen_);
-            listen_ = INVALID_SOCKET;
-            return;
-        }
-        int length = sizeof(address);
-        if (::getsockname(listen_, reinterpret_cast<sockaddr*>(&address), &length) ==
-            SOCKET_ERROR) {
-            ::closesocket(listen_);
-            listen_ = INVALID_SOCKET;
-            return;
-        }
-        port_ = ntohs(address.sin_port);
-        (void)::listen(listen_, 1);
-        thread_ = std::jthread([this] { serveOne(); });
-    }
-
-    ~LoopbackHttpServer() {
-        if (listen_ != INVALID_SOCKET) {
-            ::closesocket(listen_);
-        }
-        thread_.request_stop();
-        if (thread_.joinable()) {
-            thread_.join();
-        }
-    }
-
-    [[nodiscard]] bool valid() const noexcept { return listen_ != INVALID_SOCKET; }
-    [[nodiscard]] int port() const noexcept { return port_; }
-
-private:
-    void serveOne() {
-        SOCKET client = ::accept(listen_, nullptr, nullptr);
-        if (client == INVALID_SOCKET) {
-            return;
-        }
-        char buffer[1024]{};
-        (void)::recv(client, buffer, sizeof(buffer), 0);
-        const char response[] =
-            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\n"
-            "Connection: close\r\n\r\nok";
-        (void)::send(client, response, static_cast<int>(sizeof(response) - 1), 0);
-        ::shutdown(client, SD_SEND);
-        ::closesocket(client);
-    }
-
-    SOCKET listen_ = INVALID_SOCKET;
-    int port_ = 0;
-    std::jthread thread_;
-};
-
-}  // namespace
+#include "http_loopback.inc"
 
 TEST_CASE("network.http_get_loopback") {
     const WsaInit wsa;
@@ -130,11 +57,13 @@ TEST_CASE("network.http_async_loopback") {
     request.follow_redirects = false;
     const std::shared_ptr<ui::HttpRequestHandle> handle = ui::HttpClient::sendAsync(request);
     REQUIRE(handle != nullptr);
-    bool completion_emitted = false;
+    int completion_count = 0;
+    const auto owner = std::this_thread::get_id();
     const ui::Connection completion_connection =
         handle->completed.connect(
-            [&completion_emitted](const ui::Result<ui::HttpResponse>&) {
-                completion_emitted = true;
+            [&completion_count, owner](const ui::Result<ui::HttpResponse>&) {
+                CHECK(std::this_thread::get_id() == owner);
+                ++completion_count;
             });
     const ui::Result<ui::HttpResponse> response = handle->wait();
     REQUIRE(response.has_value());
@@ -145,7 +74,7 @@ TEST_CASE("network.http_async_loopback") {
     CHECK(!handle->isCancelled());
     if (ui::Application* application = ui::Application::instance(); application != nullptr) {
         (void)application->processEvents();
-        CHECK(completion_emitted);
+        CHECK_EQ(completion_count, 1);
     }
     (void)completion_connection;
 }

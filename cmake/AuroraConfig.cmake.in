@@ -10,6 +10,12 @@ include("${CMAKE_CURRENT_LIST_DIR}/AuroraTargets.cmake")
 
 set(Aurora_VERSION "@PROJECT_VERSION@")
 set(Aurora_COMPATIBILITY "SameMinorVersion")
+set(Aurora_WEBVIEW2_ENABLED @AURORA_WEBVIEW2_ENABLED@)
+if(Aurora_WEBVIEW2_ENABLED)
+    set_and_check(Aurora_WEBVIEW2_LOADER "${PACKAGE_PREFIX_DIR}/bin/WebView2Loader.dll")
+else()
+    unset(Aurora_WEBVIEW2_LOADER)
+endif()
 
 # Component status is derived from the installed targets so
 # find_package(Aurora COMPONENTS core ui) fails with a clear message instead of

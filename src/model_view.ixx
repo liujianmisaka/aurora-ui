@@ -477,6 +477,7 @@ private:
     CellEditorFactory editor_factory_;
 
     Widget* custom_editor_ = nullptr;
+    std::shared_ptr<int> editor_session_;
 
     CellPainter cell_painter_;
 

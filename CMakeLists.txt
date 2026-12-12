@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 4.2)
 set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
 
 project(AuroraUI
-    VERSION 0.7.0
+    VERSION 0.7.1
     DESCRIPTION "Aurora UI - a modern C++23 Windows UI toolkit (C++ modules + import std)"
     LANGUAGES CXX)
 set(AURORA_VERSION_SUFFIX "")
@@ -254,9 +254,6 @@ endif()
 # loaded on machines without media/HTTP/diagnostics/WebView2 components.
 if(AURORA_BUILD_SHARED)
     set(_aurora_delayload_dlls WINHTTP.dll WINMM.dll MSVFW32.dll dbghelp.dll)
-    if(AURORA_WEBVIEW2_LOADER_DLL)
-        list(APPEND _aurora_delayload_dlls WebView2Loader.dll)
-    endif()
     foreach(_dll IN LISTS _aurora_delayload_dlls)
         target_link_options(aurora PRIVATE "/DELAYLOAD:${_dll}")
     endforeach()
@@ -272,29 +269,28 @@ foreach(_target aurora aurora_core aurora_ui aurora_network aurora_data
         endforeach()
     endif()
 endforeach()
-# Optional WebView2 SDK. The SDK is not vendored; point AURORA_WEBVIEW2_ROOT at
-# a WebView2 NuGet/vcpkg native SDK directory (containing include/WebView2.h and
-# x64/WebView2Loader.dll.lib). Auto-detects the NuGet cache when available.
+# Only webview.cpp uses the SDK. Never export the builder's include or link paths.
+option(AURORA_ENABLE_WEBVIEW2 "Use WebView2 when the native SDK is available" ON)
 set(AURORA_WEBVIEW2_ROOT "" CACHE PATH "WebView2 SDK native root (include/WebView2.h, x64)")
-if(NOT AURORA_WEBVIEW2_ROOT)
+set(AURORA_WEBVIEW2_ENABLED OFF)
+if(AURORA_ENABLE_WEBVIEW2 AND NOT AURORA_WEBVIEW2_ROOT)
     file(GLOB _aurora_webview2_nuget
         "$ENV{USERPROFILE}/.nuget/packages/microsoft.web.webview2/*/build/native")
     if(_aurora_webview2_nuget)
-        list(SORT _aurora_webview2_nuget)
+        list(SORT _aurora_webview2_nuget COMPARE NATURAL)
         list(GET _aurora_webview2_nuget -1 AURORA_WEBVIEW2_ROOT)
     endif()
 endif()
-if(AURORA_WEBVIEW2_ROOT)
-    find_path(AURORA_WEBVIEW2_INCLUDE_DIR WebView2.h
-        PATHS "${AURORA_WEBVIEW2_ROOT}/include" NO_DEFAULT_PATH)
-    find_library(AURORA_WEBVIEW2_LOADER_LIB WebView2Loader.dll
-        PATHS "${AURORA_WEBVIEW2_ROOT}/x64" NO_DEFAULT_PATH)
-    find_file(AURORA_WEBVIEW2_LOADER_DLL WebView2Loader.dll
-        PATHS "${AURORA_WEBVIEW2_ROOT}/x64" NO_DEFAULT_PATH)
-    if(AURORA_WEBVIEW2_INCLUDE_DIR AND AURORA_WEBVIEW2_LOADER_LIB AND AURORA_WEBVIEW2_LOADER_DLL)
-        target_include_directories(${AURORA_WEBVIEW_TARGET} PRIVATE "${AURORA_WEBVIEW2_INCLUDE_DIR}")
-        target_link_libraries(${AURORA_WEBVIEW_TARGET} PUBLIC "${AURORA_WEBVIEW2_LOADER_LIB}")
-        target_compile_definitions(${AURORA_WEBVIEW_TARGET} PRIVATE AURORA_HAS_WEBVIEW2=1)
+if(AURORA_ENABLE_WEBVIEW2 AND AURORA_WEBVIEW2_ROOT)
+    file(TO_CMAKE_PATH "${AURORA_WEBVIEW2_ROOT}" AURORA_WEBVIEW2_ROOT)
+    set(AURORA_WEBVIEW2_INCLUDE_DIR "${AURORA_WEBVIEW2_ROOT}/include")
+    set(AURORA_WEBVIEW2_LOADER_DLL "${AURORA_WEBVIEW2_ROOT}/x64/WebView2Loader.dll")
+    if(EXISTS "${AURORA_WEBVIEW2_INCLUDE_DIR}/WebView2.h" AND EXISTS "${AURORA_WEBVIEW2_LOADER_DLL}")
+        set(AURORA_WEBVIEW2_ENABLED ON)
+        set_property(SOURCE src/webview/webview.cpp APPEND PROPERTY
+            INCLUDE_DIRECTORIES "${AURORA_WEBVIEW2_INCLUDE_DIR}")
+        set_property(SOURCE src/webview/webview.cpp APPEND PROPERTY
+            COMPILE_DEFINITIONS AURORA_HAS_WEBVIEW2=1)
         add_custom_command(TARGET ${AURORA_WEBVIEW_TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "${AURORA_WEBVIEW2_LOADER_DLL}" "${CMAKE_BINARY_DIR}/bin/WebView2Loader.dll")

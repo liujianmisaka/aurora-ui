@@ -101,8 +101,10 @@ bool PropertyGrid::setValue(std::string_view key, std::string value, bool emit_c
         item.value = std::move(value);
         update();
         if (emit_change) {
-            const std::string& changed_key = item.key.empty() ? item.name : item.key;
-            valueChanged.emit(changed_key, item.value);
+            // A slot may replace the entire property list before the next slot runs.
+            const std::string changed_key(keyOf(item));
+            const std::string changed_value(item.value);
+            valueChanged.emit(changed_key, changed_value);
         }
         return true;
     }
@@ -302,10 +304,13 @@ void PropertyGrid::mousePressEvent(MouseEvent& event) {
     setFocus();
     const int index = rowAt(event.position());
     if (index >= 0) {
+        const std::string key(keyOf(properties_[static_cast<std::size_t>(index)]));
         setSelectedIndex(index);
-        const PropertyEntry& item = properties_[static_cast<std::size_t>(index)];
-        if (!item.choices.empty() || isBoolean(item)) {
-            activate(index);
+        if (index < propertyCount() && selected_ == index) {
+            const PropertyEntry& item = properties_[static_cast<std::size_t>(index)];
+            if (keyOf(item) == key && (!item.choices.empty() || isBoolean(item))) {
+                activate(index);
+            }
         }
         event.accept();
         return;
@@ -316,8 +321,12 @@ void PropertyGrid::mousePressEvent(MouseEvent& event) {
 void PropertyGrid::mouseDoubleClickEvent(MouseEvent& event) {
     const int index = rowAt(event.position());
     if (index >= 0) {
+        const std::string key(keyOf(properties_[static_cast<std::size_t>(index)]));
         setSelectedIndex(index);
-        activate(index);
+        if (index < propertyCount() && selected_ == index &&
+            keyOf(properties_[static_cast<std::size_t>(index)]) == key) {
+            activate(index);
+        }
         event.accept();
         return;
     }

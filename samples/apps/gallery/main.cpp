@@ -87,7 +87,8 @@ public:
 
 class GalleryRoot : public ui::Panel {
 public:
-    explicit GalleryRoot(ui::Window& window) : ui::Panel("GalleryRoot"), window_(window) {}
+    GalleryRoot(ui::Window& window, bool screenshot)
+        : ui::Panel("GalleryRoot"), window_(window), screenshot_(screenshot) {}
 
     void build();
     void setDarkTheme(bool dark);
@@ -116,6 +117,7 @@ private:
     static void addEyebrow(ui::Widget& card, std::string text);
 
     ui::Window& window_;
+    bool screenshot_;
     ui::Application* application_ = nullptr;
 
     ui::MenuBar* menu_bar_ = nullptr;
@@ -183,12 +185,13 @@ void GalleryRoot::build() {
     mark.setLayoutAlignment(ui::Align::Center);
 
     auto& title_column = header.emplaceChild<ui::Panel>();
+    title_column.setMinimumSize({210.0f, 0.0f});
     title_column.setPadding(ui::Insets::all(0.0f));
     title_column.setLayout<ui::BoxLayout>(ui::Orientation::Vertical, 0.0f);
     title_column.setLayoutAlignment(ui::Align::Center);
     auto& title = title_column.emplaceChild<ui::Label>("Aurora UI");
     title.setFont(title.theme().fonts.title);
-    auto& subtitle = title_column.emplaceChild<ui::Label>("C++23 · Win32 · GDI+ · no external dependencies");
+    auto& subtitle = title_column.emplaceChild<ui::Label>("C++23 · Win32 · GDI+");
     subtitle.setFont(subtitle.theme().fonts.smallText);
     subtitle.setColorRole(ui::ColorRole::TextSecondary);
 
@@ -342,11 +345,11 @@ void GalleryRoot::buildSidebar(ui::Panel& body) {
     const float scale = window_.scale();
     const int dpi = window_.dpi();
     auto& dpi_label = sidebar.emplaceChild<ui::Label>(
-        std::format("{} DPI · {:.0f}% scaling", dpi, scale * 100.0f));
+        screenshot_ ? "Offscreen preview" : std::format("{} DPI · {:.0f}% scaling", dpi, scale * 100.0f));
     dpi_label.setFont(dpi_label.theme().fonts.smallText);
     dpi_label.setColorRole(ui::ColorRole::TextSecondary);
 
-    auto& version_label = sidebar.emplaceChild<ui::Label>("Aurora UI 0.1.0 · MIT");
+    auto& version_label = sidebar.emplaceChild<ui::Label>("Aurora UI " AURORA_GALLERY_VERSION " · MIT");
     version_label.setFont(version_label.theme().fonts.smallText);
     version_label.setColorRole(ui::ColorRole::TextDisabled);
 }
@@ -417,7 +420,7 @@ void GalleryRoot::buildMain(ui::Panel& body) {
         setStatus(result == ui::DialogResult::Accepted ? "Dialog accepted" : "Dialog cancelled");
     });
 
-    auto& stats = hero_left.emplaceChild<ui::Label>("20 controls   ·   3 layouts   ·   zero dependencies");
+    auto& stats = hero_left.emplaceChild<ui::Label>("Widgets   ·   layouts   ·   themes");
     stats.setFont(stats.theme().fonts.smallText);
     stats.setColorRole(ui::ColorRole::TextSecondary);
 
@@ -446,6 +449,7 @@ void GalleryRoot::buildOverviewPage(ui::TabView& tabs) {
     tabs.addTab("Overview", std::move(page));
 
     auto& buttons_card = addCard(*page_ptr);
+    buttons_card.setMinimumSize({154.0f, 0.0f});
     addEyebrow(buttons_card, "BUTTONS");
     auto& buttons_title = buttons_card.emplaceChild<ui::Label>("Button styles");
     buttons_title.setFont(buttons_title.theme().fonts.bodyStrong);
@@ -465,11 +469,12 @@ void GalleryRoot::buildOverviewPage(ui::TabView& tabs) {
     counter_label_ = &buttons_card.emplaceChild<ui::Label>("Clicks: 0");
     counter_label_->setFont(counter_label_->theme().fonts.smallText);
     counter_label_->setColorRole(ui::ColorRole::TextSecondary);
-    auto& buttons_hint = buttons_card.emplaceChild<ui::Label>("Space / Enter activate");
+    auto& buttons_hint = buttons_card.emplaceChild<ui::Label>("Space / Enter");
     buttons_hint.setFont(buttons_hint.theme().fonts.smallText);
     buttons_hint.setColorRole(ui::ColorRole::TextDisabled);
 
     auto& selection_card = addCard(*page_ptr);
+    selection_card.setMinimumSize({166.0f, 0.0f});
     addEyebrow(selection_card, "SELECTION");
     auto& selection_title = selection_card.emplaceChild<ui::Label>("Checks & radios");
     selection_title.setFont(selection_title.theme().fonts.bodyStrong);
@@ -493,7 +498,7 @@ void GalleryRoot::buildOverviewPage(ui::TabView& tabs) {
             }
         });
     }
-    auto& selection_hint = selection_card.emplaceChild<ui::Label>("Radio group is exclusive");
+    auto& selection_hint = selection_card.emplaceChild<ui::Label>("Choose one plan");
     selection_hint.setFont(selection_hint.theme().fonts.smallText);
     selection_hint.setColorRole(ui::ColorRole::TextDisabled);
 
@@ -710,7 +715,8 @@ void GalleryRoot::buildAdvancedPage(ui::TabView& tabs) {
 void GalleryRoot::buildStatusBar(ui::Panel& root) {
     status_bar_ = &root.emplaceChild<ui::StatusBar>();
     status_bar_->setText("Ready · use the menus, tabs and controls");
-    status_bar_->setRightText(std::format("Aurora UI 0.1.0   ·   {} DPI   ·   {:.0f}% scaling", window_.dpi(),
+    status_bar_->setRightText(screenshot_ ? "Aurora UI " AURORA_GALLERY_VERSION :
+        std::format("Aurora UI " AURORA_GALLERY_VERSION "   ·   {} DPI   ·   {:.0f}% scaling", window_.dpi(),
                                           window_.scale() * 100.0f));
 }
 
@@ -767,13 +773,13 @@ void GalleryRoot::showAboutDialog() {
     body->setLayout<ui::BoxLayout>(ui::Orientation::Vertical, 12.0f);
     auto& title = body->emplaceChild<ui::Label>("Aurora UI");
     title.setFont(title.theme().fonts.heading);
-    auto& version = body->emplaceChild<ui::Label>("Version 0.1.0 · MIT licensed");
+    auto& version = body->emplaceChild<ui::Label>("Version " AURORA_GALLERY_VERSION " · MIT licensed");
     version.setFont(version.theme().fonts.smallText);
     version.setColorRole(ui::ColorRole::TextSecondary);
     auto& description = body->emplaceChild<ui::Label>(
         "A C++23 Windows UI toolkit written from scratch: widget tree, layout engine, "
         "event bubbling, focus management, theming, DPI-aware GDI+ rendering and a "
-        "growing set of self-painted controls. No external dependencies.");
+        "growing set of self-painted controls.");
     description.setWrap(true);
     description.setFont(description.theme().fonts.body);
     description.setFixedSize({400.0f, 92.0f});
@@ -791,7 +797,7 @@ void GalleryRoot::renderDialogScreenshot(const std::filesystem::path& file) {
     body->setLayout<ui::BoxLayout>(ui::Orientation::Vertical, 12.0f);
     auto& title = body->emplaceChild<ui::Label>("Aurora UI");
     title.setFont(title.theme().fonts.heading);
-    auto& version = body->emplaceChild<ui::Label>("Version 0.1.0 · MIT licensed");
+    auto& version = body->emplaceChild<ui::Label>("Version " AURORA_GALLERY_VERSION " · MIT licensed");
     version.setFont(version.theme().fonts.smallText);
     version.setColorRole(ui::ColorRole::TextSecondary);
     auto& description = body->emplaceChild<ui::Label>(
@@ -926,7 +932,7 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
             .dxgi_present = dxgi,
             .d2d_present = d2d_present,
         });
-        auto gallery = std::make_unique<GalleryRoot>(window);
+        auto gallery = std::make_unique<GalleryRoot>(window, !screenshot_dir.empty());
         GalleryRoot* gallery_ptr = gallery.get();
         window.setContent(std::move(gallery));
         gallery_ptr->build();

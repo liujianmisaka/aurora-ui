@@ -6,21 +6,30 @@
 # the API change deliberately.
 param(
     [string]$Baseline = "cmake/api-baseline.txt",
+    [string]$SourceRoot = (Split-Path -Parent $PSScriptRoot),
     [switch]$Update
 )
 
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
-Set-Location $root
+$root = (Resolve-Path $SourceRoot).Path
+if (![IO.Path]::IsPathRooted($Baseline)) { $Baseline = Join-Path $root $Baseline }
+function Get-ModuleHash([string]$Path) {
+    $utf8 = [Text.UTF8Encoding]::new($false, $true)
+    $normalized = [IO.File]::ReadAllText($Path, $utf8).Replace("`r`n", "`n").Replace("`r", "`n")
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        return [BitConverter]::ToString($sha.ComputeHash($utf8.GetBytes($normalized))).Replace("-", "").ToLowerInvariant()
+    } finally { $sha.Dispose() }
+}
 
-$versionMatch = Select-String -Path "CMakeLists.txt" -Pattern 'VERSION\s+(\d+\.\d+\.\d+)' |
+$versionMatch = Select-String -Path "$root/CMakeLists.txt" -Pattern 'VERSION\s+(\d+\.\d+\.\d+)' |
     Select-Object -First 1
 if ($null -eq $versionMatch) {
     throw "cannot read project version from CMakeLists.txt"
 }
 $version = $versionMatch.Matches[0].Groups[1].Value
 
-$publicModules = Get-ChildItem "src" -File -Filter "*.ixx" |
+$publicModules = Get-ChildItem "$root/src" -File -Filter "*.ixx" |
     Where-Object { $_.Name -ne "internal.ixx" } |
     Sort-Object Name
 $abiModule = Join-Path $root "src/abi/abi.ixx"
@@ -33,8 +42,8 @@ $lines.Add("modules=$($publicModules.Count)")
 $lines.Add("")
 
 foreach ($file in $publicModules) {
-    $relative = $file.FullName.Substring($root.Length + 1).Replace('\\', '/')
-    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+    $relative = $file.FullName.Substring($root.Length + 1).Replace('\', '/')
+    $hash = Get-ModuleHash $file.FullName
     $moduleName = Select-String -LiteralPath $file.FullName -Pattern '^\s*export\s+module\s+([^;]+);' |
         Select-Object -First 1
     if ($null -eq $moduleName) {
@@ -44,7 +53,7 @@ foreach ($file in $publicModules) {
 }
 
 $abiRelative = "src/abi/abi.ixx"
-$abiHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $abiModule).Hash.ToLowerInvariant()
+$abiHash = Get-ModuleHash $abiModule
 $lines.Add("")
 $lines.Add("abi=aurora.abi file=$abiRelative sha256=$abiHash")
 $abiFunctions = Select-String -LiteralPath $abiModule -Pattern 'AURORA_ABI_API\s+[^;]+;' |
@@ -56,28 +65,17 @@ foreach ($function in $abiFunctions) {
 
 $content = ($lines -join "`n") + "`n"
 if ($Update) {
-    Set-Content -LiteralPath $Baseline -Value $content -Encoding utf8
+    [IO.File]::WriteAllText($Baseline, $content, [Text.UTF8Encoding]::new($false))
     Write-Host "API baseline updated: $Baseline"
     return
 }
 if (-not (Test-Path -LiteralPath $Baseline)) {
     throw "API baseline missing: $Baseline (run with -Update after review)"
 }
-$expectedLines = @(Get-Content -LiteralPath $Baseline)
-while ($expectedLines.Count -gt 0 -and $expectedLines[-1] -eq '') {
-    $expectedLines = $expectedLines[0..($expectedLines.Count - 2)]
-    if ($expectedLines.Count -eq 1) { break }
-}
-$currentLines = @(($content.TrimEnd("`n")) -split "`n")
-while ($currentLines.Count -gt 0 -and $currentLines[-1] -eq '') {
-    $currentLines = $currentLines[0..($currentLines.Count - 2)]
-    if ($currentLines.Count -eq 1) { break }
-}
-$differences = Compare-Object -ReferenceObject $expectedLines -DifferenceObject $currentLines -CaseSensitive
-if ($null -ne $differences) {
-    $differences | Select-Object -First 20 | ForEach-Object {
-        Write-Host ("API baseline diff: {0} {1}" -f $_.SideIndicator, $_.InputObject)
-    }
+$expected = [IO.File]::ReadAllText($Baseline).Replace("`r`n", "`n").TrimEnd("`n")
+if ($expected -cne $content.TrimEnd("`n")) {
+    Compare-Object ($expected -split "`n") ($content.TrimEnd("`n") -split "`n") -CaseSensitive |
+        Select-Object -First 20 | ForEach-Object { Write-Host "API baseline diff: $_" }
     throw "public API baseline changed; review the diff and run scripts/api-baseline.ps1 -Update"
 }
 Write-Host "API baseline ok: $($publicModules.Count) public modules, version $version"

@@ -33,7 +33,10 @@ Widget& DockContainer::dock(std::unique_ptr<Widget> widget, DockSide side, float
 }
 
 void DockContainer::clearDocks() {
-    entries_.clear();
+    dragging_entry_ = -1;
+    for (const auto& entry : std::exchange(entries_, {})) {
+        removeChild(*entry.widget);
+    }
     update();
 }
 

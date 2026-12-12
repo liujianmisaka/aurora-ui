@@ -32,6 +32,11 @@ namespace {
     return ::SysAllocStringLen(wide.data(), static_cast<UINT>(wide.size()));
 }
 
+[[nodiscard]] bool actionableToast(Widget* widget) {
+    const auto* toast = dynamic_cast<Toast*>(widget);
+    return toast && !toast->actionText().empty();
+}
+
 [[nodiscard]] int controlTypeForClass(std::string_view class_name) {
     if (class_name == "Button") {
         return UIA_ButtonControlTypeId;
@@ -166,6 +171,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID /*pattern_id*/, IUnknown** provider) override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (provider == nullptr) {
             return E_INVALIDARG;
         }
@@ -174,6 +180,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID property_id, VARIANT* value) override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -234,6 +241,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** provider) override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (provider == nullptr) {
             return E_INVALIDARG;
         }
@@ -246,6 +254,7 @@ public:
     // IRawElementProviderFragment
     HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction,
                                        IRawElementProviderFragment** fragment) override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (fragment == nullptr) {
             return E_INVALIDARG;
         }
@@ -267,6 +276,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** runtime_id) override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (runtime_id == nullptr) {
             return E_INVALIDARG;
         }
@@ -284,6 +294,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect* rect) override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (rect == nullptr) {
             return E_INVALIDARG;
         }
@@ -299,6 +310,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** roots) override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (roots == nullptr) {
             return E_INVALIDARG;
         }
@@ -307,6 +319,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE SetFocus() override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (hwnd_ != nullptr) {
             ::SetFocus(hwnd_);
         }
@@ -314,6 +327,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot** root) override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (root == nullptr) {
             return E_INVALIDARG;
         }
@@ -325,6 +339,7 @@ public:
     // IRawElementProviderFragmentRoot
     HRESULT STDMETHODCALLTYPE ElementProviderFromPoint(double x, double y,
                                                        IRawElementProviderFragment** fragment) override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (fragment == nullptr) {
             return E_INVALIDARG;
         }
@@ -339,6 +354,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE GetFocus(IRawElementProviderFragment** fragment) override {
+        if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
         if (fragment == nullptr) {
             return E_INVALIDARG;
         }
@@ -353,16 +369,20 @@ public:
         return S_OK;
     }
 
+    void disconnect() noexcept { hwnd_ = nullptr; }
     [[nodiscard]] Window& window() noexcept { return window_; }
     [[nodiscard]] IRawElementProviderFragment* providerForWidget(Widget* widget);
     void invalidateWidget(Widget* widget) {
-        std::scoped_lock lock(provider_mutex_);
-        const auto found = widget_providers_.find(widget);
-        if (found == widget_providers_.end()) {
-            return;
+        IRawElementProviderFragment* provider = nullptr;
+        {
+            std::scoped_lock lock(provider_mutex_);
+            auto entry = widget_providers_.extract(widget);
+            if (entry.empty()) {
+                return;
+            }
+            provider = entry.mapped();
         }
-        IRawElementProviderFragment* provider = found->second;
-        widget_providers_.erase(found);
+        // Disconnect can synchronously call back into this provider tree.
         if (auto* simple = dynamic_cast<IRawElementProviderSimple*>(provider)) {
             (void)::UiaDisconnectProvider(simple);
         }
@@ -456,12 +476,13 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE GetPatternProvider(PATTERNID pattern_id, IUnknown** provider) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (provider == nullptr) {
             return E_INVALIDARG;
         }
         *provider = nullptr;
         const std::string_view class_name = widget_->className();
-        if (pattern_id == UIA_InvokePatternId && class_name == "Button") {
+        if (pattern_id == UIA_InvokePatternId && (class_name == "Button" || actionableToast(widget_))) {
             *provider = static_cast<IUnknown*>(createInvokePatternProvider(window_, widget_));
         } else if (pattern_id == UIA_TogglePatternId &&
                    (class_name == "CheckBox" || class_name == "RadioButton")) {
@@ -489,10 +510,11 @@ public:
                 *provider =
                     static_cast<IUnknown*>(createTableSelectionProvider(window_, root_, table));
             }
-        } else if ((pattern_id == UIA_TablePatternId || pattern_id == UIA_GridPatternId) &&
-                   class_name == "TableView") {
-            if (auto* table = dynamic_cast<TableView*>(widget_); table != nullptr) {
-                *provider = static_cast<IUnknown*>(static_cast<ITableProvider*>(createTableGridProvider(window_, root_, table)));
+        } else if (pattern_id == UIA_TablePatternId || pattern_id == UIA_GridPatternId) {
+            if (auto* table = dynamic_cast<TableView*>(widget_)) {
+                *provider = createTableGridProvider(window_, root_, table);
+            } else if (auto* grid = dynamic_cast<PropertyGrid*>(widget_)) {
+                *provider = createTableGridProvider(window_, root_, grid);
             }
         } else if (pattern_id == UIA_SelectionPatternId && class_name == "TreeView") {
             if (auto* tree = dynamic_cast<TreeView*>(widget_); tree != nullptr) {
@@ -504,6 +526,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE GetPropertyValue(PROPERTYID property_id, VARIANT* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -514,7 +537,8 @@ public:
         switch (property_id) {
             case UIA_NamePropertyId:
                 value->vt = VT_BSTR;
-                value->bstrVal = toBstr(widget_->name());
+                value->bstrVal = actionableToast(widget_) && widget_->name() == widget_->className()
+                    ? toBstr(static_cast<Toast*>(widget_)->actionText()) : toBstr(widget_->name());
                 return S_OK;
             case UIA_ClassNamePropertyId:
                 value->vt = VT_BSTR;
@@ -530,7 +554,8 @@ public:
                 return S_OK;
             case UIA_ControlTypePropertyId:
                 value->vt = VT_I4;
-                value->lVal = controlTypeForClass(widget_->className());
+                value->lVal = actionableToast(widget_) ? UIA_ButtonControlTypeId
+                                                     : controlTypeForClass(widget_->className());
                 return S_OK;
             case UIA_IsEnabledPropertyId:
                 value->vt = VT_BOOL;
@@ -572,6 +597,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE get_HostRawElementProvider(IRawElementProviderSimple** provider) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (provider == nullptr) {
             return E_INVALIDARG;
         }
@@ -581,6 +607,7 @@ public:
 
     HRESULT STDMETHODCALLTYPE Navigate(NavigateDirection direction,
                                        IRawElementProviderFragment** fragment) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (fragment == nullptr) {
             return E_INVALIDARG;
         }
@@ -639,6 +666,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE GetRuntimeId(SAFEARRAY** runtime_id) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (runtime_id == nullptr) {
             return E_INVALIDARG;
         }
@@ -656,6 +684,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE get_BoundingRectangle(UiaRect* rect) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (rect == nullptr || widget_ == nullptr) {
             return E_INVALIDARG;
         }
@@ -670,6 +699,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE GetEmbeddedFragmentRoots(SAFEARRAY** roots) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (roots == nullptr) {
             return E_INVALIDARG;
         }
@@ -678,6 +708,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE SetFocus() override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (widget_ != nullptr) {
             widget_->setFocus();
         }
@@ -685,6 +716,7 @@ public:
     }
 
     HRESULT STDMETHODCALLTYPE get_FragmentRoot(IRawElementProviderFragmentRoot** root) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (root == nullptr) {
             return E_INVALIDARG;
         }
@@ -699,6 +731,7 @@ private:
     Window& window_;
     WindowUiaProvider& root_;
     Widget* widget_ = nullptr;
+    std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     std::atomic<ULONG> references_{1};
 };
 
@@ -729,7 +762,8 @@ std::intptr_t returnWindowUiaProvider(void* hwnd, unsigned int wparam, std::intp
                                          static_cast<IRawElementProviderSimple*>(provider));
 }
 
-void disconnectWindowUiaProvider(void* provider) {    auto* simple = static_cast<IRawElementProviderSimple*>(provider);
+void disconnectWindowUiaProvider(void* provider) {
+    auto* simple = static_cast<IRawElementProviderSimple*>(provider);
     if (simple == nullptr) {
         return;
     }
@@ -743,6 +777,7 @@ void disconnectWindowUiaProvider(void* provider) {    auto* simple = static_cast
             }
         }
     }
+    static_cast<WindowUiaProvider*>(simple)->disconnect();
     ::UiaDisconnectProvider(simple);
     simple->Release();
 }

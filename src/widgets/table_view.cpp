@@ -80,6 +80,7 @@ TableView::TableView() : Widget("TableView") {
 TableView::~TableView() = default;
 
 void TableView::setModel(std::shared_ptr<TableModel> model) {
+    finishEditing(false);
     model_changed_connection_ = ScopedConnection();
     item_model_.reset();
     model_ = std::move(model);
@@ -321,14 +322,26 @@ void TableView::beginEdit(int row, int column) {
     edit_row_ = row;
     edit_column_ = column;
     if (editor_factory_) {
+        editor_session_ = std::make_shared<int>(0);
+        const std::weak_ptr<int> session = editor_session_;
         CellEditorContext context{
             row, column, model_->cellText(row, column),
-            [this, row, column](std::string value) {
-                finishEditingWithValue(row, column, std::move(value));
+            [this, row, column, session](std::string value) {
+                if (!session.expired()) {
+                    finishEditingWithValue(row, column, std::move(value));
+                }
             },
-            [this] { finishEditing(false); }};
+            [this, session] {
+                if (!session.expired()) {
+                    finishEditing(false);
+                }
+            }};
         std::unique_ptr<Widget> custom = editor_factory_(context);
+        if (session.expired()) {
+            return;
+        }
         if (!custom) {
+            editor_session_.reset();
             edit_row_ = -1;
             edit_column_ = -1;
             return;
@@ -347,6 +360,7 @@ void TableView::beginEdit(int row, int column) {
 }
 
 void TableView::finishEditingWithValue(int row, int column, std::string value) {
+    editor_session_.reset();
     if (custom_editor_ != nullptr) {
         custom_editor_->hide();
         custom_editor_->deleteLater();
@@ -389,6 +403,7 @@ void TableView::clearCellPainter() {
 }
 
 void TableView::finishEditing(bool commit) {
+    editor_session_.reset();
     if (custom_editor_ != nullptr) {
         custom_editor_->hide();
         custom_editor_->deleteLater();
@@ -441,6 +456,8 @@ void TableView::cancelEdit() {
 }
 
 void TableView::refresh() {
+    // Row numbers may now refer to different records.
+    finishEditing(false);
     clampCurrentRow();
     update();
 }

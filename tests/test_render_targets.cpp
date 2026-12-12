@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <cstdlib>
 
 import std;
 import aurora;
@@ -140,4 +141,75 @@ TEST_CASE("render.dirty_region_matches_full_render") {
     CHECK(compared_outside > 0);
     CHECK_EQ(mismatches_inside, 0);
     CHECK_EQ(mismatches_outside, 0);
+}
+
+TEST_CASE("render.p18.raster_edge_preserves_right_and_bottom_text") {
+    struct EdgeText final : ui::Widget {
+        float extent = 0;
+        void paintEvent(ui::PaintEvent& e) override {
+            auto& p = e.painter();
+            p.fillRect(rect(), {255, 255, 255, 255});
+            p.drawText({200 - extent, 0, extent, 48}, "RIGHT", theme().fonts.body,
+                       {0, 0, 0, 255}, {ui::TextHAlign::Right, ui::TextVAlign::Middle});
+            p.drawText({0, 180 - extent, 110, extent}, "BOTTOM", theme().fonts.body,
+                       {0, 0, 0, 255}, {ui::TextHAlign::Left, ui::TextVAlign::Bottom});
+        }
+    };
+    ui::Window window(makeOptions());
+    auto& edge = window.content().emplaceChild<EdgeText>();
+    edge.setGeometry({0, 0, 240, 200});
+    const auto measure = [&](int pixels, int scale) {
+        edge.extent = static_cast<float>(pixels) / static_cast<float>(scale);
+        const auto image = window.renderToImage(static_cast<float>(scale));
+        const auto rgb = image.copyRgbPixels();
+        REQUIRE(rgb.has_value());
+        int right = -1, bottom = -1;
+        const auto stride = static_cast<std::size_t>(image.size().width);
+        for (int y = 0; y < 190 * scale; ++y) {
+            for (int x = 0; x < 210 * scale; ++x) {
+                if ((*rgb)[(static_cast<std::size_t>(y) * stride + x) * 3] < 128) {
+                    if (y < 48 * scale) right = std::max(x, right);
+                    if (y > 130 * scale) bottom = std::max(y, bottom);
+                }
+            }
+        }
+        return std::pair{right, bottom};
+    };
+    for (int scale : {1, 3}) {
+        const auto reference = measure(240 * scale, scale);
+        REQUIRE(reference.first > 180 * scale && reference.second > 150 * scale);
+        for (int pixels : {4095, 4096, 4097, 4500}) {
+            const auto ink = measure(pixels, scale);
+            CHECK(std::abs(ink.first - reference.first) <= 2);
+            CHECK(std::abs(ink.second - reference.second) <= 2);
+        }
+    }
+}
+
+namespace aurora::detail {
+extern "C++" std::size_t rasterCacheHits() noexcept;
+}
+
+TEST_CASE("render.p18.cache_hits_only_static_text") {
+    ui::Window window(makeOptions());
+    auto& root = window.content();
+    root.emplaceChild<ui::TextBox>("box").setGeometry({0, 0, 200, 40});
+    root.emplaceChild<ui::TextArea>("area").setGeometry({0, 45, 200, 60});
+    auto& rich = root.emplaceChild<ui::RichTextEditor>();
+    rich.insertText("rich");
+    rich.setGeometry({0, 110, 200, 65});
+    const auto repeatedHits = [&] {
+        REQUIRE(!window.renderToImage(1).isNull());
+        const auto before = ui::detail::rasterCacheHits();
+        REQUIRE(!window.renderToImage(1).isNull());
+        return ui::detail::rasterCacheHits() - before;
+    };
+    CHECK_EQ(repeatedHits(), 0U);
+    root.emplaceChild<ui::Label>("static").setGeometry({0, 180, 200, 32});
+    char* disabled = nullptr;
+    std::size_t length = 0;
+    REQUIRE(_dupenv_s(&disabled, &length, "AURORA_NO_PAINT_CACHES") == 0);
+    const auto hits = repeatedHits();
+    CHECK(disabled ? hits == 0 : hits > 0);
+    std::free(disabled);
 }

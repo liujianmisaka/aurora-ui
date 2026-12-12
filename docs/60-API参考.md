@@ -20,8 +20,7 @@
 ## 2. 核心类型（core）
 
 - `Point` / `Size` / `Rect` / `Insets`：DIP 几何；
-- `Color` / `ColorRole`；
-- `Font` / `FontWeight`；
+- `Color` / `FontWeight`；
 - `TextAlignment` / `TextDirection`；
 - `Result<T>` / `Status` / `Error` / `ErrorCode`；
 - `Signal<...>` / `Connection` / `ScopedConnection`；
@@ -31,13 +30,22 @@
 
 ## 3. 应用与窗口（ui）
 
+`Font` 属于 `aurora.ui:paint`，`ColorRole` 属于 `aurora.ui:theme`。应用导入 `aurora.ui` 或聚合入口 `aurora` 即可使用。
+
 ```cpp
-aurora::Application app("MyApp");
-aurora::WindowOptions options{.title = "MyApp", .size = {900.0f, 640.0f}};
-aurora::Window window(options);
-window.content().emplaceChild<aurora::Label>("Hello");
-return app.run();
+import aurora;
+
+int main() {
+    aurora::Application app("MyApp");
+    aurora::Window window({.title = "MyApp", .size = {900.0f, 640.0f}});
+    auto& label = window.content().emplaceChild<aurora::Label>("Hello");
+    label.setGeometry({20, 20, 200, 32});
+    window.show();
+    return app.run();
+}
 ```
+
+该示例与 [升级消费测试](../tests/consumer_upgrade/main.cpp) 同步。自动化构建额外投递可见性断言，随后关闭窗口，验证消息循环退出。
 
 常用：
 
@@ -123,7 +131,7 @@ P16 新增/增强：
 
 ### webview
 
-`WebView2` widget；需要 WebView2 Runtime + SDK；不可用时显式 `isAvailable()==false`。
+`WebView` 控件的 SDK 在库构建时可选。浏览器应用需在 EXE 旁放置包内 Loader，并安装 Runtime。缺失依赖时 `isAvailable()` 为 false，创建控制器成功后 `isReady()` 才为 true。详见 [安装说明](07-ABI与发布.md)。
 
 ## 8. C ABI
 
@@ -138,7 +146,7 @@ if (!aurora::abi::aurora_abi_compatible(2)) { /* reject */ }
 
 - `tests/consumer_minimal`：facade；
 - `tests/consumer_components`：core + ui；
-- `tests/consumer_abi`：C ABI。
+- `tests/consumer_abi` 验证 C ABI，`consumer_upgrade` 验证版本协商、窗口和截图，`consumer_webview` 验证控制器和缺少依赖时的行为。
 
 ## 10. 变更检查
 

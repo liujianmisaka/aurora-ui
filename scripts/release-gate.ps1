@@ -10,15 +10,10 @@ $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 $buildDir = Join-Path $root "build/$Preset"
 $startedAt = (Get-Date).ToUniversalTime()
-$versionMatch = Select-String -Path (Join-Path $root "CMakeLists.txt") -Pattern 'VERSION\s+(\d+\.\d+\.\d+)' |
-    Select-Object -First 1
-if ($null -eq $versionMatch) {
-    throw "cannot read project version from CMakeLists.txt"
-}
-$version = $versionMatch.Matches[0].Groups[1].Value
+$releaseVersion = & "$PSScriptRoot/release-version.ps1"
 $gate = [ordered]@{
     preset = $Preset
-    version = $version
+    version = $releaseVersion
     commit = (git rev-parse HEAD)
     startedAt = (Get-Date -Format o)
     steps = @()
@@ -36,16 +31,17 @@ function Run-Step([string]$name, [scriptblock]$action) {
 if (-not $SkipBuild) {
     Run-Step "build" { cmake --build --preset $Preset }
 }
-Run-Step "tests" { & (Join-Path $buildDir "bin/aurora_tests.exe") }
-Run-Step "ctest" { ctest --preset $Preset --output-on-failure }
+Run-Step "tests" {
+    & "$buildDir/bin/aurora_tests.exe" | Tee-Object -FilePath "$buildDir/unit-results.log"
+}
+Run-Step "ctest" {
+    ctest --test-dir $buildDir --output-on-failure --output-junit "$buildDir/ctest-results.xml"
+}
 Run-Step "package" {
     $packageDir = Join-Path $buildDir "package"
-    if (Test-Path $packageDir) {
-        Remove-Item -Recurse -Force $packageDir
-    }
     cmake --build $buildDir --target package
 }
-Run-Step "p14 gate" { & (Join-Path $root "scripts/p14-gate.ps1") }
+Run-Step "p14 gate" { & "$PSScriptRoot/p14-gate.ps1" -RenderPreset $Preset }
 Run-Step "portable apps" {
     $portableDir = Join-Path $root "build/portable-apps"
     & (Join-Path $root "scripts/package-app-exe.ps1") `
@@ -66,7 +62,7 @@ Run-Step "lsp smoke" {
     & (Join-Path $root "scripts/test-lsp.ps1") -Exe (Join-Path $buildDir "bin/aurora_lsp.exe")
 }
 if (-not $SkipInstall) {
-    $zip = Get-ChildItem (Join-Path $buildDir "package") -Filter "aurora-ui-*-win64.zip" |
+    $zip = Get-ChildItem (Join-Path $buildDir "package") -Filter "aurora-ui-$releaseVersion-win64.zip" |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($null -eq $zip) {
         throw "package zip not found"
@@ -80,15 +76,18 @@ if (-not $SkipInstall) {
             -BuildRoot (Join-Path $root "build/consumer-components-gate") `
             -Config "Release"
     }
-    Run-Step "install" { & (Join-Path $root "scripts/test-install.ps1") -ZipPath $zip.FullName }
+    Run-Step "install" {
+        $prefix = Join-Path $env:LOCALAPPDATA ("Programs/AuroraUI-Test-" + [guid]::NewGuid().ToString("N"))
+        & "$PSScriptRoot/test-install.ps1" -ZipPath $zip.FullName -Prefix $prefix
+    }
 }
 Run-Step "security" { & (Join-Path $root "scripts/security-audit.ps1") -Output "build/security-audit-p8.md" }
-Run-Step "docs" { & (Join-Path $root "scripts/docs-consistency.ps1") }
+Run-Step "docs" { & "$PSScriptRoot/docs-consistency.ps1" -ResultsDir $buildDir }
 Run-Step "i18n tool" { & (Join-Path $root "scripts/i18n-tool.ps1") -SelfTest }
-Run-Step "sbom" { & (Join-Path $root "scripts/sbom.ps1") -Output "build/aurora-sbom.json" }
+Run-Step "sbom" { & "$PSScriptRoot/sbom.ps1" -Version $releaseVersion -BuildDir $buildDir }
 
 $artifacts = @()
-foreach ($file in Get-ChildItem (Join-Path $buildDir "package") -File) {
+foreach ($file in Get-ChildItem (Join-Path $buildDir "package") -File -Filter "aurora-ui-$releaseVersion-win64.zip") {
     if ($file.LastWriteTimeUtc -lt $startedAt) {
         continue
     }
@@ -122,11 +121,12 @@ $gate | ConvertTo-Json -Depth 5 | Set-Content "build/release-gate.json" -Encodin
 
 $manifest = [ordered]@{
     product = "aurora-ui"
-    version = $version
+    version = $releaseVersion
     commit = $gate.commit
     generatedAt = $gate.finishedAt
     artifacts = $artifacts
     portableArtifacts = $portableArtifacts
 }
 $manifest | ConvertTo-Json -Depth 5 | Set-Content "build/release-manifest.json" -Encoding utf8
+& "$PSScriptRoot/check-release.ps1" -Manifest "build/release-manifest.json" -PackageDir "$buildDir/package" -TestMismatch
 Write-Host "release gate passed: build/release-gate.json"

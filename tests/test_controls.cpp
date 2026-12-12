@@ -2011,3 +2011,155 @@ TEST_CASE("controls.ui_language_service") {
     CHECK(std::find(attributes.begin(), attributes.end(), std::string("x=")) != attributes.end());
 }
 
+TEST_CASE("controls.p18.property_callbacks_can_rebuild") {
+    ui::Window window(makeOptions());
+    auto& grid = window.content().emplaceChild<ui::PropertyGrid>();
+    grid.setGeometry({0, 0, 280, 150});
+    const auto reset = [&] { grid.setProperties({{"", "a", "true"}, {"", "b", "false"}}); };
+    reset();
+    bool clear = false;
+    auto selection = grid.selectionChanged.connect([&](int row) {
+        if (row == 1) {
+            if (clear) {
+                grid.setProperties({});
+            } else {
+                grid.setProperties({{"", "b", "false"}, {"", "a", "true"}});
+            }
+        }
+    });
+    const auto click = [&] {
+        window.dispatchMousePress({80, 50});
+        window.dispatchMouseRelease({80, 50});
+    };
+    click();
+    REQUIRE(grid.value("a") == "true");
+    CHECK_EQ(grid.value("b"), std::string("false"));
+    clear = true;
+    click();
+    CHECK_EQ(grid.propertyCount(), 0);
+    selection.disconnect();
+
+    reset();
+    grid.valueChanged.connect([&](const std::string&, const std::string&) {
+        grid.setProperties({{"", "other", "value"}});
+    });
+    std::string observed;
+    grid.valueChanged.connect([&](const std::string& key, const std::string& value) {
+        observed = key + "=" + value;
+    });
+    CHECK(grid.setValue("a", "false"));
+    CHECK_EQ(observed, std::string("a=false"));
+}
+
+TEST_CASE("controls.p18.shared_document_tracks_edits_and_save") {
+    ui::Window window(makeOptions());
+    auto doc = std::make_shared<ui::Document>("One");
+    auto& a = window.content().emplaceChild<ui::DocumentView>(doc);
+    auto& b = window.content().emplaceChild<ui::DocumentView>(doc);
+    a.setGeometry({0, 0, 140, 150});
+    b.setGeometry({150, 0, 140, 150});
+    a.editor().setFocus();
+    window.dispatchTextInput("new");
+    REQUIRE(doc->content() == "new");
+    CHECK_EQ(b.editor().text(), std::string("new"));
+    const auto* label = dynamic_cast<const ui::Label*>(b.children().front());
+    REQUIRE(label != nullptr);
+    CHECK_EQ(label->text(), std::string("One *"));
+    doc->setTitle("Edited");
+    CHECK_EQ(label->text(), std::string("Edited *"));
+    const auto path = std::filesystem::current_path() /
+        std::format("aurora-doc-{}.txt", std::chrono::steady_clock::now().time_since_epoch().count());
+    REQUIRE(doc->saveAs(path).has_value());
+    std::filesystem::remove(path);
+    CHECK_EQ(label->text(), std::string("Edited"));
+    CHECK_EQ(a.editor().cursorColumn(), 3);
+    CHECK(a.editor().canUndo());
+    b.setDocument(std::make_shared<ui::Document>("Other"));
+    a.editor().undo();
+    doc->setContent("changed");
+    CHECK_EQ(a.editor().text(), std::string("changed"));
+    CHECK(b.editor().text().empty());
+    CHECK_EQ(label->text(), std::string("Other"));
+}
+
+TEST_CASE("controls.p18.document_close_removes_subtree") {
+    ui::Window window(makeOptions());
+    auto& host = window.content().emplaceChild<ui::DocumentHost>();
+    host.setGeometry({0, 0, 300, 230});
+    auto& first = host.addDocument(std::make_shared<ui::Document>("A"));
+    auto& second = host.addDocument(std::make_shared<ui::Document>("B"));
+    first.editor().setFocus();
+    const auto point = centerInWindow(first.editor());
+    REQUIRE(window.focusWidget() == &first.editor());
+    host.removeDocument(0);
+    CHECK_EQ(host.count(), 1);
+    CHECK_EQ(host.currentIndex(), 0);
+    CHECK_EQ(host.children().size(), 1u);
+    CHECK(window.focusWidget() == nullptr);
+    CHECK(second.isVisible());
+    CHECK(window.widgetAt(point) == &second.editor());
+    auto& third = host.addDocument(std::make_shared<ui::Document>("C"));
+    host.addDocument(std::make_shared<ui::Document>("D"));
+    host.setCurrentIndex(1);
+    host.removeDocument(0);
+    CHECK(host.documentAt(host.currentIndex()) == &third);
+    CHECK(third.isVisible());
+    third.editor().setFocus();
+    host.clearDocuments();
+    CHECK_EQ(host.count(), 0);
+    CHECK_EQ(host.currentIndex(), -1);
+    CHECK(host.children().empty());
+    CHECK(window.focusWidget() == nullptr);
+    CHECK(window.widgetAt(point) == &host);
+}
+
+TEST_CASE("controls.p18.clear_docks_during_drag") {
+    ui::Window window(makeOptions());
+    auto& docks = window.content().emplaceChild<ui::DockContainer>();
+    docks.setGeometry({0, 0, 300, 220});
+    auto& other = docks.emplaceChild<ui::Label>("ordinary");
+    docks.emplaceDock<ui::Panel>(ui::DockSide::Left, 120.0f);
+    window.dispatchMousePress({120, 80});
+    docks.clearDocks();
+    docks.clearDocks();
+    CHECK_EQ(docks.dockCount(), 0u);
+    REQUIRE(docks.children().size() == 1u);
+    CHECK(docks.children().front() == &other);
+    auto& panel = docks.emplaceDock<ui::Panel>(ui::DockSide::Left, 110.0f);
+    window.dispatchMouseMove({180, 80});
+    window.dispatchMouseRelease({180, 80});
+    CHECK_EQ(panel.geometry().width, 110.0f);
+    CHECK(window.widgetAt({10, 80}) == &panel);
+}
+
+TEST_CASE("controls.p18.toast_action_is_keyboard_accessible_and_cancellable") {
+    ui::Window window(makeOptions());
+    auto& toast = window.content().emplaceChild<ui::Toast>("Status", std::chrono::milliseconds{0});
+    toast.setGeometry({0, 0, 300, 80});
+    toast.setActionText("Undo");
+    int actions = 0, dismissals = 0;
+    toast.actionTriggered.connect([&] {
+        if (++actions == 1) toast.activateAction();  // synchronous re-entry
+    });
+    toast.dismissed.connect([&] { ++dismissals; });
+    toast.present();
+    window.dispatchMousePress({260, 40});
+    CHECK_EQ(actions, 0);
+    window.dispatchMouseRelease({5, 40});
+    CHECK_EQ(actions, 0);
+    toast.setFocus();
+    CHECK(toast.hasFocus());
+    window.dispatchKeyPress(ui::Key::Enter);
+    CHECK_EQ(actions, 1);
+    CHECK_EQ(dismissals, 1);
+    toast.present();
+    toast.setFocus();
+    window.dispatchKeyPress(ui::Key::Space);
+    CHECK_EQ(actions, 2);
+    toast.present();
+    window.dispatchMousePress({260, 40});
+    window.dispatchMouseRelease({260, 40});
+    toast.activateAction();
+    CHECK_EQ(actions, 3);
+    CHECK_EQ(dismissals, 3);
+}

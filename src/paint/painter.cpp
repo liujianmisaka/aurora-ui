@@ -318,6 +318,7 @@ struct TextRasterEntry {
 };
 
 struct TextRasterCache {
+    std::size_t hits = 0;
     std::unordered_map<std::string, TextRasterEntry> entries;
     std::list<std::string> order;  // most recently used front
     std::size_t bytes = 0;
@@ -375,6 +376,7 @@ void touchTextCacheEntry(TextRasterCache& cache, const std::string& key) {
     if (found == slot->entries.end()) {
         return {};
     }
+    ++slot->hits;
     touchTextCacheEntry(*slot, key);
     return found->second.bitmap;
 }
@@ -974,11 +976,15 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
 
     // Cached raster path: only for translation/scale transforms, which is what
     // the widget paint walk produces. Rotation/skew falls back to DrawString.
-    const int pixel_width = std::clamp(static_cast<int>(std::ceil(bounds.width * impl_->scale)), 1, 4096);
-    const int pixel_height = std::clamp(static_cast<int>(std::ceil(bounds.height * impl_->scale)), 1, 4096);
+    // A smaller bitmap would clip text laid out against the original bounds.
+    const float width = std::ceil(bounds.width * impl_->scale);
+    const float height = std::ceil(bounds.height * impl_->scale);
+    const bool fits = width >= 1 && width <= 4096 && height >= 1 && height <= 4096;
+    const int pixel_width = fits ? static_cast<int>(width) : 0;
+    const int pixel_height = fits ? static_cast<int>(height) : 0;
     Gdiplus::Matrix transform;
     Gdiplus::PointF corner(bounds.x, bounds.y);
-    bool cacheable = paintCachesEnabled() && text.size() <= 1024 &&
+    bool cacheable = fits && !detail::EditableTextScope::active && paintCachesEnabled() && text.size() <= 1024 &&
                      static_cast<std::size_t>(pixel_width) * static_cast<std::size_t>(pixel_height) <=
                          8U * 1024U * 1024U &&
                      impl_->graphics->GetTransform(&transform) == Gdiplus::Ok;
@@ -997,17 +1003,20 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
                                               Gdiplus::RectF(0.0f, 0.0f, bounds.width, bounds.height),
                                               pixel_width, pixel_height, impl_->scale, alignment,
                                               wrap, ellipsis);
-        if (std::shared_ptr<Gdiplus::Bitmap> cached = lookupTextRaster(key); cached) {
+        const auto blit = [&](Gdiplus::Bitmap* raster) {
             const Gdiplus::GraphicsState state = impl_->graphics->Save();
             impl_->graphics->ResetTransform();
             impl_->graphics->SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
             impl_->graphics->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
             impl_->graphics->DrawImage(
-                cached.get(),
+                raster,
                 Gdiplus::RectF(static_cast<float>(std::lround(corner.X)),
                                static_cast<float>(std::lround(corner.Y)),
                                static_cast<float>(pixel_width), static_cast<float>(pixel_height)));
             impl_->graphics->Restore(state);
+        };
+        if (auto cached = lookupTextRaster(key)) {
+            blit(cached.get());
             return;
         }
         auto bitmap = std::make_shared<Gdiplus::Bitmap>(pixel_width, pixel_height, PixelFormat32bppARGB);
@@ -1025,16 +1034,7 @@ void Painter::drawText(Rect bounds, std::string_view text, const Font& font, Col
             storeTextRaster(key, bitmap,
                             static_cast<std::size_t>(pixel_width) *
                                 static_cast<std::size_t>(pixel_height) * 4U);
-            const Gdiplus::GraphicsState state = impl_->graphics->Save();
-            impl_->graphics->ResetTransform();
-            impl_->graphics->SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
-            impl_->graphics->SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
-            impl_->graphics->DrawImage(
-                bitmap.get(),
-                Gdiplus::RectF(static_cast<float>(std::lround(corner.X)),
-                               static_cast<float>(std::lround(corner.Y)),
-                               static_cast<float>(pixel_width), static_cast<float>(pixel_height)));
-            impl_->graphics->Restore(state);
+            blit(bitmap.get());
             return;
         }
     }
@@ -1133,6 +1133,12 @@ void Painter::drawImage(Rect bounds, const Image& image, Rect source, bool smoot
 }  // namespace aurora
 
 namespace aurora::detail {
+
+// Internal diagnostics for the static-library regression suite.
+extern "C++" std::size_t rasterCacheHits() noexcept {
+    const auto* cache = textRasterCacheSlot();
+    return cache ? cache->hits : 0;
+}
 
 void clearPainterCaches() noexcept {
     // Must run before GdiplusShutdown: every object below owns GDI+ resources.

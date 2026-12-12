@@ -27,7 +27,7 @@ build/<preset>/lib/aurora_abi.lib           稳定 C ABI
 CPack ZIP：
 
 ```text
-build/msvc-release/package/aurora-ui-0.7.0-win64.zip
+build/msvc-release/package/aurora-ui-0.7.1-win64.zip
 ```
 
 ## 2. 安装
@@ -78,7 +78,7 @@ target_link_libraries(app PRIVATE Aurora::aurora_abi)
 | 层 | 承诺 |
 |---|---|
 | `aurora.abi` C ABI v2 | 稳定；只增不减；兼容性查询 |
-| `aurora.core` / `aurora.ui` | 0.6.x 内源码兼容；同 MINOR |
+| `aurora.core` / `aurora.ui` | 0.7.x 内源码兼容；同 MINOR |
 | Preview 组件 | 可能随 MINOR 调整 |
 | C++ module BMI / 静态库 | 必须用同一 MSVC/CMake/`_WIN32_WINNT`/`/std:c++latest` 重建 |
 | shared DLL | **experimental**；不承诺跨 DLL C++ ABI |
@@ -121,15 +121,15 @@ target_link_libraries(app PRIVATE Aurora::aurora_abi)
 
 - 只导出 facade/ABI 子集；
 - C++ module 跨 DLL ABI 不承诺；
-- 0.6.0 发布包只含静态库；
+- 0.7.1 发布包只含静态库；
 - 需要 DLL 形态时应重新设计显式导出层。
 
 ## 7. 版本
 
-当前 `0.7.0`：
+当前 `0.7.1`：
 
-- CMake `project(VERSION 0.7.0)`；
-- 发布字符串 `0.7.0`；
+- CMake `project(VERSION 0.7.1)`；
+- 发布字符串 `0.7.1`；
 - API baseline：`cmake/api-baseline.txt`；
 - 支持矩阵：[docs/56](56-P17-支持矩阵.md)。
 
@@ -143,5 +143,14 @@ target_link_libraries(app PRIVATE Aurora::aurora_abi)
 - [ ] 无测试/示例/构建中间物进入安装包；
 - [ ] SBOM/manifest 已生成。
 
+## 9. 在另一台机器消费 ZIP
 
+解压后将包含 `lib/cmake/Aurora` 的目录传给 `CMAKE_PREFIX_PATH`。工具链和五个消费者可单独从仓库复制。`scripts/test-zip-consumers.ps1` 要求 ZIP、`cmake/msvc-toolchain.cmake` 与 `tests/consumer_{minimal,components,abi,upgrade,webview}` 目录，使用新构建目录和空 NuGet 配置。示例命令如下。
 
+```powershell
+./scripts/test-zip-consumers.ps1 -ZipPath build/msvc-release/package/aurora-ui-0.7.1-win64.zip -Version 0.7.1 -WebView ON
+```
+
+构建库时，以 `-DAURORA_ENABLE_WEBVIEW2=OFF` 关闭浏览器支持。默认开启探测，可用 `-DAURORA_WEBVIEW2_ROOT=<SDK>/build/native` 指定 SDK。`Aurora_WEBVIEW2_ENABLED` 表示包内是否启用了实现。仅实现文件使用 SDK 头，加载器函数在运行时解析，不链接导入库。启用时 ZIP 带 `bin/WebView2Loader.dll`。浏览器应用按 [CMake 示例](../tests/consumer_webview/CMakeLists.txt) 把 `Aurora_WEBVIEW2_LOADER` 复制到 EXE 同一目录，目标机另装 WebView2 Runtime。基础 UI 无此运行时要求。静态链接调用方若原先只通过 PATH 查找 Loader，升级后需改为随应用部署。
+
+`library-gate.ps1` 运行静态库检查，`release-gate.ps1` 另测实验 DLL、旧消费脚本与便携应用。两者都会重新打包，请按各自清单核对哈希并单独归档。

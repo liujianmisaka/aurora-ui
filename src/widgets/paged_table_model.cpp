@@ -38,10 +38,11 @@ int PagedTableModel::pageCount() const {
     if (source_ == nullptr) {
         return 0;
     }
-    return std::max(1, (source_->rowCount() + page_size_ - 1) / page_size_);
+    return 1 + (std::max(1, source_->rowCount()) - 1) / page_size_;
 }
 
 void PagedTableModel::refresh() {
+    page_ = std::clamp(page_, 0, std::max(0, pageCount() - 1));
     notifyChanged();
 }
 

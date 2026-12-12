@@ -831,3 +831,72 @@ TEST_CASE("model_view.proxy_large_scale") {
     CHECK_EQ(proxy.mapToSource({0, 1}).column, 1);
     CHECK(proxy.mapFromSource(proxy.mapToSource({100, 0})).row == 100);
 }
+
+TEST_CASE("table_view.p18.filter_invalidates_selection_and_edits") {
+    struct Rows final : ui::TableModel {
+        int written = -1;
+        int rowCount() const override { return 25; }
+        int columnCount() const override { return 1; }
+        std::string cellText(int i, int) const override { return std::to_string(i); }
+        bool setCellText(int row, int, std::string) override { written = row; return true; }
+    };
+    auto source = std::make_shared<Rows>();
+    auto filtered = std::make_shared<ui::FilteredTableModel>(source);
+    ui::Window window(makeOptions());
+    auto& table = window.content().emplaceChild<ui::TableView>();
+    table.setModel(filtered);
+    table.setCurrentRow(24);
+    int changes = 0;
+    filtered->changed.connect([&] { ++changes; });
+    filtered->setFilter([](int i) { return i < 3; });
+    CHECK_EQ(changes, 1);
+    CHECK_EQ(filtered->rowCount(), 3);
+    CHECK(table.currentRow() >= -1 && table.currentRow() < 3);
+    table.setEditable(true);
+    table.beginEdit(0, 0);
+    filtered->setFilter([](int i) { return i > 3; });
+    table.commitEdit();
+    CHECK_EQ(source->written, -1);
+    std::function<void(std::string)> submit;
+    table.setCellEditorFactory([&](const ui::TableView::CellEditorContext& context) {
+        submit = context.commit;
+        return std::make_unique<ui::TextBox>(context.value);
+    });
+    table.beginEdit(0, 0);
+    auto stale = submit;
+    filtered->setFilter({});
+    table.beginEdit(0, 0);
+    stale("wrong record");
+    CHECK_EQ(source->written, -1);
+    submit("current");
+    CHECK_EQ(source->written, 0);
+    filtered->setSource(nullptr);
+    CHECK_EQ(table.currentRow(), -1);
+    CHECK_EQ(changes, 4);
+}
+
+TEST_CASE("table_view.p18.paging_after_source_change") {
+    auto source = std::make_shared<TestTableModel>();
+    source->rows = 25;
+    auto filtered = std::make_shared<ui::FilteredTableModel>(source);
+    ui::PagedTableModel pages(filtered, 10);
+    pages.setPage(2);
+    CHECK_EQ(pages.rowCount(), 5);
+    source->rows = 3;
+    source->notifyChanged();
+    CHECK_EQ(pages.page(), 0);
+    CHECK_EQ(pages.rowCount(), 3);
+    source->rows = 30;
+    source->notifyReset();
+    pages.setPage(2);
+    filtered->setFilter([](int row) { return row >= 10; });
+    CHECK_EQ(pages.page(), 1);
+    CHECK_EQ(pages.rowCount(), 10);
+    CHECK_EQ(pages.cellText(0, 0), std::string("20:0"));
+    filtered->setFilter([](int) { return false; });
+    CHECK_EQ(pages.page(), 0);
+    CHECK_EQ(pages.rowCount(), 0);
+    filtered->setFilter({});
+    CHECK_EQ(pages.pageCount(), 3);
+    CHECK_EQ(pages.rowCount(), 10);
+}

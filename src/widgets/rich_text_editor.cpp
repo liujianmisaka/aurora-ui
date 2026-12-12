@@ -673,6 +673,7 @@ RichTextEditor::Position RichTextEditor::hitPosition(Point local_position) const
 }
 
 void RichTextEditor::paintEvent(PaintEvent& event) {
+    const detail::EditableTextScope editable;
     Painter& painter = event.painter();
     const Theme& current_theme = theme();
     const Rect area = rect();

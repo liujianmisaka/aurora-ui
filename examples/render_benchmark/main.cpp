@@ -120,8 +120,9 @@ int run() {
     wide_table.setGeometry({0.0f, 0.0f, 800.0f, 600.0f});
     wide_table.setModel(std::make_shared<WideTableModel>());
     wide_table.setCurrentRow(900);
-    double wide_table_ms = 0.0;
-    for (int iteration = 0; iteration < 3; ++iteration) {
+    if (wide_window.renderToImage(1.0f).isNull()) return 1;  // Warm up before sampling.
+    std::array<double, 7> samples{};
+    for (double& sample : samples) {
         const auto start = std::chrono::steady_clock::now();
         const aurora::Image image = wide_window.renderToImage(1.0f);
         const auto end = std::chrono::steady_clock::now();
@@ -131,10 +132,15 @@ int run() {
             std::fprintf(stderr, "wide table render failed\n");
             return 1;
         }
-        wide_table_ms =
-            iteration == 0 ? milliseconds : std::min(wide_table_ms, milliseconds);
+        sample = milliseconds;
     }
-    std::printf("wide_table_columns=30 render_ms=%.2f\n", wide_table_ms);
+    auto sorted = samples;
+    std::ranges::sort(sorted);
+    std::printf("wide_table_columns=30 render_ms=%.6f samples_ms=", sorted[sorted.size() / 2]);
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        std::printf("%s%.6f", i ? "," : "", samples[i]);
+    }
+    std::printf("\n");
 
     aurora::PrintPageSettings print_settings;
     print_settings.page_size = {400.0f, 400.0f};

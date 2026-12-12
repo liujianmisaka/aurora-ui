@@ -530,6 +530,8 @@ private:
     Window* window_ = nullptr;
 
     std::shared_ptr<int> alive_token_ = std::make_shared<int>(0);
+    // UI Automation references expire on detach, even if takeChild retains this widget.
+    std::shared_ptr<int> uia_attachment_;
 
     bool delete_later_ = false;
 

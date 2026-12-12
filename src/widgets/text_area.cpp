@@ -27,19 +27,24 @@ bool isCombiningMark(wchar_t character) {
            (code >= 0xFE20 && code <= 0xFE2F);
 }
 
+// UTF-16 offsets are public. Never put the caret between a base and its
+// combining marks or in a surrogate pair, including after vertical movement.
+int clusterStart(const std::wstring& line, int position) {
+    if (position == static_cast<int>(line.size())) {
+        return position;
+    }
+    while (position > 0 && isCombiningMark(line[static_cast<std::size_t>(position)])) {
+        --position;
+    }
+    if (position > 0 && isLowSurrogate(line[static_cast<std::size_t>(position)]) &&
+        isHighSurrogate(line[static_cast<std::size_t>(position - 1)])) {
+        --position;
+    }
+    return position;
+}
+
 int previousGrapheme(const std::wstring& line, int position) {
-    if (position <= 0) {
-        return 0;
-    }
-    int start = position - 1;
-    if (start > 0 && isLowSurrogate(line[static_cast<std::size_t>(start)]) &&
-        isHighSurrogate(line[static_cast<std::size_t>(start - 1)])) {
-        --start;
-    }
-    while (start > 0 && isCombiningMark(line[static_cast<std::size_t>(start - 1)])) {
-        --start;
-    }
-    return start;
+    return position > 0 ? clusterStart(line, position - 1) : 0;
 }
 
 int nextGrapheme(const std::wstring& line, int position) {
@@ -56,6 +61,29 @@ int nextGrapheme(const std::wstring& line, int position) {
         ++next;
     }
     return next;
+}
+
+std::vector<std::wstring> splitLines(const std::wstring& wide) {
+    std::vector<std::wstring> lines;
+    std::size_t start = 0;
+    while (start <= wide.size()) {
+        const std::size_t newline = wide.find(L'\n', start);
+        std::wstring line = wide.substr(start, newline == std::wstring::npos
+                                                  ? std::wstring::npos
+                                                  : newline - start);
+        if (!line.empty() && line.back() == L'\r') {
+            line.pop_back();
+        }
+        lines.push_back(std::move(line));
+        if (newline == std::wstring::npos) {
+            break;
+        }
+        start = newline + 1;
+    }
+    if (lines.empty()) {
+        lines.emplace_back();
+    }
+    return lines;
 }
 
 }  // namespace
@@ -99,26 +127,7 @@ std::string TextArea::text() const {
 }
 
 void TextArea::setText(std::string text) {
-    lines_.clear();
-    std::wstring wide = utf8ToWide(text);
-    std::size_t start = 0;
-    while (start <= wide.size()) {
-        const std::size_t newline = wide.find(L'\n', start);
-        std::wstring line = wide.substr(start, newline == std::wstring::npos
-                                                  ? std::wstring::npos
-                                                  : newline - start);
-        if (!line.empty() && line.back() == L'\r') {
-            line.pop_back();
-        }
-        lines_.push_back(std::move(line));
-        if (newline == std::wstring::npos) {
-            break;
-        }
-        start = newline + 1;
-    }
-    if (lines_.empty()) {
-        lines_.emplace_back();
-    }
+    lines_ = splitLines(utf8ToWide(text));
     caret_line_ = 0;
     caret_column_ = 0;
     scroll_line_ = 0;
@@ -174,7 +183,8 @@ void TextArea::setReadOnly(bool read_only) {
 
 void TextArea::setCursorPosition(int line, int column) {
     caret_line_ = std::clamp(line, 0, lineCount() - 1);
-    caret_column_ = std::clamp(column, 0, static_cast<int>(lineAt(caret_line_).size()));
+    caret_column_ = column;
+    clampCursor();
     scrollToCursor();
     update();
 }
@@ -196,7 +206,8 @@ void TextArea::clampCursor() {
         lines_.emplace_back();
     }
     caret_line_ = std::clamp(caret_line_, 0, lineCount() - 1);
-    caret_column_ = std::clamp(caret_column_, 0, static_cast<int>(lineAt(caret_line_).size()));
+    const auto& text = lineAt(caret_line_);
+    caret_column_ = clusterStart(text, std::clamp(caret_column_, 0, static_cast<int>(text.size())));
 }
 
 void TextArea::scrollToCursor() {
@@ -216,6 +227,7 @@ Size TextArea::sizeHint() const {
 }
 
 void TextArea::paintEvent(PaintEvent& event) {
+    const detail::EditableTextScope editable;
     Painter& painter = event.painter();
     const Theme& current_theme = theme();
     const Rect area = rect();
@@ -307,35 +319,24 @@ void TextArea::mousePressEvent(MouseEvent& event) {
     const float target_x = effectiveDirection() == TextDirection::RightToLeft
                                ? area.right() - event.position().x
                                : event.position().x - area.x;
-    int column = 0;
+    const auto prefixWidth = [&](int end) {
+        return measureText(wideToUtf8(std::wstring_view(content).substr(
+                               0, static_cast<std::size_t>(end))), font()).width;
+    };
     int low = 0;
     int high = static_cast<int>(content.size());
     while (low < high) {
-        const int middle = (low + high + 1) / 2;
-        const float width = measureText(
-                                wideToUtf8(content.substr(0, static_cast<std::size_t>(middle))),
-                                font())
-                                .width;
-        if (width <= target_x) {
+        int middle = clusterStart(content, low + (high - low + 1) / 2);
+        if (middle == low) middle = nextGrapheme(content, low);
+        if (prefixWidth(middle) <= target_x) {
             low = middle;
         } else {
-            high = middle - 1;
+            high = previousGrapheme(content, middle);
         }
     }
-    column = low;
-    if (low + 1 <= static_cast<int>(content.size())) {
-        const float current_width = measureText(
-                                        wideToUtf8(content.substr(0, static_cast<std::size_t>(low))),
-                                        font())
-                                        .width;
-        const float next_width = measureText(
-                                     wideToUtf8(content.substr(0, static_cast<std::size_t>(low + 1))),
-                                     font())
-                                     .width;
-        if (std::abs(next_width - target_x) < std::abs(current_width - target_x)) {
-            column = low + 1;
-        }
-    }
+    const int next = nextGrapheme(content, low);
+    const int column = next != low &&
+        std::abs(prefixWidth(next) - target_x) < std::abs(prefixWidth(low) - target_x) ? next : low;
     setCursorPosition(line, column);
     event.accept();
 }
@@ -384,13 +385,13 @@ void TextArea::keyPressEvent(KeyEvent& event) {
         case Key::Up:
             if (caret_line_ > 0) {
                 --caret_line_;
-                caret_column_ = std::min(caret_column_, static_cast<int>(lineAt(caret_line_).size()));
+                clampCursor();
             }
             break;
         case Key::Down:
             if (caret_line_ + 1 < lineCount()) {
                 ++caret_line_;
-                caret_column_ = std::min(caret_column_, static_cast<int>(lineAt(caret_line_).size()));
+                clampCursor();
             }
             break;
         case Key::Home:
@@ -628,9 +629,18 @@ int TextArea::replaceAll(std::string_view needle, std::string_view replacement,
     if (count == 0) {
         return 0;
     }
+    if (wide_replacement.find(L'\n') != std::wstring::npos) {
+        std::wstring joined;
+        for (std::size_t i = 0; i < updated.size(); ++i) {
+            if (i != 0) joined += L'\n';
+            joined += updated[i];
+        }
+        updated = splitLines(joined);
+    }
     pushUndo();
     lines_ = std::move(updated);
     clampCursor();
+    scrollToCursor();
     notifyTextChanged();
     return count;
 }

@@ -5,7 +5,8 @@
 # installers) and signing are intentionally out of scope.
 param(
     [string]$Preset = "msvc-release",
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$SharedRunner
 )
 
 $ErrorActionPreference = "Stop"
@@ -13,15 +14,7 @@ $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 $buildDir = Join-Path $root "build/$Preset"
 $startedAt = (Get-Date).ToUniversalTime()
-$versionMatch = Select-String -Path (Join-Path $root "CMakeLists.txt") -Pattern 'VERSION\s+(\d+\.\d+\.\d+)' |
-    Select-Object -First 1
-if ($null -eq $versionMatch) {
-    throw "cannot read project version from CMakeLists.txt"
-}
-$version = $versionMatch.Matches[0].Groups[1].Value
-$suffixMatch = Select-String -Path (Join-Path $root "CMakeLists.txt") -Pattern 'AURORA_VERSION_SUFFIX\s+"([^"]*)"' |
-    Select-Object -First 1
-$releaseVersion = if ($null -ne $suffixMatch) { $version + $suffixMatch.Matches[0].Groups[1].Value } else { $version }
+$releaseVersion = & "$PSScriptRoot/release-version.ps1"
 $gate = [ordered]@{
     product = "aurora-ui"
     kind = "library"
@@ -44,47 +37,30 @@ function Run-Step([string]$name, [scriptblock]$action) {
 if (-not $SkipBuild) {
     Run-Step "build" { cmake --build --preset $Preset }
 }
-Run-Step "tests" { & (Join-Path $buildDir "bin/aurora_tests.exe") }
-Run-Step "ctest" { ctest --preset $Preset --output-on-failure }
-Run-Step "api baseline" { & (Join-Path $root "scripts/api-baseline.ps1") }
+Run-Step "tests" {
+    & "$buildDir/bin/aurora_tests.exe" | Tee-Object -FilePath "$buildDir/unit-results.log"
+}
+Run-Step "ctest" {
+    ctest --test-dir $buildDir --output-on-failure --output-junit "$buildDir/ctest-results.xml"
+}
+Run-Step "api baseline" {
+    & "$PSScriptRoot/api-baseline.ps1"
+    & "$PSScriptRoot/test-api-baseline.ps1"
+}
+Run-Step "visual baseline" { & "$PSScriptRoot/visual-baseline.ps1" -Preset $Preset }
+Run-Step "performance" { & "$PSScriptRoot/bench-gate.ps1" -Preset $Preset -SkipBuild -Advisory:$SharedRunner }
 
 $packageDir = Join-Path $buildDir "package"
 Run-Step "package" {
-    if (Test-Path $packageDir) {
-        Remove-Item -Recurse -Force $packageDir
-    }
     cmake --build $buildDir --target package
 }
 
-$installPrefix = Join-Path $root "build/p17-install"
-Run-Step "install" {
-    if (Test-Path $installPrefix) {
-        Remove-Item -Recurse -Force $installPrefix
-    }
-    cmake --install $buildDir --prefix $installPrefix
-}
+$installPrefix = Join-Path $buildDir ("stage-" + [guid]::NewGuid().ToString("N").Substring(0,8))
+Run-Step "install" { cmake --install $buildDir --prefix $installPrefix }
 
-Run-Step "consumer matrix" {
-    $toolchain = Join-Path $root "cmake/msvc-toolchain.cmake"
-    foreach ($name in @("consumer_minimal", "consumer_components", "consumer_abi")) {
-        $source = Join-Path $root "tests/$name"
-        $consumerBuild = Join-Path $root "build/p17-$name"
-        if (Test-Path $consumerBuild) {
-            Remove-Item -Recurse -Force $consumerBuild
-        }
-        cmake -S $source -B $consumerBuild -G Ninja `
-            -DCMAKE_TOOLCHAIN_FILE="$toolchain" `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_PREFIX_PATH="$installPrefix"
-        if ($LASTEXITCODE -ne 0) { throw "configure failed: $name" }
-        cmake --build $consumerBuild
-        if ($LASTEXITCODE -ne 0) { throw "build failed: $name" }
-        $exe = Join-Path $consumerBuild "$name.exe"
-        if (-not (Test-Path $exe)) { throw "consumer executable missing: $name" }
-        & $exe
-        if ($LASTEXITCODE -ne 0) { throw "run failed: $name (exit $LASTEXITCODE)" }
-        Write-Host "$name ok"
-    }
+Run-Step "ZIP consumer matrix" {
+    $zip = Join-Path $packageDir "aurora-ui-$releaseVersion-win64.zip"
+    pwsh -NoProfile -File "$PSScriptRoot/test-zip-consumers.ps1" -ZipPath $zip -Version $releaseVersion
 }
 
 Run-Step "install layout" {
@@ -106,13 +82,13 @@ Run-Step "install layout" {
     Write-Host "library install layout ok"
 }
 
-Run-Step "docs" { & (Join-Path $root "scripts/docs-consistency.ps1") }
+Run-Step "docs" { & "$PSScriptRoot/docs-consistency.ps1" -ResultsDir $buildDir }
 Run-Step "security" { & (Join-Path $root "scripts/security-audit.ps1") -Output "build/security-audit-p8.md" }
-Run-Step "sbom" { & (Join-Path $root "scripts/sbom.ps1") -Output "build/aurora-sbom.json" }
+Run-Step "sbom" { & "$PSScriptRoot/sbom.ps1" -Version $releaseVersion -BuildDir $buildDir }
 
 $artifacts = @()
 if (Test-Path $packageDir) {
-    foreach ($file in Get-ChildItem $packageDir -File) {
+    foreach ($file in Get-ChildItem (Join-Path $buildDir "package") -File -Filter "aurora-ui-$releaseVersion-win64.zip") {
         if ($file.LastWriteTimeUtc -lt $startedAt) {
             continue
         }
@@ -139,4 +115,5 @@ $manifest = [ordered]@{
     artifacts = $artifacts
 }
 $manifest | ConvertTo-Json -Depth 5 | Set-Content "build/library-manifest.json" -Encoding utf8
+& "$PSScriptRoot/check-release.ps1" -Manifest "build/library-manifest.json" -PackageDir "$buildDir/package" -TestMismatch
 Write-Host "library gate passed: build/library-gate.json"

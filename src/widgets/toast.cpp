@@ -39,6 +39,11 @@ void Toast::setMessage(std::string message) {
 
 void Toast::setActionText(std::string text) {
     action_text_ = std::move(text);
+    setFocusPolicy(hasAction() ? FocusPolicy::StrongFocus : FocusPolicy::None);
+    if (!hasAction()) {
+        setPressed(false);
+        clearFocus();
+    }
     update();
 }
 
@@ -47,7 +52,6 @@ void Toast::present() {
         return;
     }
     presented_ = true;
-    dismiss_emitted_ = false;
     show();
     raise();
     if (duration_.count() > 0) {
@@ -61,18 +65,22 @@ void Toast::dismiss() {
     if (!presented_) {
         return;
     }
+    setPressed(false);
     presented_ = false;
     hide();
-    if (!dismiss_emitted_) {
-        dismiss_emitted_ = true;
-        dismissed.emit();
-    }
+    dismissed.emit();
 }
 
 void Toast::activateAction() {
-    if (!hasAction() || !presented_) {
+    if (activating_ || !isEnabled() || !hasAction() || !presented_) {
         return;
     }
+    // Keep action-before-dismiss order even when a slot calls activateAction().
+    struct Reset {
+        bool& flag;
+        ~Reset() { flag = false; }
+    } reset{activating_};
+    activating_ = true;
     actionTriggered.emit();
     dismiss();
 }
@@ -108,7 +116,10 @@ void Toast::paintEvent(PaintEvent& event) {
     painter.drawRoundedRect(area, 8.0f,
                             current.palette.border, 1.0f);
 
-    const Rect content = area.deflated(Insets::all(kToastPadding));
+    Rect content = area.deflated(Insets::all(kToastPadding));
+    if (hasAction()) {
+        content.width = std::max(0.0f, content.width - actionRect().width - kToastGap);
+    }
     float text_top = content.y;
     if (!title_.empty()) {
         const float title_height = std::max(18.0f, textLineHeight(current.fonts.bodyStrong));
@@ -133,12 +144,34 @@ void Toast::mousePressEvent(MouseEvent& event) {
         Widget::mousePressEvent(event);
         return;
     }
-    if (hasAction() && actionRect().contains(event.position())) {
-        activateAction();
+    if (isEnabled() && presented_ && hasAction() && actionRect().contains(event.position())) {
+        setFocus();
+        setPressed(true);
         event.accept();
         return;
     }
     Widget::mousePressEvent(event);
+}
+
+void Toast::mouseReleaseEvent(MouseEvent& event) {
+    if (event.button() != MouseButton::Left || !isPressed()) {
+        Widget::mouseReleaseEvent(event);
+        return;
+    }
+    setPressed(false);
+    event.accept();
+    if (actionRect().contains(event.position())) {
+        activateAction();
+    }
+}
+
+void Toast::keyPressEvent(KeyEvent& event) {
+    if (hasAction() && (event.key() == Key::Enter || event.key() == Key::Space)) {
+        event.accept();
+        activateAction();
+        return;
+    }
+    Widget::keyPressEvent(event);
 }
 
 }  // namespace aurora

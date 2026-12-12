@@ -42,6 +42,34 @@ namespace {
 
 #if defined(AURORA_HAS_WEBVIEW2)
 
+// Resolve the optional loader from the application directory. Keeping this
+// handle for the process lifetime also covers outstanding COM callbacks.
+struct BrowserLoader {
+    HMODULE module = ::LoadLibraryExW(L"WebView2Loader.dll", nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR);
+    template <typename Function>
+    Function resolve(const char* name) const noexcept {
+        return module ? std::bit_cast<Function>(::GetProcAddress(module, name)) : nullptr;
+    }
+    decltype(&::GetAvailableCoreWebView2BrowserVersionString) version =
+        resolve<decltype(version)>("GetAvailableCoreWebView2BrowserVersionString");
+    decltype(&::CreateCoreWebView2EnvironmentWithOptions) create =
+        resolve<decltype(create)>("CreateCoreWebView2EnvironmentWithOptions");
+};
+
+const BrowserLoader& browserLoader() {
+    static const BrowserLoader loader;
+    return loader;
+}
+
+void updateBounds(WebView& view, ICoreWebView2Controller& controller) {
+    const Point origin = view.mapToWindow({0.0f, 0.0f});
+    const float scale = view.window()->scale();
+    RECT bounds{static_cast<LONG>(origin.x * scale), static_cast<LONG>(origin.y * scale),
+                static_cast<LONG>((origin.x + view.rect().width) * scale),
+                static_cast<LONG>((origin.y + view.rect().height) * scale)};
+    (void)controller.put_Bounds(bounds);
+}
+
 void createController(std::shared_ptr<WebView::Impl> impl);
 
 class EnvironmentHandler final : public ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler {
@@ -114,9 +142,6 @@ public:
         impl_->controller_creating.store(false);
         if (FAILED(result) || controller == nullptr || impl_ == nullptr ||
             impl_->owner == nullptr) {
-            if (controller != nullptr) {
-                controller->Release();
-            }
             return S_OK;
         }
         impl_->controller = controller;
@@ -127,10 +152,8 @@ public:
             impl_->controller = nullptr;
             return S_OK;
         }
+        if (impl_->owner->window()) updateBounds(*impl_->owner, *controller);
         impl_->ready.store(true);
-        if (impl_->owner != nullptr) {
-            impl_->owner->readyChanged.emit(true);
-        }
         if (!impl_->pending_url.empty()) {
             const std::wstring url = utf8ToWide(impl_->pending_url);
             (void)impl_->webview->Navigate(url.c_str());
@@ -141,6 +164,8 @@ public:
             (void)impl_->webview->NavigateToString(html.c_str());
             impl_->pending_html.clear();
         }
+        // A listener may destroy the widget and its controller.
+        if (impl_->owner) impl_->owner->readyChanged.emit(true);
         return S_OK;
     }
 
@@ -172,8 +197,8 @@ void createController(std::shared_ptr<WebView::Impl> impl) {
         parent, static_cast<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler*>(handler));
     if (FAILED(result)) {
         impl->controller_creating.store(false);
-        handler->Release();
     }
+    handler->Release();
 }
 
 #endif  // AURORA_HAS_WEBVIEW2
@@ -185,7 +210,8 @@ WebView::WebView() : Widget("WebView"), impl_(std::make_shared<Impl>()) {
     impl_->available = false;
 #if defined(AURORA_HAS_WEBVIEW2)
     wchar_t* version = nullptr;
-    if (SUCCEEDED(::GetAvailableCoreWebView2BrowserVersionString(nullptr, &version)) &&
+    const auto& loader = browserLoader();
+    if (loader.version && loader.create && SUCCEEDED(loader.version(nullptr, &version)) &&
         version != nullptr) {
         impl_->available = true;
         ::CoTaskMemFree(version);
@@ -273,28 +299,23 @@ void WebView::paintEvent(PaintEvent& event) {
 
 void WebView::resizeEvent(ResizeEvent& event) {
 #if defined(AURORA_HAS_WEBVIEW2)
-    if (impl_->environment == nullptr && !impl_->environment_creating.load() &&
+    if (impl_->available && impl_->environment == nullptr && !impl_->environment_creating.load() &&
         window() != nullptr) {
         impl_->environment_creating.store(true);
         auto* handler = new EnvironmentHandler(impl_);
-        const HRESULT result = ::CreateCoreWebView2EnvironmentWithOptions(
+        const HRESULT result = browserLoader().create(
             nullptr, nullptr, nullptr,
             static_cast<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*>(handler));
         if (FAILED(result)) {
             impl_->environment_creating.store(false);
-            handler->Release();
         }
+        handler->Release();
     }
     if (impl_->controller == nullptr && impl_->environment != nullptr) {
         createController(impl_);
     }
     if (impl_->controller != nullptr && window() != nullptr) {
-        const Point origin = mapToWindow({0.0f, 0.0f});
-        const float scale = window()->scale();
-        RECT bounds{static_cast<LONG>(origin.x * scale), static_cast<LONG>(origin.y * scale),
-                    static_cast<LONG>((origin.x + rect().width) * scale),
-                    static_cast<LONG>((origin.y + rect().height) * scale)};
-        (void)impl_->controller->put_Bounds(bounds);
+        updateBounds(*this, *impl_->controller);
     }
 #else
     (void)event;

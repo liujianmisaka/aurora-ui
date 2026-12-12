@@ -20,12 +20,12 @@ void FilteredTableModel::setSource(std::shared_ptr<TableModel> source) {
     if (source_ != nullptr) {
         source_changed_ = source_->changed.connect([this] { refresh(); });
     }
-    rebuild();
+    refresh();
 }
 
 void FilteredTableModel::setFilter(RowFilter filter) {
     filter_ = std::move(filter);
-    rebuild();
+    refresh();
 }
 
 void FilteredTableModel::refresh() {

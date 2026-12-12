@@ -46,6 +46,7 @@ public:
         return remaining;
     }
     HRESULT STDMETHODCALLTYPE Clone(ITextRangeProvider** clone) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (clone == nullptr) {
             return E_INVALIDARG;
         }
@@ -53,6 +54,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Compare(ITextRangeProvider* range, BOOL* equal) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (range == nullptr || equal == nullptr) {
             return E_INVALIDARG;
         }
@@ -65,6 +67,7 @@ public:
                                                 ITextRangeProvider* target_range,
                                                 TextPatternRangeEndpoint target_endpoint,
                                                 int* result) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (target_range == nullptr || result == nullptr) {
             return E_INVALIDARG;
         }
@@ -75,10 +78,12 @@ public:
         *result = left < right ? -1 : (left > right ? 1 : 0);
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE ExpandToEnclosingUnit(TextUnit /*unit*/) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE ExpandToEnclosingUnit(TextUnit /*unit*/) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE; return S_OK; }
     HRESULT STDMETHODCALLTYPE FindAttribute(TEXTATTRIBUTEID /*attribute*/, VARIANT /*value*/,
                                             BOOL /*backward*/,
                                             ITextRangeProvider** range) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (range == nullptr) {
             return E_INVALIDARG;
         }
@@ -87,6 +92,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE FindText(BSTR text, BOOL backward, BOOL ignore_case,
                                        ITextRangeProvider** range) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (text == nullptr || range == nullptr) {
             return E_INVALIDARG;
         }
@@ -111,6 +117,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE GetAttributeValue(TEXTATTRIBUTEID /*attribute*/,
                                                 VARIANT* value) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (value == nullptr) {
             return E_INVALIDARG;
         }
@@ -118,6 +125,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetBoundingRectangles(SAFEARRAY** rectangles) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (rectangles == nullptr || widget_ == nullptr) {
             return E_INVALIDARG;
         }
@@ -136,6 +144,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetEnclosingElement(IRawElementProviderSimple** element) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (element == nullptr) {
             return E_INVALIDARG;
         }
@@ -148,6 +157,7 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetText(int max_length, BSTR* text) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (text == nullptr) {
             return E_INVALIDARG;
         }
@@ -163,6 +173,7 @@ public:
         return *text != nullptr ? S_OK : E_OUTOFMEMORY;
     }
     HRESULT STDMETHODCALLTYPE Move(TextUnit unit, int count, int* moved) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (moved == nullptr) {
             return E_INVALIDARG;
         }
@@ -184,6 +195,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE MoveEndpointByUnit(TextPatternRangeEndpoint endpoint, TextUnit unit,
                                                   int count, int* moved) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (moved == nullptr) {
             return E_INVALIDARG;
         }
@@ -206,6 +218,7 @@ public:
     HRESULT STDMETHODCALLTYPE MoveEndpointByRange(TextPatternRangeEndpoint endpoint,
                                                    ITextRangeProvider* target_range,
                                                    TextPatternRangeEndpoint target_endpoint) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (target_range == nullptr) {
             return E_INVALIDARG;
         }
@@ -220,15 +233,20 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Select() override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (auto* box = dynamic_cast<TextBox*>(widget_); box != nullptr) {
             box->selectRange(start_, end_);
         }
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE AddToSelection() override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE RemoveFromSelection() override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE ScrollIntoView(BOOL /*align_to_top*/) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE AddToSelection() override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE; return S_OK; }
+    HRESULT STDMETHODCALLTYPE RemoveFromSelection() override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE; return S_OK; }
+    HRESULT STDMETHODCALLTYPE ScrollIntoView(BOOL /*align_to_top*/) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetChildren(SAFEARRAY** children) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (children == nullptr) {
             return E_INVALIDARG;
         }
@@ -241,6 +259,7 @@ private:
     Window& window_;
     UiaProviderHost& root_;
     Widget* widget_ = nullptr;
+    std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     int start_ = 0;
     int end_ = 0;
     std::atomic<ULONG> references_{1};
@@ -273,6 +292,7 @@ public:
         return remaining;
     }
     HRESULT STDMETHODCALLTYPE GetSelection(SAFEARRAY** selection) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (selection == nullptr) {
             return E_INVALIDARG;
         }
@@ -303,21 +323,26 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE GetVisibleRanges(SAFEARRAY** ranges) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         return documentRangeArray(ranges);
     }
     HRESULT STDMETHODCALLTYPE RangeFromChild(IRawElementProviderSimple* /*child*/,
                                               ITextRangeProvider** range) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         return documentRange(range);
     }
     HRESULT STDMETHODCALLTYPE RangeFromPoint(UiaPoint /*point*/,
                                               ITextRangeProvider** range) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         return documentRange(range);
     }
     HRESULT STDMETHODCALLTYPE get_DocumentRange(ITextRangeProvider** range) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         return documentRange(range);
     }
     HRESULT STDMETHODCALLTYPE get_SupportedTextSelection(
         SupportedTextSelection* selection) override {
+        if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (selection == nullptr) {
             return E_INVALIDARG;
         }
@@ -353,6 +378,7 @@ private:
     Window& window_;
     UiaProviderHost& root_;
     Widget* widget_ = nullptr;
+    std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(widget_);
     std::atomic<ULONG> references_{1};
 };
 

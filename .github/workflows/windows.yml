@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    name: MSVC 2022 / Ninja / Debug + Release
+    name: MSVC / Ninja / Debug + Release
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -18,16 +18,22 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install CMake/Ninja
-        run: python -m pip install --upgrade cmake ninja
+        run: python -m pip install cmake==4.3.2 ninja
 
       - name: Print toolchain
         run: |
           cmake --version
           ninja --version
-          where vswhere
+          Get-Command nuget
+
+      - name: Restore WebView2 for the producer only
+        shell: pwsh
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version 1.0.3719.77 -OutputDirectory "$env:RUNNER_TEMP/sdk" -NonInteractive
+          "SDK_ROOT=$env:RUNNER_TEMP/sdk/Microsoft.Web.WebView2.1.0.3719.77/build/native" >> $env:GITHUB_ENV
 
       - name: Configure (Debug)
-        run: cmake --preset msvc
+        run: cmake --preset msvc "-DAURORA_WEBVIEW2_ROOT=$env:SDK_ROOT"
 
       - name: Build (Debug)
         run: cmake --build --preset msvc
@@ -36,7 +42,7 @@ jobs:
         run: ctest --preset msvc
 
       - name: Configure (Release)
-        run: cmake --preset msvc-release
+        run: cmake --preset msvc-release "-DAURORA_WEBVIEW2_ROOT=$env:SDK_ROOT"
 
       - name: Build (Release)
         run: cmake --build --preset msvc-release
@@ -66,6 +72,65 @@ jobs:
 
       - name: Library gate (install/consumers/API/docs/SBOM)
         shell: pwsh
-        run: ./scripts/library-gate.ps1 -SkipBuild
+        run: ./scripts/library-gate.ps1 -SkipBuild -SharedRunner
 
+      - name: Build a second package without the SDK
+        shell: pwsh
+        run: |
+          cmake --preset msvc-library -DAURORA_ENABLE_WEBVIEW2=OFF
+          cmake --build --preset msvc-library --target package
+          & ./scripts/release-version.ps1 | Set-Content build/version.txt
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consumer-kit
+          path: |
+            cmake/msvc-toolchain.cmake
+            tests/consumer_minimal/
+            tests/consumer_components/
+            tests/consumer_abi/
+            tests/consumer_upgrade/
+            tests/consumer_webview/
+            scripts/test-zip-consumers.ps1
+            build/version.txt
+            build/msvc-release/package/*.zip
+            build/msvc-library/package/*.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: library-evidence
+          path: |
+            build/msvc-release/*results.*
+            build/*manifest.json
+            build/*gate.json
+            build/aurora-sbom.json
+            build/visual-baseline/
+
+  consume:
+    name: ZIP only / WebView SDK ${{ matrix.sdk }}
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sdk: "ON", preset: msvc-release }
+          - { sdk: "OFF", preset: msvc-library }
+    steps:
+      # No source checkout or SDK restore in this job.
+      - uses: actions/download-artifact@v4
+        with:
+          name: consumer-kit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install cmake==4.3.2 ninja
+      - name: Configure, build and run consumers in a new prefix
+        shell: pwsh
+        run: |
+          $version = Get-Content build/version.txt
+          $zip = "build/${{ matrix.preset }}/package/aurora-ui-$version-win64.zip"
+          ./scripts/test-zip-consumers.ps1 -ZipPath $zip -Version $version -WebView "${{ matrix.sdk }}" -WorkRoot $env:RUNNER_TEMP

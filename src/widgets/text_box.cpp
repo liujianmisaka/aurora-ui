@@ -310,6 +310,7 @@ int TextBox::nextCaretPosition(int from) const {
 }
 
 void TextBox::paintEvent(PaintEvent& event) {
+    const detail::EditableTextScope editable;
     Painter& painter = event.painter();
     const Theme& current_theme = theme();
     const Rect area = rect();
