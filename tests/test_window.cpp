@@ -527,3 +527,36 @@ TEST_CASE("window.closed_slot_can_disconnect_itself") {
     CHECK_EQ(calls, 1);
     CHECK(!connection.connected());
 }
+
+TEST_CASE("window.p19.presentation_and_recovery") {
+    using Backend = aurora::PresentationBackend;
+    auto options = makeOptions();
+    options.d2d_present = options.dxgi_present = true;
+    Window window(options);
+    CHECK(window.presentationInfo().requested == Backend::Direct2D);
+    window.setPresentationBackend(Backend::Dxgi, 99999);
+    window.show();
+    const auto fallback = window.presentationInfo();
+    CHECK(fallback.requested == Backend::Dxgi);
+    CHECK(fallback.actual == Backend::GdiPlus);
+    CHECK(fallback.frames > 0 && fallback.fallbacks > 0);
+    REQUIRE(!window.renderToImage().isNull());
+    CHECK(window.presentationInfo().frames == fallback.frames);
+    for (const auto target : {Backend::Direct2D, Backend::Dxgi, Backend::GdiPlus}) {
+        const auto before = window.presentationInfo();
+        window.setPresentationBackend(target);
+        window.show();
+        const auto after = window.presentationInfo();
+        CHECK(after.requested == target);
+        CHECK(after.frames > before.frames);
+        CHECK((after.actual == target && after.fallbacks == before.fallbacks) ||
+              (after.actual == Backend::GdiPlus && after.fallbacks > before.fallbacks));
+        std::printf("P19 present requested=%d actual=%d\n", static_cast<int>(target),
+                    static_cast<int>(after.actual));
+        window.resetPresentationResources();
+        window.show();
+        CHECK(window.presentationInfo().frames > after.frames);
+        CHECK(window.presentationInfo().resets > after.resets);
+    }
+    window.hide();
+}

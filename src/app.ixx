@@ -189,6 +189,17 @@ enum class WindowFrame : std::uint8_t {
 
 enum class WindowBackdrop : std::uint8_t { None, Mica, Acrylic };
 
+enum class PresentationBackend { GdiPlus, Direct2D, Dxgi };
+
+struct PresentationInfo {
+    PresentationBackend requested = PresentationBackend::GdiPlus;
+    // Actual is meaningful after the first successful on-screen frame.
+    PresentationBackend actual = PresentationBackend::GdiPlus;
+    std::uint64_t frames = 0;
+    std::uint64_t fallbacks = 0;
+    std::uint64_t resets = 0;
+};
+
 struct WindowOptions {
 
     std::string title = "Aurora UI";
@@ -231,7 +242,7 @@ struct WindowOptions {
     bool d2d_widgets = false;
 
     // Opt-in Direct2D HwndRenderTarget presentation (GPU composition of the
-    // GDI+ backbuffer; mutually exclusive with dxgi_present).
+    // GDI+ backbuffer). Takes priority over dxgi_present when both are set.
     bool d2d_present = false;
 
     // Windows 11 DWM system backdrop; ignored on older Windows builds.
@@ -424,6 +435,11 @@ public:
     // is shown. `scale_override` <= 0 uses the window's current DPI scale.
 
     [[nodiscard]] Image renderToImage(float scale_override = 0.0f);
+
+    // Presentation changes the last step only. Screenshots do not present frames.
+    void setPresentationBackend(PresentationBackend backend, int adapter = -1);
+    void resetPresentationResources();
+    [[nodiscard]] PresentationInfo presentationInfo() const noexcept;
 
     // Renders into an existing image. `target` must already have the exact
 
