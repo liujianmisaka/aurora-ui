@@ -11,10 +11,14 @@ Set-Location $root
 $buildDir = Join-Path $root "build/$Preset"
 $startedAt = (Get-Date).ToUniversalTime()
 $releaseVersion = & "$PSScriptRoot/release-version.ps1"
+$commit = git -C $root rev-parse --verify HEAD
+if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') {
+    throw "Cannot identify source commit. Run the gate from a trusted Git checkout."
+}
 $gate = [ordered]@{
     preset = $Preset
     version = $releaseVersion
-    commit = (git rev-parse HEAD)
+    commit = $commit
     startedAt = (Get-Date -Format o)
     steps = @()
 }
@@ -41,7 +45,11 @@ Run-Step "package" {
     $packageDir = Join-Path $buildDir "package"
     cmake --build $buildDir --target package
 }
-Run-Step "p14 gate" { & "$PSScriptRoot/p14-gate.ps1" -RenderPreset $Preset }
+$run = "qa-" + [guid]::NewGuid().ToString("N").Substring(0,8)
+Run-Step "p14 gate" {
+    & "$PSScriptRoot/p14-gate.ps1" -RenderPreset $Preset -SharedBuildDir "build/$run/s" `
+        -SharedInstallDir "build/$run/i" -ConsumerBuildRoot "build/$run/c"
+}
 Run-Step "portable apps" {
     $portableDir = Join-Path $root "build/portable-apps"
     & (Join-Path $root "scripts/package-app-exe.ps1") `
@@ -68,12 +76,11 @@ if (-not $SkipInstall) {
         throw "package zip not found"
     }
     Run-Step "consumer components" {
-        $consumerPrefix = Join-Path $root "build/install-consumers"
-        if (Test-Path $consumerPrefix) { Remove-Item -Recurse -Force $consumerPrefix }
+        $consumerPrefix = Join-Path $root "build/$run/installed"
         & (Join-Path $root "scripts/install.ps1") -ZipPath $zip.FullName -InstallDir $consumerPrefix -Force
         & (Join-Path $root "scripts/consumer-components.ps1") `
             -InstallDir $consumerPrefix `
-            -BuildRoot (Join-Path $root "build/consumer-components-gate") `
+            -BuildRoot (Join-Path $root "build/$run/consumers") `
             -Config "Release"
     }
     Run-Step "install" {

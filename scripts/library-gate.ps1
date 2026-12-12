@@ -15,12 +15,16 @@ Set-Location $root
 $buildDir = Join-Path $root "build/$Preset"
 $startedAt = (Get-Date).ToUniversalTime()
 $releaseVersion = & "$PSScriptRoot/release-version.ps1"
+$commit = git -C $root rev-parse --verify HEAD
+if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') {
+    throw "Cannot identify source commit. Run the gate from a trusted Git checkout."
+}
 $gate = [ordered]@{
     product = "aurora-ui"
     kind = "library"
     preset = $Preset
     version = $releaseVersion
-    commit = (git rev-parse HEAD)
+    commit = $commit
     startedAt = (Get-Date -Format o)
     steps = @()
 }

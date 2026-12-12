@@ -7,6 +7,9 @@ param(
 $ErrorActionPreference = "Stop"
 $expected = & "$PSScriptRoot/release-version.ps1"
 $release = Get-Content $Manifest -Raw | ConvertFrom-Json
+if (!$release.commit -or $release.commit -notmatch '^[0-9a-f]{40}$') {
+    throw "Missing or invalid source commit in release manifest"
+}
 $inventory = Get-Content $Sbom -Raw | ConvertFrom-Json
 function Test-InventoryVersion($data) {
     $product = @($data.components | Where-Object { $_.type -eq "first-party" })
