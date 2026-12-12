@@ -1,0 +1,258 @@
+// Control creation and metadata for applications and tooling.
+module aurora.ui;
+
+import std;
+import :ui_syntax;
+
+namespace aurora {
+namespace {
+
+std::string trim(std::string_view text) {
+    std::size_t start = 0;
+    while (start < text.size() && std::isspace(static_cast<unsigned char>(text[start])) != 0) {
+        ++start;
+    }
+    std::size_t end = text.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(text[end - 1])) != 0) {
+        --end;
+    }
+    return std::string(text.substr(start, end - start));
+}
+
+bool applyGeometry(Widget& widget, const UiNode& node, std::string& error) {
+    if (!node.has("x") && !node.has("y") && !node.has("width") && !node.has("height")) {
+        return true;
+    }
+    try {
+        widget.setGeometry({std::stof(node.attribute("x", "0")),
+                            std::stof(node.attribute("y", "0")),
+                            std::stof(node.attribute("width", "100")),
+                            std::stof(node.attribute("height", "30"))});
+    } catch (const std::exception&) {
+        error = "invalid geometry on node: " + node.type;
+        return false;
+    }
+    return true;
+}
+
+using Kind = UiAttributeKind;
+
+const UiRegistry::Attributes& commonAttributes() {
+    static const UiRegistry::Attributes attrs{
+        {"name", Kind::Text}, {"title", Kind::Text}, {"x", Kind::Number}, {"y", Kind::Number},
+        {"width", Kind::Number}, {"height", Kind::Number}, {"visible", Kind::Boolean},
+        {"enabled", Kind::Boolean}};
+    return attrs;
+}
+
+bool identifier(std::string_view name) {
+    return !name.empty() && !std::isdigit(static_cast<unsigned char>(name.front())) &&
+           std::ranges::all_of(name, [](unsigned char c) {
+               return std::isalnum(c) || c == '_' || c == '-';
+           });
+}
+
+bool numeric(std::string_view value, bool wide = false) {
+    const std::string text(value);
+    char* end = nullptr;
+    const double parsed = wide ? std::strtod(text.c_str(), &end) : std::strtof(text.c_str(), &end);
+    return end != text.c_str() && end == text.c_str() + text.size() && std::isfinite(parsed);
+}
+
+Status validate(Kind kind, std::string_view key, std::string_view value) {
+    if (kind == Kind::Number) {
+        if (!numeric(value) || ((key == "width" || key == "height") &&
+                                std::strtod(std::string(value).c_str(), nullptr) < 1)) {
+            return std::unexpected(Error::make(ErrorCode::InvalidFormat,
+                "numeric attribute expected: " + std::string(key)));
+        }
+    } else if (kind == Kind::NumberList) {
+        for (auto part : std::views::split(value, ',')) {
+            const auto item = trim(std::string_view(part.begin(), part.end()));
+            if (!item.empty() && !numeric(item, true)) {
+                return std::unexpected(Error::make(ErrorCode::InvalidFormat, "invalid number list"));
+            }
+        }
+    } else if (kind == Kind::Boolean && value != "true" && value != "false") {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat, "invalid boolean: " + std::string(key)));
+    }
+    return {};
+}
+}  // namespace
+
+const UiRegistry& UiRegistry::defaults() {
+    static const UiRegistry registry;
+    return registry;
+}
+
+UiRegistry::UiRegistry() {
+    registerType<Panel>("panel").value();
+    registerType("label", {{"text", Kind::Text}},
+        [](const UiNode& node) {
+            const auto text = node.attribute("text");
+            return std::make_unique<Label>(text);
+        }).value();
+    registerType("button", {{"text", Kind::Text}, {"variant", Kind::Text}},
+        [](const UiNode& node) {
+            const auto text = node.attribute("text");
+            auto button = std::make_unique<Button>(text);
+            if (node.has("variant")) {
+                const auto variant = node.attribute("variant");
+                button->setVariant(variant == "primary" ? ButtonVariant::Primary
+                                 : variant == "ghost" ? ButtonVariant::Ghost
+                                 : variant == "danger" ? ButtonVariant::Danger : ButtonVariant::Default);
+            }
+            return button;
+        }).value();
+    registerType("checkbox", {{"text", Kind::Text}, {"checked", Kind::Boolean}},
+        [](const UiNode& node) {
+            const auto text = node.attribute("text");
+            auto check = std::make_unique<CheckBox>(text);
+            check->setChecked(node.attribute("checked") == "true");
+            return check;
+        }).value();
+    registerType("textbox", {{"text", Kind::Text}, {"placeholder", Kind::Text}},
+        [](const UiNode& node) {
+            const auto text = node.attribute("text");
+            auto box = std::make_unique<TextBox>();
+            box->setPlaceholder(node.attribute("placeholder"));
+            box->setText(text);
+            return box;
+        }).value();
+    registerType("textarea", {{"text", Kind::Text}},
+        [](const UiNode& node) {
+            const auto text = node.attribute("text");
+            return std::make_unique<TextArea>(text);
+        }).value();
+    registerType("slider", {{"min", Kind::Number}, {"max", Kind::Number}, {"value", Kind::Number}},
+        [](const UiNode& node) {
+            auto slider = std::make_unique<Slider>();
+            if (node.has("min") || node.has("max")) {
+                slider->setRange(std::stof(node.attribute("min", "0")),
+                                 std::stof(node.attribute("max", "100")));
+            }
+            if (node.has("value")) {
+                slider->setValue(std::stof(node.attribute("value")));
+            }
+            return slider;
+        }).value();
+    registerType("progress", {{"value", Kind::Number}},
+        [](const UiNode& node) {
+            auto progress = std::make_unique<ProgressBar>();
+            if (node.has("value")) {
+                progress->setValue(std::stof(node.attribute("value")));
+            }
+            return progress;
+        }).value();
+    registerType("chart", {{"values", Kind::NumberList}},
+        [](const UiNode& node) {
+            auto chart = std::make_unique<Chart>();
+            const std::string values = node.attribute("values");
+            std::vector<double> parsed;
+            std::size_t start = 0;
+            while (start <= values.size()) {
+                const std::size_t comma = values.find(',', start);
+                const std::string item =
+                    trim(std::string_view(values).substr(start, comma == std::string::npos
+                                                                   ? std::string::npos
+                                                                   : comma - start));
+                if (!item.empty()) {
+                    parsed.push_back(std::stod(item));
+                }
+                if (comma == std::string::npos) {
+                    break;
+                }
+                start = comma + 1;
+            }
+            if (!parsed.empty()) {
+                chart->setValues(std::move(parsed));
+            }
+            return chart;
+        }).value();
+    registerType<ColorPicker>("colorpicker").value();
+    registerType("richtextlabel", {{"text", Kind::Text}},
+        [](const UiNode& node) {
+            const auto text = node.attribute("text");
+            auto label = std::make_unique<RichTextLabel>();
+            label->appendRun(TextRun{.text = text});
+            return label;
+        }).value();
+}
+
+Status UiRegistry::registerType(std::string name, Attributes attrs, Factory factory) {
+    if (!identifier(name) || name == "end" || !factory || entries_.contains(name)) {
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid or duplicate type: " + name));
+    }
+    for (const auto& attr : attrs) {
+        if (!identifier(attr.first) || commonAttributes().contains(attr.first)) {
+            return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid attribute: " + attr.first));
+        }
+    }
+    attrs.insert(commonAttributes().begin(), commonAttributes().end());
+    entries_.emplace(std::move(name), Entry{std::move(attrs), std::move(factory)});
+    return {};
+}
+
+UiRegistry::Attributes UiRegistry::attributes(std::string_view type) const {
+    const auto found = entries_.find(type);
+    return found == entries_.end() ? commonAttributes() : found->second.attributes;
+}
+
+Status UiRegistry::validateAttribute(std::string_view type, std::string_view key,
+                                     std::string_view value) const {
+    const auto entry = entries_.find(type);
+    const auto& schema = entry == entries_.end() ? commonAttributes() : entry->second.attributes;
+    const auto found = schema.find(key);
+    if (found == schema.end() || detail::isBinding(value)) return {};
+    return validate(found->second, key, value);
+}
+
+Result<std::unique_ptr<Widget>> UiRegistry::build(const UiNode& node, const UiBindings& bindings) const {
+    const auto entry = entries_.find(node.type);
+    if (entry == entries_.end()) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat, "unsupported UI node type: " + node.type));
+    }
+    UiNode resolved{node.type, node.attributes, {}};
+    const auto& schema = entry->second.attributes;
+    for (auto& [key, value] : resolved.attributes) {
+        if (detail::isBinding(value)) {
+            const auto binding = bindings.find(value.substr(2, value.size() - 3));
+            if (binding != bindings.end()) value = binding->second;
+        }
+        if (const auto attr = schema.find(key); attr != schema.end()) {
+            if (auto ok = validate(attr->second, key, value); !ok) return std::unexpected(ok.error());
+        }
+    }
+    std::unique_ptr<Widget> widget;
+    try {
+        auto made = entry->second.factory(resolved);
+        if (!made) return std::unexpected(made.error());
+        widget = std::move(*made);
+    } catch (const std::exception& exception) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat, node.type + ": " + exception.what()));
+    }
+    if (!widget) return std::unexpected(Error::make(ErrorCode::InvalidFormat, "empty UI factory result"));
+    std::string error;
+    if (resolved.has("name")) {
+        widget->setName(resolved.attribute("name"));
+    }
+    if (resolved.has("enabled")) {
+        widget->setEnabled(resolved.attribute("enabled", "true") != "false");
+    }
+    if (resolved.has("visible")) {
+        widget->setVisible(resolved.attribute("visible", "true") != "false");
+    }
+    if (!applyGeometry(*widget, resolved, error)) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat, std::move(error)));
+    }
+    for (const UiNode& child : node.children) {
+        Result<std::unique_ptr<Widget>> child_widget = build(child, bindings);
+        if (!child_widget.has_value()) {
+            return std::unexpected(child_widget.error());
+        }
+        widget->addChild(std::move(*child_widget));
+    }
+    return widget;
+}
+
+}  // namespace aurora

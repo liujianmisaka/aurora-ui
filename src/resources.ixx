@@ -4,7 +4,6 @@ export module aurora.ui:resources;
 import std;
 import aurora.core;
 import :widget;
-import :controls;
 
 export {
 namespace aurora {
@@ -55,6 +54,51 @@ private:
     UiNode root_;
 };
 
+struct UiDiagnostic {
+    int line = 0;
+    int column = 0;
+    std::string severity = "error";
+    std::string message;
+};
+
+enum class UiAttributeKind { Text, Number, Boolean, NumberList };
+using UiBindings = std::unordered_map<std::string, std::string>;
+
+// Local to an application or designer. The built-in registry is immutable.
+// A factory receives resolved attributes for one node. The builder owns
+// common properties, geometry and the recursive construction of children.
+class UiRegistry {
+public:
+    using Factory = std::function<Result<std::unique_ptr<Widget>>(const UiNode&)>;
+    using Attributes = std::map<std::string, UiAttributeKind, std::less<>>;
+
+    UiRegistry();
+    [[nodiscard]] static const UiRegistry& defaults();
+    Status registerType(std::string name, Attributes attributes, Factory factory);
+    template<class T>
+    Status registerType(std::string name) {
+        return registerType(std::move(name), {}, [](const UiNode&) -> Result<std::unique_ptr<Widget>> {
+            return std::make_unique<T>();
+        });
+    }
+
+    [[nodiscard]] std::vector<std::string> nodeTypes() const;
+    [[nodiscard]] Attributes attributes(std::string_view type) const;
+    [[nodiscard]] Status validateAttribute(std::string_view type, std::string_view key,
+                                            std::string_view value) const;
+    [[nodiscard]] Result<std::unique_ptr<Widget>> build(const UiNode& node,
+                                                        const UiBindings& bindings = {}) const;
+    [[nodiscard]] std::vector<UiDiagnostic> diagnostics(std::string_view source) const;
+    [[nodiscard]] std::vector<std::string> completions(std::string_view prefix = {}) const;
+
+private:
+    struct Entry {
+        Attributes attributes;
+        Factory factory;
+    };
+    std::map<std::string, Entry, std::less<>> entries_;
+};
+
 // Editing model used by the designer: attribute/geometry updates, node
 // insertion/removal and serialization back to `.aurora.ui`.
 enum class DesignerAlignment : std::uint8_t { Left, CenterX, Right, Top, CenterY, Bottom };
@@ -62,6 +106,8 @@ enum class DesignerAlignment : std::uint8_t { Left, CenterX, Right, Top, CenterY
 class UiDesigner {
 public:
     explicit UiDesigner(UiResource resource);
+    UiDesigner(UiResource resource, std::shared_ptr<const UiRegistry> registry);
+    [[nodiscard]] const UiRegistry& registry() const;
 
     [[nodiscard]] const UiResource& resource() const noexcept { return resource_; }
     [[nodiscard]] UiNode* nodeAt(std::span<const int> path);
@@ -104,6 +150,7 @@ private:
     [[nodiscard]] static float nodeWidth(const UiNode& node);
     [[nodiscard]] static float nodeHeight(const UiNode& node);
 
+    std::shared_ptr<const UiRegistry> registry_;
     UiResource resource_;
     std::vector<UiNode> history_;
     int history_index_ = 0;
@@ -176,23 +223,14 @@ private:
     bool loaded_ = false;
 };
 
-// Instantiates a widget tree from a UiNode. Supported types: panel, label,
-// button, checkbox, textbox, textarea, slider, progress, chart, colorpicker,
-// richtextlabel.
+// Convenience interface using UiRegistry::defaults().
 class UiBuilder {
 public:
-    using Bindings = std::unordered_map<std::string, std::string>;
+    using Bindings = UiBindings;
 
     static Result<std::unique_ptr<Widget>> build(const UiNode& node);
     // Resolves attribute values of the form @{key} or ${key} from bindings.
     static Result<std::unique_ptr<Widget>> build(const UiNode& node, const Bindings& bindings);
-};
-
-struct UiDiagnostic {
-    int line = 0;
-    int column = 0;
-    std::string severity = "error";
-    std::string message;
 };
 
 // Lightweight language service used by the VS Code extension / designer.

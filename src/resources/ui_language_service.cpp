@@ -2,69 +2,17 @@
 module aurora.ui;
 
 import std;
+import :ui_syntax;
 
 namespace aurora {
 
-namespace {
-
-constexpr std::string_view kNodeTypes[] = {"panel", "label",   "button",  "checkbox",
-                                           "textbox", "textarea", "slider", "progress",
-                                           "chart", "colorpicker", "richtextlabel"};
-constexpr std::string_view kAttributes[] = {
-    "name",  "text",    "title", "placeholder", "x",      "y",    "width", "height",
-    "min",   "max",     "value", "values",      "checked", "visible", "enabled"};
-
-std::vector<std::string> splitTokens(std::string_view line) {
-    std::vector<std::string> tokens;
-    std::size_t index = 0;
-    while (index < line.size()) {
-        while (index < line.size() && (line[index] == ' ' || line[index] == '\t')) {
-            ++index;
-        }
-        if (index >= line.size()) {
-            break;
-        }
-        if (line[index] == '"') {
-            const std::size_t start = index++;
-            while (index < line.size() && line[index] != '"') {
-                ++index;
-            }
-            if (index < line.size()) {
-                ++index;
-            }
-            tokens.emplace_back(line.substr(start, index - start));
-            continue;
-        }
-        const std::size_t start = index;
-        while (index < line.size() && line[index] != ' ' && line[index] != '\t') {
-            ++index;
-        }
-        tokens.emplace_back(line.substr(start, index - start));
-    }
-    return tokens;
+std::vector<std::string> UiRegistry::nodeTypes() const {
+    std::vector<std::string> names;
+    for (const auto& entry : entries_) names.push_back(entry.first);
+    return names;
 }
 
-bool contains(std::span<const std::string_view> values, std::string_view value) {
-    return std::find(values.begin(), values.end(), value) != values.end();
-}
-
-bool isNumber(std::string_view value) {
-    if (value.empty()) {
-        return false;
-    }
-    const std::string text(value);
-    char* end = nullptr;
-    (void)std::strtod(text.c_str(), &end);
-    return end != nullptr && end != text.c_str() && *end == '\0';
-}
-
-}  // namespace
-
-std::vector<std::string> UiLanguageService::nodeTypes() {
-    return {std::begin(kNodeTypes), std::end(kNodeTypes)};
-}
-
-std::vector<UiDiagnostic> UiLanguageService::diagnostics(std::string_view source) {
+std::vector<UiDiagnostic> UiRegistry::diagnostics(std::string_view source) const {
     std::vector<UiDiagnostic> result;
     std::size_t position = 0;
     int line_number = 0;
@@ -84,19 +32,23 @@ std::vector<UiDiagnostic> UiLanguageService::diagnostics(std::string_view source
         if (line.empty() || line[0] == '#') {
             continue;
         }
-        if (line.starts_with("end")) {
-            continue;
-        }
         const int depth = static_cast<int>(indent / 2);
         if (depth > previous_depth + 1) {
             result.push_back({line_number, 1, "error", "indentation jumps more than one level"});
         }
-        const std::vector<std::string> tokens = splitTokens(line);
+        auto fields = detail::tokenize(line);
+        if (!fields) {
+            result.push_back({line_number, 1, "error", fields.error().message});
+            continue;
+        }
+        const auto& tokens = *fields;
         if (tokens.empty()) {
             continue;
         }
         const std::string_view type = tokens.front();
-        if (!contains(kNodeTypes, type)) {
+        if (type == "end") continue;
+        const auto schema = attributes(type);
+        if (!entries_.contains(type)) {
             result.push_back({line_number, 1, "error", "unknown node type: " + std::string(type)});
         }
         for (std::size_t index = 1; index < tokens.size(); ++index) {
@@ -109,15 +61,12 @@ std::vector<UiDiagnostic> UiLanguageService::diagnostics(std::string_view source
             }
             const std::string_view key = std::string_view(token).substr(0, equals);
             const std::string_view value = std::string_view(token).substr(equals + 1);
-            if (!contains(kAttributes, key)) {
+            if (!schema.contains(key)) {
                 result.push_back({line_number, static_cast<int>(indent) + 1, "warning",
                                   "unknown attribute: " + std::string(key)});
             }
-            if ((key == "x" || key == "y" || key == "width" || key == "height" ||
-                 key == "min" || key == "max" || key == "value") &&
-                !isNumber(value)) {
-                result.push_back({line_number, static_cast<int>(indent) + 1, "error",
-                                  "numeric attribute expected: " + std::string(key)});
+            if (auto valid = validateAttribute(type, key, value); !valid) {
+                result.push_back({line_number, static_cast<int>(indent) + 1, "error", valid.error().message});
             }
         }
         previous_depth = depth;
@@ -131,21 +80,27 @@ std::vector<UiDiagnostic> UiLanguageService::diagnostics(std::string_view source
     return result;
 }
 
+std::vector<std::string> UiRegistry::completions(std::string_view prefix) const {
+    std::set<std::string> matches;
+    for (const auto& [name, entry] : entries_) {
+        if (name.starts_with(prefix)) matches.insert(name);
+        for (const auto& attr : entry.attributes) {
+            if (attr.first.starts_with(prefix)) matches.insert(attr.first + "=");
+        }
+    }
+    return {matches.begin(), matches.end()};
+}
+
+std::vector<std::string> UiLanguageService::nodeTypes() {
+    return UiRegistry::defaults().nodeTypes();
+}
+
+std::vector<UiDiagnostic> UiLanguageService::diagnostics(std::string_view source) {
+    return UiRegistry::defaults().diagnostics(source);
+}
+
 std::vector<std::string> UiLanguageService::completions(std::string_view prefix) {
-    std::vector<std::string> result;
-    for (const std::string_view type : kNodeTypes) {
-        if (prefix.empty() || type.starts_with(prefix)) {
-            result.emplace_back(type);
-        }
-    }
-    for (const std::string_view attribute : kAttributes) {
-        if (prefix.empty() || attribute.starts_with(prefix)) {
-            result.emplace_back(std::string(attribute) + "=");
-        }
-    }
-    return result;
+    return UiRegistry::defaults().completions(prefix);
 }
 
 }  // namespace aurora
-
-

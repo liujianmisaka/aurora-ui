@@ -65,7 +65,14 @@ std::string UiResource::serialize(const UiNode& node) {
     return output;
 }
 
-UiDesigner::UiDesigner(UiResource resource) : resource_(std::move(resource)) {
+UiDesigner::UiDesigner(UiResource resource) : UiDesigner(std::move(resource), {}) {}
+
+const UiRegistry& UiDesigner::registry() const {
+    return registry_ ? *registry_ : UiRegistry::defaults();
+}
+
+UiDesigner::UiDesigner(UiResource resource, std::shared_ptr<const UiRegistry> registry)
+    : registry_(std::move(registry)), resource_(std::move(resource)) {
     history_.push_back(resource_.root_);
 }
 
@@ -146,24 +153,9 @@ Status UiDesigner::setAttribute(std::span<const int> path, std::string key, std:
     if (node == nullptr) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
     }
-    const bool geometry_key =
-        key == "x" || key == "y" || key == "width" || key == "height";
-    const bool binding_value = value.starts_with("@{") || value.starts_with("${");
-    if (geometry_key && !binding_value) {
-        try {
-            const float parsed = std::stof(value);
-            if (!std::isfinite(parsed)) {
-                return std::unexpected(
-                    Error::make(ErrorCode::InvalidFormat, "attribute is not finite"));
-            }
-            if ((key == "width" || key == "height") && parsed < 1.0f) {
-                return std::unexpected(
-                    Error::make(ErrorCode::InvalidFormat, "width/height must be positive"));
-            }
-        } catch (const std::exception&) {
-            return std::unexpected(
-                Error::make(ErrorCode::InvalidFormat, "attribute is not numeric"));
-        }
+    // Keep unknown attributes for forward-compatible round trips.
+    if (auto valid = registry().validateAttribute(node->type, key, value); !valid) {
+        return valid;
     }
     node->attributes[std::move(key)] = std::move(value);
     record();
