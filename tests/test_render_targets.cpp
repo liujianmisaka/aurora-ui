@@ -244,3 +244,22 @@ TEST_CASE("render.p18.cache_evicts_least_recently_used_text") {
     CHECK_EQ(hit(0), enabled);
     CHECK(!hit(1));
 }
+
+TEST_CASE("render.p24.cache_evicts_small_one_off_labels") {
+    struct VariableLabel final : ui::Widget {
+        std::size_t count = 1;
+        void paintEvent(ui::PaintEvent& e) override {
+            for (std::size_t i = 0; i < count; ++i)
+                e.painter().drawText({0, 0, 60, 20}, std::format("unit-{}", i), theme().fonts.body, {0, 0, 0});
+        }
+    };
+    ui::Window window(makeOptions());
+    auto& label = window.content().emplaceChild<VariableLabel>();
+    label.setGeometry({0, 0, 60, 20});
+    label.count = 769;
+    REQUIRE(!window.renderToImage(1).isNull());
+    const auto hits = ui::detail::rasterCacheHits();
+    label.count = 1;
+    REQUIRE(!window.renderToImage(1).isNull());
+    CHECK_EQ(ui::detail::rasterCacheHits(), hits);
+}

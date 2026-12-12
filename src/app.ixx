@@ -45,6 +45,10 @@ struct PresentationInfo {
     std::uint64_t frames = 0;
     std::uint64_t fallbacks = 0;
     std::uint64_t resets = 0;
+    std::uint64_t uploadAllocations = 0;
+    std::uint64_t uploadReuses = 0;
+    std::uint64_t uploadedBytes = 0;        // CPU bytes copied, excluding driver row padding
+    std::uint64_t residentUploadBytes = 0; // Logical surface size, not total VRAM
 };
 
 struct WindowOptions {

@@ -457,6 +457,7 @@ public:
 private:
 
     friend class Window;
+    friend class PaintLayer;
 
     struct Impl;
 
@@ -472,9 +473,52 @@ private:
 
 
 
+// Retained drawing commands own their strings and preserve submission order.
+class DisplayList {
+public:
+    DisplayList() = default;
+    DisplayList(const DisplayList&) = delete;
+    DisplayList& operator=(const DisplayList&) = delete;
+    void fillRect(Rect bounds, Color color);
+    void drawRect(Rect bounds, Color color, float width = 1);
+    void drawLine(Point from, Point to, Color color, float width = 1);
+    void drawText(Rect bounds, std::string text, Color color, float size = 14, TextAlignment align = {});
+    void replay(Painter& painter) const;
+    void replay(D2DRenderer& renderer) const;
+    void clear() { commands_.clear(); ++revision_; }
+    [[nodiscard]] std::size_t count() const noexcept { return commands_.size(); }
+    [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
+private:
+    struct Fill { Rect bounds; Color color; };
+    struct Stroke { Rect bounds; Color color; float width; };
+    struct Line { Point from, to; Color color; float width; };
+    struct Text { Rect bounds; std::string text; Color color; float size; TextAlignment align; };
+    template<class Target> void play(Target& target) const;
+    std::vector<std::variant<Fill, Stroke, Line, Text>> commands_;
+    std::uint64_t revision_ = 0;
+};
+
+struct LayerStats {
+    std::uint64_t builds = 0, hits = 0, bypasses = 0, bytes = 0;
+};
+
+class PaintLayer {
+public:
+    [[nodiscard]] DisplayList& commands() noexcept { return commands_; }
+    [[nodiscard]] LayerStats stats() const noexcept { return stats_; }
+    void draw(Painter& painter, Rect bounds);
+    void invalidate() noexcept;
+    void setByteLimit(std::uint64_t bytes) noexcept;
+private:
+    DisplayList commands_;
+    LayerStats stats_;
+    Image cache_;
+    std::uint64_t limit_ = 16ull * 1024 * 1024;
+    std::uint64_t revision_ = 0;
+    float scale_ = 0;
+};
+
 }  // namespace aurora
-
-
 
 }  // export
 

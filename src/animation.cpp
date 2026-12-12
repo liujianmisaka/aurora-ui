@@ -37,77 +37,66 @@ void tickAnimations(std::chrono::milliseconds delta) {
 }
 
 void AnimationManager::add(Animation& animation) {
-    if (std::find(animations_.begin(), animations_.end(), &animation) == animations_.end()) {
-        animations_.push_back(&animation);
-    }
+    if (std::ranges::find(animations_, &animation, &Entry::animation) != animations_.end()) return;
+    animations_.push_back({&animation, animation.lifetime_});
+    if (animations_.size() == 1) activityChanged.emit(true);
 }
 
 void AnimationManager::remove(Animation& animation) {
-    animations_.erase(std::remove(animations_.begin(), animations_.end(), &animation),
-                      animations_.end());
+    if (std::erase_if(animations_, [&](const Entry& entry) { return entry.animation == &animation; }) &&
+        animations_.empty()) activityChanged.emit(false);
 }
 
 void AnimationManager::tick(std::chrono::milliseconds delta) {
-    const std::vector<Animation*> active = animations_;
-    for (Animation* animation : active) {
-        if (animation != nullptr && animation->isRunning()) {
-            animation->advance(delta);
-        }
+    // Callbacks can delete themselves, destroy another animation, or start a new one.
+    const auto active = animations_;
+    for (const auto& entry : active) {
+        if (!entry.lifetime.expired() && entry.animation->isRunning()) entry.animation->advance(delta);
     }
-    animations_.erase(std::remove_if(animations_.begin(), animations_.end(),
-                                     [](Animation* animation) {
-                                         return animation == nullptr || !animation->isRunning();
-                                     }),
-                      animations_.end());
+    if (std::erase_if(animations_, [](const Entry& e) {
+        return e.lifetime.expired() || !e.animation->isRunning();
+    }) && animations_.empty()) activityChanged.emit(false);
 }
 
 void AnimationManager::clear() {
-    animations_.clear();
+    if (animations_.empty()) return;
+    const auto active = std::exchange(animations_, {});
+    for (const auto& entry : active)
+        if (!entry.lifetime.expired()) entry.animation->stop();
+    activityChanged.emit(false);
 }
 
 void AnimationGroup::add(Animation& animation) {
-    if (std::find(animations_.begin(), animations_.end(), &animation) == animations_.end()) {
-        animations_.push_back(&animation);
-    }
+    std::erase_if(animations_, [](const Entry& e) { return e.lifetime.expired(); });
+    if (std::ranges::find(animations_, &animation, &Entry::animation) == animations_.end())
+        animations_.push_back({&animation, animation.lifetime_});
 }
 
 void AnimationGroup::remove(Animation& animation) {
-    animations_.erase(std::remove(animations_.begin(), animations_.end(), &animation),
-                      animations_.end());
+    std::erase_if(animations_, [&](const Entry& e) { return e.animation == &animation; });
 }
 
 void AnimationGroup::start() {
     running_ = true;
-    for (Animation* animation : animations_) {
-        if (animation != nullptr) {
-            animation->start();
-        }
-    }
+    const auto active = animations_;
+    for (const auto& entry : active)
+        if (!entry.lifetime.expired()) entry.animation->start();
 }
 
 void AnimationGroup::stop() {
     running_ = false;
-    for (Animation* animation : animations_) {
-        if (animation != nullptr) {
-            animation->stop();
-        }
-    }
+    const auto active = animations_;
+    for (const auto& entry : active)
+        if (!entry.lifetime.expired()) entry.animation->stop();
 }
 
 void AnimationGroup::advance(std::chrono::milliseconds delta) {
-    if (!running_) {
-        return;
-    }
-    bool any_running = false;
-    for (Animation* animation : animations_) {
-        if (animation != nullptr && animation->isRunning()) {
-            animation->advance(delta);
-        }
-        if (animation != nullptr && animation->isRunning()) {
-            any_running = true;
-        }
-    }
-    if (!any_running) {
+    if (!running_) return;
+    const auto active = animations_;
+    for (const auto& entry : active)
+        if (!entry.lifetime.expired() && entry.animation->isRunning()) entry.animation->advance(delta);
+    std::erase_if(animations_, [](const Entry& e) { return e.lifetime.expired(); });
+    if (running_ && std::ranges::none_of(animations_, [](const Entry& e) { return e.animation->isRunning(); })) {
         running_ = false;
         finished.emit();
     }
@@ -118,17 +107,19 @@ Animation::Animation(float from, float to, std::chrono::milliseconds duration, E
       easing_(easing) {}
 
 Animation::~Animation() {
-    animationManager().remove(*this);
+    lifetime_.reset();
+    if (registered_) animationManager().remove(*this);
 }
 
 void Animation::start() {
     elapsed_ = std::chrono::milliseconds{0};
     running_ = true;
+    std::weak_ptr<int> lifetime = lifetime_;
     if (!registered_) {
         registered_ = true;
         animationManager().add(*this);
     }
-    valueChanged.emit(value());
+    if (!lifetime.expired() && running_) valueChanged.emit(value());
 }
 
 void Animation::stop() {
@@ -143,16 +134,18 @@ void Animation::advance(std::chrono::milliseconds delta) {
     if (!running_) {
         return;
     }
-    elapsed_ += std::max(std::chrono::milliseconds{0}, delta);
+    elapsed_ += std::clamp(delta, std::chrono::milliseconds{0}, duration_ - elapsed_);
     if (elapsed_ >= duration_) {
+        std::weak_ptr<int> lifetime = lifetime_;
         elapsed_ = duration_;
         running_ = false;
         if (registered_) {
             registered_ = false;
             animationManager().remove(*this);
         }
+        if (lifetime.expired() || running_) return;
         valueChanged.emit(to_);
-        finished.emit();
+        if (!lifetime.expired() && !running_) finished.emit();
         return;
     }
     valueChanged.emit(value());

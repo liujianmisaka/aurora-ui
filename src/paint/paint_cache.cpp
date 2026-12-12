@@ -290,6 +290,8 @@ struct TextRasterCache {
     std::unordered_map<std::string, TextRasterEntry> entries;
     std::list<std::string> order;  // most recently used front
     std::size_t bytes = 0;
+    // Tiny, rarely repeated labels also allocate a GDI+ image and two key strings.
+    static constexpr std::size_t kEntryLimit = 768;
     static constexpr std::size_t kByteLimit = 32U * 1024U * 1024U;
 };
 
@@ -359,7 +361,7 @@ void storeTextRaster(const std::string& key, std::shared_ptr<Gdiplus::Bitmap> bi
     cache.order.push_front(key);
     cache.entries.emplace(key, TextRasterEntry{cache.order.begin(), std::move(bitmap), bytes});
     cache.bytes += bytes;
-    while (cache.bytes > TextRasterCache::kByteLimit && !cache.order.empty()) {
+    while (cache.bytes > TextRasterCache::kByteLimit || cache.order.size() > TextRasterCache::kEntryLimit) {
         const auto found = cache.entries.find(cache.order.back());
         cache.order.pop_back();
         if (found != cache.entries.end()) {

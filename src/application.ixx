@@ -77,6 +77,7 @@ public:
     // of messages dispatched. Also drives Timer callbacks.
 
     int processEvents();
+    [[nodiscard]] bool animationTimerActive() const noexcept;
 
     // Queues a callback to run from the event loop, after the current event
 

@@ -58,6 +58,8 @@ struct Application::Impl {
     bool class_registered = false;
     HINSTANCE instance = nullptr;
     Timer animation_timer;
+    ScopedConnection animation_activity;
+    std::chrono::steady_clock::time_point animation_time;
 };
 
 Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
@@ -105,8 +107,23 @@ Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
         throw std::runtime_error(message);
     }
     impl_->class_registered = true;
-    impl_->animation_timer.timeout.connect([] { tickAnimations(std::chrono::milliseconds{16}); });
-    impl_->animation_timer.start(std::chrono::milliseconds{16});
+    impl_->animation_timer.timeout.connect([this] {
+        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - impl_->animation_time);
+        if (elapsed.count() <= 0) return;
+        impl_->animation_time += elapsed;
+        tickAnimations(elapsed);
+    });
+    const auto schedule = [this](bool active) {
+        if (!active) {
+            impl_->animation_timer.stop();
+        } else if (!impl_->animation_timer.isActive()) {
+            impl_->animation_time = std::chrono::steady_clock::now();
+            impl_->animation_timer.start(std::chrono::milliseconds{16});
+        }
+    };
+    impl_->animation_activity = animationManager().activityChanged.connect(schedule);
+    schedule(animationManager().count() != 0);
     g_instance = this;
     setUiTaskDispatcher([queue = std::weak_ptr(impl_->queue)](UiTask task) {
         if (auto target = queue.lock()) {
@@ -115,11 +132,17 @@ Application::Application(std::string name) : impl_(std::make_unique<Impl>()) {
     });
 }
 
+bool Application::animationTimerActive() const noexcept {
+    return impl_->animation_timer.isActive();
+}
+
 Application::~Application() {
     if (!impl_) {
         return;
     }
     {
+        impl_->animation_activity.disconnect();
+        impl_->animation_timer.stop();
         // Release captures on the UI thread, outside the lock and before GDI+ teardown.
         std::deque<std::move_only_function<void()>> pending;
         {

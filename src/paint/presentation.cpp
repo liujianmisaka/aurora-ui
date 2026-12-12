@@ -26,6 +26,7 @@ struct FramePresenter::Device {
     int swap_height = 0;
     ID2D1Factory* d2d_factory = nullptr;
     ID2D1HwndRenderTarget* d2d_target = nullptr;
+    ID2D1Bitmap* d2d_bitmap = nullptr;
     int d2d_width = 0;
     int d2d_height = 0;
 
@@ -34,7 +35,31 @@ struct FramePresenter::Device {
         releaseDxgi();
     }
 
+    static Gdiplus::Rect uploadRect(int width, int height, Rect dirty, float scale, bool fresh) {
+        if (!fresh) {
+            const auto left = std::clamp(static_cast<int>(std::floor(dirty.x * scale)), 0, width);
+            const auto top = std::clamp(static_cast<int>(std::floor(dirty.y * scale)), 0, height);
+            const auto right = std::clamp(static_cast<int>(std::ceil(dirty.right() * scale)), left, width);
+            const auto bottom = std::clamp(static_cast<int>(std::ceil(dirty.bottom() * scale)), top, height);
+            if (right > left && bottom > top) return {left, top, right - left, bottom - top};
+        }
+        return {0, 0, width, height};
+    }
+
+    static void uploaded(PresentationInfo& info, bool fresh, const Gdiplus::Rect& area) {
+        const auto bytes = static_cast<std::uint64_t>(area.Width) * area.Height * 4;
+        if (fresh) {
+            ++info.uploadAllocations;
+            info.residentUploadBytes = bytes;
+        } else ++info.uploadReuses;
+        info.uploadedBytes += bytes;
+    }
+
     void releaseD2D() {
+        if (d2d_bitmap != nullptr) {
+            d2d_bitmap->Release();
+            d2d_bitmap = nullptr;
+        }
         if (d2d_target != nullptr) {
             d2d_target->Release();
             d2d_target = nullptr;
@@ -47,7 +72,8 @@ struct FramePresenter::Device {
         d2d_height = 0;
     }
 
-    bool presentWithD2D(Gdiplus::Bitmap* bitmap, int width, int height) {
+    bool presentWithD2D(Gdiplus::Bitmap* bitmap, int width, int height,
+                        Rect dirty, float scale, PresentationInfo& info) {
         if (hwnd == nullptr || bitmap == nullptr || width <= 0 || height <= 0) {
             return false;
         }
@@ -69,6 +95,10 @@ struct FramePresenter::Device {
             d2d_width = width;
             d2d_height = height;
         } else if (d2d_width != width || d2d_height != height) {
+            if (d2d_bitmap) {
+                d2d_bitmap->Release();
+                d2d_bitmap = nullptr;
+            }
             if (FAILED(d2d_target->Resize(D2D1::SizeU(static_cast<UINT32>(width),
                                                        static_cast<UINT32>(height))))) {
                 releaseD2D();
@@ -77,40 +107,30 @@ struct FramePresenter::Device {
             d2d_width = width;
             d2d_height = height;
         }
-        Gdiplus::Rect lock_rect(0, 0, width, height);
-        Gdiplus::BitmapData data{};
-        if (bitmap->LockBits(&lock_rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &data) !=
-            Gdiplus::Ok) {
-            return false;
-        }
-        ID2D1Bitmap* d2d_bitmap = nullptr;
-        const HRESULT create_result = d2d_target->CreateBitmap(
-            D2D1::SizeU(static_cast<UINT32>(width), static_cast<UINT32>(height)), data.Scan0,
-            static_cast<UINT32>(data.Stride),
-            D2D1::BitmapProperties(
+        const bool fresh = d2d_bitmap == nullptr;
+        if (fresh && FAILED(d2d_target->CreateBitmap(
+            D2D1::SizeU(static_cast<UINT32>(width), static_cast<UINT32>(height)),
+            nullptr, 0, D2D1::BitmapProperties(
                 D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)),
-            &d2d_bitmap);
-        bitmap->UnlockBits(&data);
-        if (FAILED(create_result) || d2d_bitmap == nullptr) {
+            &d2d_bitmap))) return false;
+        auto area = uploadRect(width, height, dirty, scale, fresh);
+        Gdiplus::BitmapData data{};
+        if (bitmap->LockBits(&area, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &data) != Gdiplus::Ok)
             return false;
-        }
+        const D2D1_RECT_U destination = D2D1::RectU(
+            static_cast<UINT32>(area.X), static_cast<UINT32>(area.Y),
+            static_cast<UINT32>(area.GetRight()), static_cast<UINT32>(area.GetBottom()));
+        const auto copied = data.Stride > 0 ? d2d_bitmap->CopyFromMemory(
+            &destination, data.Scan0, static_cast<UINT32>(data.Stride)) : E_FAIL;
+        bitmap->UnlockBits(&data);
+        if (FAILED(copied)) return false;
+        uploaded(info, fresh, area);
         d2d_target->BeginDraw();
         d2d_target->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
         d2d_target->DrawBitmap(
             d2d_bitmap,
             D2D1::RectF(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)));
-        const HRESULT end_result = d2d_target->EndDraw();
-        d2d_bitmap->Release();
-        if (end_result == D2DERR_RECREATE_TARGET) {
-            if (d2d_target != nullptr) {
-                d2d_target->Release();
-                d2d_target = nullptr;
-            }
-            d2d_width = 0;
-            d2d_height = 0;
-            return false;
-        }
-        return SUCCEEDED(end_result);
+        return SUCCEEDED(d2d_target->EndDraw());
     }
 
     void releaseDxgi() {
@@ -134,7 +154,8 @@ struct FramePresenter::Device {
         swap_height = 0;
     }
 
-    bool presentWithDxgi(Gdiplus::Bitmap* bitmap, int width, int height) {
+    bool presentWithDxgi(Gdiplus::Bitmap* bitmap, int width, int height,
+                        Rect dirty, float scale, PresentationInfo& info) {
         if (hwnd == nullptr || bitmap == nullptr || width <= 0 || height <= 0) {
             return false;
         }
@@ -219,7 +240,8 @@ struct FramePresenter::Device {
             swap_width = width;
             swap_height = height;
         }
-        if (upload_texture == nullptr) {
+        const bool fresh = upload_texture == nullptr;
+        if (fresh) {
             D3D11_TEXTURE2D_DESC description{};
             description.Width = static_cast<UINT>(width);
             description.Height = static_cast<UINT>(height);
@@ -234,7 +256,7 @@ struct FramePresenter::Device {
                 return false;
             }
         }
-        Gdiplus::Rect lock_rect(0, 0, width, height);
+        auto lock_rect = uploadRect(width, height, dirty, scale, fresh);
         Gdiplus::BitmapData data{};
         if (bitmap->LockBits(&lock_rect, Gdiplus::ImageLockModeRead, PixelFormat32bppPARGB, &data) !=
             Gdiplus::Ok) {
@@ -246,10 +268,11 @@ struct FramePresenter::Device {
         if (mapped_ok) {
             const auto* source = static_cast<const std::uint8_t*>(data.Scan0);
             auto* destination = static_cast<std::uint8_t*>(mapped.pData);
-            const std::size_t row_bytes = static_cast<std::size_t>(width) * 4u;
-            for (int row = 0; row < height; ++row) {
-                std::memcpy(destination + static_cast<std::size_t>(row) * mapped.RowPitch,
-                            source + static_cast<std::size_t>(row) * static_cast<std::size_t>(data.Stride),
+            const auto row_bytes = static_cast<std::size_t>(lock_rect.Width) * 4;
+            for (int row = 0; row < lock_rect.Height; ++row) {
+                const auto offset = static_cast<std::size_t>(row + lock_rect.Y) * mapped.RowPitch +
+                                    static_cast<std::size_t>(lock_rect.X) * 4;
+                std::memcpy(destination + offset, source + static_cast<std::ptrdiff_t>(row) * data.Stride,
                             row_bytes);
             }
             d3d_context->Unmap(upload_texture, 0);
@@ -262,6 +285,8 @@ struct FramePresenter::Device {
         if (FAILED(swap_chain->GetBuffer(0, IID_PPV_ARGS(&swap_buffer))) || swap_buffer == nullptr) {
             return false;
         }
+        uploaded(info, fresh, lock_rect);
+        // FLIP_DISCARD cannot rely on old swap buffer contents. Keep the complete staging image.
         d3d_context->CopyResource(swap_buffer, upload_texture);
         swap_buffer->Release();
         return SUCCEEDED(swap_chain->Present(1, 0));
@@ -280,6 +305,7 @@ void FramePresenter::select(PresentationBackend requested, int adapter) {
 
 void FramePresenter::reset() noexcept {
     device_.reset();
+    info_.residentUploadBytes = 0;
     ++info_.resets;
 }
 
@@ -317,8 +343,8 @@ void FramePresenter::present(HWND hwnd, HDC dc, Gdiplus::Bitmap* bitmap, int wid
             device_->adapter_index = adapter_;
         }
         const bool presented = info_.requested == PresentationBackend::Direct2D
-            ? device_->presentWithD2D(bitmap, width, height)
-            : device_->presentWithDxgi(bitmap, width, height);
+            ? device_->presentWithD2D(bitmap, width, height, dirty, scale, info_)
+            : device_->presentWithDxgi(bitmap, width, height, dirty, scale, info_);
         if (presented) {
             info_.actual = info_.requested;
             ++info_.frames;

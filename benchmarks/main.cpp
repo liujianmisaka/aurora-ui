@@ -248,6 +248,22 @@ struct RawTextWidget final : ui::Widget {
     int count_ = 0;
 };
 
+struct RetainedTextWidget final : ui::Widget {
+    explicit RetainedTextWidget(bool cached) : cached_(cached) {
+        for (int index = 0; index < 500; ++index) {
+            const float x = static_cast<float>((index % 12) * 80);
+            const float y = static_cast<float>((index / 12) * 14);
+            layer_.commands().drawText({x, y, 79, 14}, "Label", {40, 65, 90}, 12);
+        }
+    }
+    void paintEvent(ui::PaintEvent& event) override {
+        if (cached_) layer_.draw(event.painter(), rect());
+        else layer_.commands().replay(event.painter());
+    }
+    ui::PaintLayer layer_;
+    bool cached_;
+};
+
 struct RawFillRectsWidget final : ui::Widget {
     explicit RawFillRectsWidget(int count) : count_(count) {}
     void paintEvent(ui::PaintEvent& event) override {
@@ -311,6 +327,9 @@ int main() {
     bench_scene("raw_500_fill_rects", std::make_unique<RawFillRectsWidget>(500), 60);
     bench_scene("raw_500_rounded_rects", std::make_unique<RawRoundedRectsWidget>(500), 60);
     bench_scene("raw_500_draw_text", std::make_unique<RawTextWidget>(500), 40);
+
+    bench_scene("display_500_text", std::make_unique<RetainedTextWidget>(false), 40);
+    bench_scene("layer_500_text", std::make_unique<RetainedTextWidget>(true), 40);
 
     // Incremental repaint, as done by animations (gallery progress/slider).
     {

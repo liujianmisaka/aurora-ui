@@ -21,7 +21,7 @@ enum class Easing : std::uint8_t {
 class Animation;
 
 // Global registry for animations that should advance with the application
-// message loop (Application installs a ~16 ms Timer).
+// message loop. Application only schedules ticks while work is pending.
 class AnimationManager {
 public:
     void add(Animation& animation);
@@ -29,9 +29,14 @@ public:
     void tick(std::chrono::milliseconds delta);
     [[nodiscard]] std::size_t count() const noexcept { return animations_.size(); }
     void clear();
+    Signal<void(bool)> activityChanged;
 
 private:
-    std::vector<Animation*> animations_;
+    struct Entry {
+        Animation* animation;
+        std::weak_ptr<int> lifetime;
+    };
+    std::vector<Entry> animations_;
 };
 
 [[nodiscard]] AnimationManager& animationManager();
@@ -51,7 +56,11 @@ public:
     Signal<void()> finished;
 
 private:
-    std::vector<Animation*> animations_;
+    struct Entry {
+        Animation* animation;
+        std::weak_ptr<int> lifetime;
+    };
+    std::vector<Entry> animations_;
     bool running_ = false;
 };
 
@@ -81,6 +90,9 @@ public:
     Signal<void()> finished;
 
 private:
+    friend class AnimationManager;
+    friend class AnimationGroup;
+    std::shared_ptr<int> lifetime_ = std::make_shared<int>(0);
     float from_ = 0.0f;
     float to_ = 0.0f;
     std::chrono::milliseconds duration_{0};
