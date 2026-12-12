@@ -10,6 +10,7 @@ add_executable(aurora_tests ${AURORA_TEST_SOURCES})
 target_link_libraries(aurora_tests PRIVATE Aurora::aurora Aurora::aurora_abi)
 if(TARGET aurora_sample_plugin)
     add_dependencies(aurora_tests aurora_sample_plugin)
+    target_compile_definitions(aurora_tests PRIVATE AURORA_PLUGIN_FIXTURE="$<TARGET_FILE:aurora_sample_plugin>")
 endif()
 target_compile_features(aurora_tests PRIVATE cxx_std_23)
 set_property(SOURCE test_settings.cpp APPEND PROPERTY COMPILE_DEFINITIONS

@@ -122,6 +122,7 @@ set(AURORA_UI_MODULES
     src/widget.ixx
     src/controls.ixx
     src/model_view.ixx
+    src/plugins.ixx
     src/app.ixx
     src/dialog.ixx
     src/document.ixx

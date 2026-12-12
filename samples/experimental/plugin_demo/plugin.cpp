@@ -29,3 +29,19 @@ extern "C" AURORA_PLUGIN_EXPORT const PluginDescriptor* aurora_plugin_init(
     }
     return &descriptor;
 }
+
+// Optional lifecycle entry points. The host can supply counters to verify order.
+namespace {
+int* trace = nullptr;
+}
+
+extern "C" AURORA_PLUGIN_EXPORT void aurora_sample_trace(int* destination) noexcept {
+    trace = destination;
+}
+extern "C" AURORA_PLUGIN_EXPORT void aurora_plugin_stop() noexcept {
+    if (trace) *trace = *trace * 10 + 1;
+}
+extern "C" AURORA_PLUGIN_EXPORT void aurora_plugin_shutdown() noexcept {
+    if (trace) *trace = *trace * 10 + 3;
+    trace = nullptr;
+}

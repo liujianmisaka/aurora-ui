@@ -378,4 +378,72 @@ TEST_CASE("settings.plugin_sdk_sample") {
     CHECK_EQ(std::string(descriptor->version), std::string("1.0.0"));
 }
 
+TEST_CASE("settings.p19.plugin_addresses") {
+    ui::PluginManager plugins;
+    REQUIRE(plugins.load(L"kernel32.dll").has_value());
+    const auto first = reinterpret_cast<std::uintptr_t>(plugins.at(0));
+    REQUIRE(plugins.load(L"user32.dll").has_value());
+    CHECK(first == reinterpret_cast<std::uintptr_t>(plugins.at(0)));
+    const auto second = reinterpret_cast<std::uintptr_t>(plugins.at(1));
+    REQUIRE(plugins.unload(L"kernel32.dll"));
+    CHECK(second == reinterpret_cast<std::uintptr_t>(plugins.at(0)));
+}
 
+#ifdef AURORA_PLUGIN_FIXTURE
+TEST_CASE("settings.p19.manifest_activation") {
+    auto loaded = ui::Plugin::load("aurora_sample_plugin.dll");
+    REQUIRE(loaded.has_value());
+    const auto dir = std::filesystem::current_path() /
+        ("aurora-p19-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    REQUIRE(std::filesystem::create_directory(dir));
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() { std::error_code ec; std::filesystem::remove_all(path, ec); }
+    } cleanup{dir};
+    const std::filesystem::path source = AURORA_PLUGIN_FIXTURE;
+    std::filesystem::copy_file(source, dir / "sample.dll");
+    auto manifest = [&](std::string abi, std::string entry, std::string version) {
+        std::ofstream(dir / "sample.plugin.json")
+            << "name=aurora-sample-plugin\nversion=" << version << "\nabi=" << abi
+            << "\nentry=" << entry << "\n";
+    };
+    int trace = 0;
+    ui::PluginHost host(dir);
+    manifest("9", "aurora_plugin_init", "1.0.0");
+    CHECK(!host.loadAll().has_value());
+    CHECK(host.count() == 0);
+    manifest("1", "missing_init", "1.0.0");
+    CHECK(!host.loadAll().has_value());
+    manifest("1", "aurora_plugin_init", "2.0.0");
+    CHECK(!host.loadAll().has_value());
+    manifest("1", "aurora_plugin_init", "1.0.0");
+    REQUIRE(host.loadAll().has_value());
+    CHECK(host.count() == 1);
+    auto* plugin = host.at(0);
+    REQUIRE(plugin != nullptr);
+    using Trace = void (*)(int*) noexcept;
+    auto begin = reinterpret_cast<Trace>(plugin->symbol("aurora_sample_trace"));
+    REQUIRE(begin != nullptr);
+    begin(&trace);
+    struct Counter {
+        int* trace;
+        ~Counter() { *trace = *trace * 10 + 2; }
+    };
+    auto counter = std::make_unique<Counter>();
+    counter->trace = &trace;
+    plugin->services().registerService<Counter>("counter", [service = std::move(counter)] {
+        return service.get();
+    });
+    CHECK(plugin->services().resolve<Counter>("counter") != nullptr);
+    CHECK(plugin->services().resolve<int>("counter") == nullptr);
+    CHECK(host.reloadAll().has_value());
+    CHECK(trace == 123);
+    REQUIRE(host.at(0) != nullptr);
+    CHECK(!host.at(0)->services().contains("counter"));
+    std::ofstream(dir / "bad.plugin.json")
+        << "name=zbad\nversion=1.0.0\nabi=1\ndependencies=aurora-sample-plugin\n";
+    CHECK(!host.reloadAll().has_value());
+    CHECK(host.count() == 0);
+}
+
+#endif

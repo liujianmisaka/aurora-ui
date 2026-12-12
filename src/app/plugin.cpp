@@ -33,11 +33,9 @@ Result<PluginManifest> loadPluginManifest(const std::filesystem::path& file) {
         } else if (key == "entry") {
             manifest.entry = value;
         } else if (key == "abi") {
-            try {
-                manifest.abi_version = static_cast<std::uint32_t>(std::stoul(value));
-            } catch (...) {
-                return std::unexpected(
-                    Error::make(ErrorCode::InvalidFormat, "plugin manifest: invalid abi"));
+            const auto parsed = std::from_chars(value.data(), value.data() + value.size(), manifest.abi_version);
+            if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size()) {
+                return std::unexpected(Error::make(ErrorCode::InvalidFormat, "plugin manifest: invalid abi"));
             }
         } else if (key == "dependencies") {
             std::size_t start = 0;
@@ -62,20 +60,44 @@ Result<PluginManifest> loadPluginManifest(const std::filesystem::path& file) {
     return manifest;
 }
 
-Plugin::~Plugin() {
-    if (handle_ != nullptr) {
-        ::FreeLibrary(static_cast<HMODULE>(handle_));
+Plugin::~Plugin() { close(); }
+
+void Plugin::close() noexcept {
+    using Stop = void (*)() noexcept;
+    const auto hook = [this](const char* name) -> Stop {
+        return handle_ && active_ ? reinterpret_cast<Stop>(
+            ::GetProcAddress(static_cast<HMODULE>(handle_), name)) : nullptr;
+    };
+    if (const auto stop = hook("aurora_plugin_stop")) stop();
+    services_.clear();
+    if (const auto shutdown = hook("aurora_plugin_shutdown")) shutdown();
+    active_ = false;
+    if (handle_) ::FreeLibrary(static_cast<HMODULE>(std::exchange(handle_, nullptr)));
+}
+
+Status Plugin::activate(const PluginManifest& manifest) {
+    if (manifest.abi_version != 1 || manifest.entry.empty()) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat, "unsupported plugin ABI or entry"));
     }
+    auto descriptor = initialize(1, manifest.entry);
+    if (!descriptor) return std::unexpected(descriptor.error());
+    active_ = true;
+    if (!descriptor->name || !descriptor->version || manifest.name != descriptor->name ||
+        manifest.version != descriptor->version) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat, "plugin identity mismatch: " + manifest.name));
+    }
+    return {};
 }
 
 Plugin::Plugin(Plugin&& other) noexcept
-    : handle_(std::exchange(other.handle_, nullptr)), path_(std::move(other.path_)) {}
+    : services_(std::move(other.services_)), active_(std::exchange(other.active_, false)),
+      handle_(std::exchange(other.handle_, nullptr)), path_(std::move(other.path_)) {}
 
 Plugin& Plugin::operator=(Plugin&& other) noexcept {
     if (this != &other) {
-        if (handle_ != nullptr) {
-            ::FreeLibrary(static_cast<HMODULE>(handle_));
-        }
+        close();
+        services_ = std::move(other.services_);
+        active_ = std::exchange(other.active_, false);
         handle_ = std::exchange(other.handle_, nullptr);
         path_ = std::move(other.path_);
     }

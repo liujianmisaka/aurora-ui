@@ -13,6 +13,7 @@ export import :layout;
 export import :widget;
 export import :controls;
 export import :model_view;
+export import :plugins;
 export import :app;
 export import :dialog;
 export import :document;
