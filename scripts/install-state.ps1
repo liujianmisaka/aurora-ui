@@ -2,9 +2,10 @@
 . "$PSScriptRoot/install-probe.ps1"
 
 function Resolve-AuroraPrefix([string]$Path) {
+    if ($Path -match '^\.[\\/]') {$Path = $Path.Substring(2)}
     if (!$Path -or $Path -match '(^|[\\/])\.{1,2}$|[<>*?"|]|[. ]([\\/]|$)' -or
         $Path -match '^[\\/]|^.:($|[^\\/])|.{2,}:') {throw 'ambiguous installation path'}
-    $full = [IO.Path]::GetFullPath($Path).TrimEnd('\','/')
+    $full = [IO.Path]::GetFullPath($Path, $PWD.ProviderPath).TrimEnd('\','/')
     if (!$full -or $full.Length -le 3) {throw 'unsafe installation root'}
     for ($item = [IO.DirectoryInfo]$full; $item; $item=$item.Parent) {
         if ($item.Exists -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw "link in prefix $item"}
@@ -83,11 +84,14 @@ function Get-AuroraState($Dir,$Prefix,$LegacyZip) {
     $txt = "$Dir/install-manifest.txt"
     $owned = @{}
     $extras = @()
+    if (!(Test-Path -LiteralPath $json -PathType Leaf) -and !(Test-Path -LiteralPath $txt -PathType Leaf)) {
+        throw "unmanaged prefix $Prefix"
+    }
     $tree = @(Get-AuroraTree $Dir)
     $record = $null
     if (Test-Path -LiteralPath $json) {
         $record = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json -AsHashtable
-        if ([IO.Path]::GetFullPath($record.prefix) -ne $Prefix) {throw 'wrong manifest prefix'}
+        if (![IO.Path]::IsPathFullyQualified($record.prefix) -or [IO.Path]::GetFullPath($record.prefix) -ne $Prefix) {throw 'wrong manifest prefix'}
         $owned['install-manifest.json']=$true
     }
     if ($record.schema -ceq 'aurora-install/2') {
@@ -103,7 +107,7 @@ function Get-AuroraState($Dir,$Prefix,$LegacyZip) {
             $lines = Get-Content -LiteralPath $txt
             $target = ($lines -cmatch '^installed=') -replace '^installed=',''
             if ($lines[0] -cne 'Aurora UI portable installation' -or !$target -or
-                [IO.Path]::GetFullPath([string]$target) -ne $Prefix) {throw 'wrong legacy prefix'}
+                ![IO.Path]::IsPathFullyQualified([string]$target) -or [IO.Path]::GetFullPath([string]$target) -ne $Prefix) {throw 'wrong legacy prefix'}
             $oldZip = [string](($lines -cmatch '^package=') -replace '^package=','')
             if (!$LegacyZip) {$LegacyZip = $oldZip}
             if ((Split-Path $oldZip -Leaf) -cne (Split-Path $LegacyZip -Leaf)) {throw 'legacy package mismatch'}

@@ -2,6 +2,14 @@
 
 准备 Windows x64、Visual Studio 的 MSVC C++ 工具和标准库模块、Windows SDK、Ninja、CMake 4.2 和 PowerShell 7。把开发工具包和同一批次的 SDK ZIP 分别解压。以下命令从开发工具包根目录执行，SDK 根目录与工具包根目录相邻。路径允许中文和空格。
 
+从可信渠道取得完整的 40 位提交号，赋给 `$commit`。确认工具包本身的 SHA-256 后，令 `$batch` 指向原始交付目录。该目录应包括清单、SBOM、SDK、工具和两个便携 ZIP。先检查再解压 SDK。库批次单独使用 `library-manifest.json` 和 `library`。
+
+```powershell
+./scripts/check-release.ps1 -Manifest "$batch/release-manifest.json" -PackageDir $batch -ExpectedKind release -ExpectedCommit $commit -ExpectedWebView ON
+```
+
+编译并启动示例。
+
 ```powershell
 $prefix = (Resolve-Path ../aurora-ui-0.8.0-win64).Path
 foreach ($app in 'minimal','monitor','settings') {
@@ -10,7 +18,7 @@ foreach ($app in 'minimal','monitor','settings') {
     cmake --build "out/$app" --parallel 6
     if ($LASTEXITCODE) {throw "build $app"}
 }
-./out/minimal/hello.exe
+./out/minimal/hello.exe --self-test
 Push-Location out/monitor
 try { ./monitor.exe --self-test } finally { Pop-Location }
 Push-Location out/settings

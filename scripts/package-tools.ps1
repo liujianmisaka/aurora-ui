@@ -15,8 +15,11 @@ Copy-Item "$root/editors/vscode" -Destination $kit -Recurse
 Copy-Item "$root/LICENSE","$root/templates/README.md" -Destination $kit
 Copy-Item "$root/templates" -Destination $kit -Recurse
 New-Item -ItemType Directory "$kit/scripts","$kit/tests" | Out-Null
-foreach ($script in 'install','uninstall','install-probe','install-state','aurora-pkg') {
+foreach ($script in 'install','uninstall','install-probe','install-state','aurora-pkg','check-release','release-artifacts','release-version') {
     Copy-Item "$PSScriptRoot/$script.ps1" -Destination "$kit/scripts"
 }
 Copy-Item "$root/tests/consumer_upgrade" -Destination "$kit/tests" -Recurse
+New-Item -ItemType Directory "$kit/tests/fixtures" | Out-Null
+Copy-Item -LiteralPath "$root/tests/fixtures/sdk-history.json" -Destination "$kit/tests/fixtures"
+Set-Content -LiteralPath "$kit/version.txt" -Value $v -Encoding ascii
 Compress-Archive -LiteralPath $kit -DestinationPath "$OutputDir/aurora-tools-$v-win64.zip" -Force
