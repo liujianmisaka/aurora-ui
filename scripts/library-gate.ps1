@@ -13,7 +13,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 $buildDir = Join-Path $root "build/$Preset"
-$startedAt = (Get-Date).ToUniversalTime()
+. "$PSScriptRoot/release-artifacts.ps1"
 $releaseVersion = & "$PSScriptRoot/release-version.ps1"
 $commit = git -C $root rev-parse --verify HEAD
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') {
@@ -39,7 +39,7 @@ function Run-Step([string]$name, [scriptblock]$action) {
 }
 
 if (-not $SkipBuild) {
-    Run-Step "build" { cmake --build --preset $Preset }
+    Run-Step "build" { cmake --build $buildDir }
 }
 Run-Step "tests" {
     & "$buildDir/bin/aurora_tests.exe" | Tee-Object -FilePath "$buildDir/unit-results.log"
@@ -94,36 +94,5 @@ Run-Step "install layout" {
 
 Run-Step "docs" { & "$PSScriptRoot/docs-consistency.ps1" -ResultsDir $buildDir }
 Run-Step "security" { & (Join-Path $root "scripts/security-audit.ps1") -Output "build/security-audit-p8.md" }
-Run-Step "sbom" { & "$PSScriptRoot/sbom.ps1" -Version $releaseVersion -BuildDir $buildDir }
-
-$artifacts = @()
-if (Test-Path $packageDir) {
-    foreach ($file in Get-ChildItem (Join-Path $buildDir "package") -File -Filter "aurora-ui-$releaseVersion-win64.zip") {
-        if ($file.LastWriteTimeUtc -lt $startedAt) {
-            continue
-        }
-        $artifacts += [ordered]@{
-            name = $file.Name
-            size = $file.Length
-            sha256 = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash
-        }
-    }
-}
-if ($artifacts.Count -eq 0) {
-    throw "library gate produced no package artifact"
-}
-
-$gate.finishedAt = (Get-Date -Format o)
-$gate.artifacts = $artifacts
-$gate | ConvertTo-Json -Depth 5 | Set-Content "build/library-gate.json" -Encoding utf8
-$manifest = [ordered]@{
-    product = "aurora-ui"
-    kind = "library"
-    version = $releaseVersion
-    commit = $gate.commit
-    generatedAt = $gate.finishedAt
-    artifacts = $artifacts
-}
-$manifest | ConvertTo-Json -Depth 5 | Set-Content "build/library-manifest.json" -Encoding utf8
-& "$PSScriptRoot/check-release.ps1" -Manifest "build/library-manifest.json" -PackageDir "$buildDir/package" -TestMismatch
-Write-Host "library gate passed: build/library-gate.json"
+Run-Step "release controls" { & "$PSScriptRoot/test-release.ps1" }
+Complete-AuroraGate $buildDir library $gate

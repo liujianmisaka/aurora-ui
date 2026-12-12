@@ -2,14 +2,15 @@
 param(
     [string]$Preset = "msvc-release",
     [switch]$SkipBuild,
-    [switch]$SkipInstall
+    [switch]$SkipInstall,
+    [switch]$Repackage
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 $buildDir = Join-Path $root "build/$Preset"
-$startedAt = (Get-Date).ToUniversalTime()
+. "$PSScriptRoot/release-artifacts.ps1"
 $releaseVersion = & "$PSScriptRoot/release-version.ps1"
 $commit = git -C $root rev-parse --verify HEAD
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') {
@@ -33,7 +34,7 @@ function Run-Step([string]$name, [scriptblock]$action) {
 }
 
 if (-not $SkipBuild) {
-    Run-Step "build" { cmake --build --preset $Preset }
+    Run-Step "build" { cmake --build $buildDir }
 }
 Run-Step "tests" {
     & "$buildDir/bin/aurora_tests.exe" | Tee-Object -FilePath "$buildDir/unit-results.log"
@@ -41,9 +42,23 @@ Run-Step "tests" {
 Run-Step "ctest" {
     ctest --test-dir $buildDir --output-on-failure --output-junit "$buildDir/ctest-results.xml"
 }
+$packageDir = Join-Path $buildDir "package"
+$portableDir = Join-Path $root "build/portable-apps"
+$reference = $null
+if (Test-Path "$buildDir/library-batch.txt") {
+    $previous = Get-Content "$buildDir/library-batch.txt" -First 1
+    $manifest = "$previous/library-manifest.json"
+    if ((Get-Content $manifest -Raw | ConvertFrom-Json).commit -ceq $commit) {
+        & "$PSScriptRoot/check-release.ps1" -Manifest $manifest -PackageDir $previous -ExpectedCommit $commit `
+            -BuildDir $buildDir -ExpectedKind library
+        $reference = "$previous/aurora-ui-$releaseVersion-win64.zip"
+    }
+}
 Run-Step "package" {
-    $packageDir = Join-Path $buildDir "package"
-    cmake --build $buildDir --target package
+    if ($reference -and !$Repackage) {
+        Copy-Item -LiteralPath $reference -Destination $packageDir -Force
+        Write-Host "Reusing $reference"
+    } else { cmake --build $buildDir --target package }
 }
 $run = "qa-" + [guid]::NewGuid().ToString("N").Substring(0,8)
 Run-Step "p14 gate" {
@@ -51,7 +66,6 @@ Run-Step "p14 gate" {
         -SharedInstallDir "build/$run/i" -ConsumerBuildRoot "build/$run/c"
 }
 Run-Step "portable apps" {
-    $portableDir = Join-Path $root "build/portable-apps"
     & (Join-Path $root "scripts/package-app-exe.ps1") `
         -Target gallery `
         -BuildDir $buildDir `
@@ -66,6 +80,10 @@ Run-Step "portable apps" {
         -SkipBuild `
         -SmokeArgs "--self-test"
 }
+Run-Step "development tools" {
+    & "$PSScriptRoot/package-tools.ps1" -BuildDir $buildDir -OutputDir $portableDir
+}
+
 Run-Step "lsp smoke" {
     & (Join-Path $root "scripts/test-lsp.ps1") -Exe (Join-Path $buildDir "bin/aurora_lsp.exe")
 }
@@ -91,49 +109,4 @@ if (-not $SkipInstall) {
 Run-Step "security" { & (Join-Path $root "scripts/security-audit.ps1") -Output "build/security-audit-p8.md" }
 Run-Step "docs" { & "$PSScriptRoot/docs-consistency.ps1" -ResultsDir $buildDir }
 Run-Step "i18n tool" { & (Join-Path $root "scripts/i18n-tool.ps1") -SelfTest }
-Run-Step "sbom" { & "$PSScriptRoot/sbom.ps1" -Version $releaseVersion -BuildDir $buildDir }
-
-$artifacts = @()
-foreach ($file in Get-ChildItem (Join-Path $buildDir "package") -File -Filter "aurora-ui-$releaseVersion-win64.zip") {
-    if ($file.LastWriteTimeUtc -lt $startedAt) {
-        continue
-    }
-    $artifacts += [ordered]@{
-        name = $file.Name
-        size = $file.Length
-        sha256 = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash
-    }
-}
-$portableArtifacts = @()
-$portableDir = Join-Path $root "build/portable-apps"
-if (Test-Path $portableDir) {
-    foreach ($file in Get-ChildItem $portableDir -File -Filter "*.zip") {
-        if ($file.LastWriteTimeUtc -lt $startedAt) {
-            continue
-        }
-        $portableArtifacts += [ordered]@{
-            name = $file.Name
-            size = $file.Length
-            sha256 = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash
-        }
-    }
-}
-if ($artifacts.Count -eq 0) {
-    throw "release gate produced no artifacts"
-}
-$gate.finishedAt = (Get-Date -Format o)
-$gate.artifacts = $artifacts
-$gate.portableArtifacts = $portableArtifacts
-$gate | ConvertTo-Json -Depth 5 | Set-Content "build/release-gate.json" -Encoding utf8
-
-$manifest = [ordered]@{
-    product = "aurora-ui"
-    version = $releaseVersion
-    commit = $gate.commit
-    generatedAt = $gate.finishedAt
-    artifacts = $artifacts
-    portableArtifacts = $portableArtifacts
-}
-$manifest | ConvertTo-Json -Depth 5 | Set-Content "build/release-manifest.json" -Encoding utf8
-& "$PSScriptRoot/check-release.ps1" -Manifest "build/release-manifest.json" -PackageDir "$buildDir/package" -TestMismatch
-Write-Host "release gate passed: build/release-gate.json"
+Complete-AuroraGate $buildDir release $gate $portableDir $reference

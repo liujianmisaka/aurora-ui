@@ -70,10 +70,12 @@ if (-not $SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw "build failed: $Target" }
 }
 
-$exe = Get-ChildItem $BuildDir -Filter "$Target.exe" -Recurse -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -notmatch "CMakeFiles" } |
-    Sort-Object LastWriteTime -Descending |
-    Select-Object -First 1
+$exe = Get-Item -LiteralPath "$BuildDir/bin/$Target.exe" -ErrorAction SilentlyContinue
+if (!$exe) {
+    $exe = Get-ChildItem $BuildDir -Filter "$Target.exe" -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch "CMakeFiles|delivery" } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+}
 if ($null -eq $exe) { throw "executable not found: $Target.exe under $BuildDir" }
 
 $appDir = Join-Path $OutputDir $Target
@@ -109,13 +111,7 @@ foreach ($dep in $deps) {
         continue
     }
     if ($dep -ieq "WebView2Loader.dll") {
-        $loader = Get-ChildItem $root -Recurse -Filter WebView2Loader.dll -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match "x64" } |
-            Select-Object -First 1 -ExpandProperty FullName
-        if (-not $loader) {
-            $loader = Get-ChildItem $BuildDir -Recurse -Filter WebView2Loader.dll -ErrorAction SilentlyContinue |
-                Select-Object -First 1 -ExpandProperty FullName
-        }
+        $loader = Get-Item -LiteralPath "$BuildDir/bin/WebView2Loader.dll" -ErrorAction SilentlyContinue
         if (-not $loader) { throw "WebView2Loader.dll required but not found in build/package tree" }
         Copy-Item $loader (Join-Path $appDir "WebView2Loader.dll") -Force
         $copied += "WebView2Loader.dll"

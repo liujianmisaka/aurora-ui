@@ -2,7 +2,9 @@
 param(
     [string]$Output = "build/aurora-sbom.json",
     [string]$Version,
-    [string]$BuildDir = "build/msvc-release"
+    [string]$BuildDir = "build/msvc-release",
+    [string]$ZipPath,
+    [string]$Commit
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,18 +14,21 @@ Set-Location $root
 $expected = & "$PSScriptRoot/release-version.ps1"
 if (!$Version) { $Version = $expected }
 if ($Version -cne $expected) { throw "SBOM version mismatch: $Version, expected $expected" }
+. "$PSScriptRoot/release-artifacts.ps1"
+if (!$Commit) { $Commit = git -C $root rev-parse --verify HEAD }
+if (!$ZipPath) { $ZipPath = "$BuildDir/package/aurora-ui-$Version-win64.zip" }
+$identity = Get-BuildIdentity $BuildDir $Commit
 $optional = @()
-if ((Test-Path "$BuildDir/AuroraConfig.cmake") -and
-    (Select-String "$BuildDir/AuroraConfig.cmake" -Pattern 'set\(Aurora_WEBVIEW2_ENABLED ON\)')) {
+if ($identity.webview2 -eq 'ON') {
     $dll = Get-Item "$BuildDir/bin/WebView2Loader.dll"
     $optional += @{ name = "WebView2 SDK"; type = "build-dependency"; version = $dll.VersionInfo.FileVersion }
     $optional += @{ name = "WebView2Loader.dll"; type = "runtime-dependency"; optional = $true
         version = $dll.VersionInfo.FileVersion; sha256 = (Get-FileHash $dll.FullName).Hash }
 }
-$sbom = [ordered]@{
-    schema = "aurora-sbom/1"
+$sbom = $identity + [ordered]@{
+    schema = "aurora-sbom/2"
     package = "aurora-ui"
-    version = $Version
+    sdk = Get-ArtifactRecord $ZipPath
     generatedAt = (Get-Date -Format o)
     components = @(
         @{ name = "Aurora UI modules"; type = "first-party"; version = $Version },
