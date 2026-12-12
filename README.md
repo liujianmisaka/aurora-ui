@@ -13,7 +13,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 
 > **当前版本 `v0.7.2`**。P19 将模型独立为无界面组件，让应用通过公开接口扩展声明式 UI、无障碍行为与插件服务。参见 [P19 设计与用法](docs/63-P19-模块化与可扩展性计划.md)、[API 策略](docs/55-API稳定性与兼容策略.md)、[支持矩阵](docs/56-P17-支持矩阵.md)。
 
-开发分支进展见 [P20–P24 路线](docs/66-P20-P24-实施路线.md)与 [P20 数据、绑定和命令](docs/67-P20-数据与应用架构.md)、[P21 桌面控件与工作区](docs/68-P21-桌面控件与工作区.md)、[P22 文本与国际化](docs/69-P22-文本与国际化.md)、[P23 设计与工具](docs/70-P23-设计器与开发工具.md)。
+开发分支进展见 [P20–P24 路线](docs/66-P20-P24-实施路线.md)与 [P20 数据、绑定和命令](docs/67-P20-数据与应用架构.md)、[P21 桌面控件与工作区](docs/68-P21-桌面控件与工作区.md)、[P22 文本与国际化](docs/69-P22-文本与国际化.md)、[P23 设计与工具](docs/70-P23-设计器与开发工具.md)、[P24 渲染与实测](docs/71-P24-渲染与性能.md)。
 
 ## 目录
 
@@ -130,7 +130,7 @@ int main() {
 | 性能基准 | ✅ 已建立 | `aurora_benchmarks`：绘制/布局/事件/文本/主题/局部重绘；Release 下事件 ~0.4 µs、场景构造 ~28.5 µs；数据与优化记录见 [docs/05](docs/05-性能与模块化.md) |
 | 日志设施 | ❌ 未提供 | 暂无专用 Log API（roadmap）；错误优先通过 `Result` 返回 |
 
-> 本次 [P19 验收报告](docs/64-P19-验收报告.md)列出编译范围、运行结果与待验收项。运行 `scripts/library-gate.ps1` 后可在 `build/msvc-release/unit-results.log` 和 `ctest-results.xml` 查看当次结果。
+> [P20 至 P24 本地验收](docs/72-P20-P24-本地验收报告.md)记录当前开发分支的 Debug、Release、安装包和待验收项。[P19 验收报告](docs/64-P19-验收报告.md)保留原有基线。运行 `scripts/library-gate.ps1` 后可在 `build/msvc-release/unit-results.log` 和 `ctest-results.xml` 查看当次结果。
 
 ## 环境要求
 
@@ -552,13 +552,15 @@ aurora-ui/
 | 控件广度 | 数百个类、完整生态 | 原生控件封装 + 文档/视图/Ribbon | 基础控件、富文本、图表、属性表和可选媒体模块 |
 | 布局 | QLayout + sizePolicy | 手写 `OnSize` | Constraints + measure/arrange，简化 stretch/alignment |
 | 文本/IME | 成熟富文本、i18n、无障碍 | 原生控件 + 系统 IME | DirectWrite 排版、系统字体回退、ICU 字素边界和段落编辑，真实输入法待实机复核 |
-| 渲染 | 多后端 + 合成器 | GDI 为主 | GDI+ 默认；D2D WIC 批处理 opt-in；DXGI GPU 呈现 / D2D HwndRenderTarget 呈现 opt-in；无 D2D 矢量绘制/合成器 |
+| 渲染 | 多后端 + 合成器 | GDI 为主 | 默认 GDI+，可选 D2D 和 DXGI。支持指令回放、图层缓存和局部上传 |
 | 无障碍 | 完整 UIA/QML 无障碍 | 原生控件 UIA | UIA fragment + 部分 Pattern；缺屏幕阅读器验收 |
 | 框架服务 | 网络/SQL/多媒体/i18n/插件 | 文档视图/OLE/打印 | 文档视图、诊断、网络、SQLite、OLE 和媒体组件 |
-| 工具链 | Designer/Creator/部署 | 资源编辑器/VS | 设计器预览与编辑工具，MSVC + Ninja + modules |
+| 工具链 | Designer/Creator/部署 | 资源编辑器/VS | 布局和事件编辑、表单预览、扩展目录、LSP，MSVC + Ninja + modules |
 | ABI/部署 | 稳定二进制兼容 | Windows 原生 | 静态库优先，独立 C ABI v2 稳定，共享 C++ DLL 实验性 |
 
 Aurora 的相对优势：真实 C++23 modules、无需第三方 UI 框架、Windows-only 专注、自绘主题/DPI 一致、源码透明、可回归的测试与安装消费者验证。
+
+在 [同机实测](docs/71-P24-渲染与性能.md)中，Aurora 的程序和所需框架文件合计最小，点击重绘时间介于 Qt 和 MFC 之间。高频变化内容的滚动耗时和进程私有内存仍是短板。参见[差距与适用边界](docs/09-Qt-MFC-差距.md)。
 
 ## 设计约定
 
@@ -582,17 +584,19 @@ Aurora 的相对优势：真实 C++23 modules、无需第三方 UI 框架、Wind
 - **`ScrollView` 尺寸**：未显式设置 stretch/尺寸时，其 `sizeHint` 等于内容完整尺寸（放进 Box 可能撑大父窗口）；
   实际使用请 `setLayoutStretch(1)` 或 `setFixedSize`。
 - **窗口坐标语义**：`MouseEvent/WheelEvent::globalPosition()` 当前是窗口内容区 DIP 坐标，`ContextMenuEvent` 是屏幕物理像素，统一语义留待 0.2。
-- **文本**支持 IME 组合串和候选窗。TextArea 支持 LF/CRLF 替换、基本方向、代理对和连续组合符导航，尚未覆盖完整 Unicode 字素分割、复杂脚本和所有双向文本编辑情况。
+- **文本**使用系统 ICU 划分字素，支持 IME 预编辑和 DirectWrite 双向排版。可用字形取决于系统字体，真实输入法、超长富文本和非 ASCII 搜索仍有[使用边界](docs/69-P22-文本与国际化.md)。
 - **可访问性**支持控件树及部分 Pattern。属性表已验证 Grid、Table 与值列读写，有操作的 Toast 支持 Invoke 和键盘。真实读屏顺序和语音仍待 [实机验收](docs/13-屏幕阅读器验收.md)。
 - **渲染后端**：默认 GDI+ CPU 光栅；文本布局/度量/回退走 DirectWrite；`WindowOptions::direct2d_text`
   可选 Direct2D 批处理后端（`gallery --direct2d`）：形状/渐变/Path/图像/文本批量画到 WIC bitmap，
   再一次性合成到 GDI+ backbuffer；硬件加速动画/合成器未做。
-- **工具与服务**有设计器原型、资源编译器、翻译工具和 `Diagnostics::log`。多 UI 线程、跨平台后端及完整的 IDE 设计体验仍不在支持范围。
+- **工具与服务**有独立设计器、语言服务器、资源编译器、翻译工具和 `Diagnostics::log`。多 UI 线程、跨平台后端及完整的 IDE 设计体验仍不在支持范围。
 - **工程化**提供安装包、CI 和压力测试。C ABI 与 C++ 布局的不同保证见 [兼容策略](docs/55-API稳定性与兼容策略.md)。
 - **工具链**：当前仅支持 **MSVC 19.40+ + Ninja**。CMake 的 Visual Studio 生成器不支持 `CXX_MODULE_STD`，因此不使用 VS 生成器；`compile-commands` preset 只生成 IntelliSense 数据库，不参与构建。
 - **构建警告**：库/示例/测试统一 `/W4 /WX`；新增代码必须零警告。
 
 ## Roadmap
+
+当前开发分支已依次实现 [P20 至 P24](docs/66-P20-P24-实施路线.md)，[本机验收](docs/72-P20-P24-本地验收报告.md)与异机验证分开记录。下表保留早期里程碑。
 
 | 里程碑 | 内容 | 状态 |
 |---|---|---|
@@ -616,7 +620,7 @@ Aurora 的相对优势：真实 C++23 modules、无需第三方 UI 框架、Wind
 | [docs/06-MSVC-工具链.md](docs/06-MSVC-工具链.md) | MSVC 19.51 + Ninja + import std、真实 module 架构、两套预设与复现命令 |
 | [docs/07-ABI与发布.md](docs/07-ABI与发布.md) | 模块 BCI/静态库/DLL 策略、`aurora.abi` 稳定 C ABI、安装与 consumer |
 | [docs/08-Aurora-Notes.md](docs/08-Aurora-Notes.md) | Aurora Notes 便签看板示例：功能、运行、持久化与实现结构 |
-| [docs/09-Qt-MFC-差距.md](docs/09-Qt-MFC-差距.md) | 与 Qt/MFC 的完整差距分析、优劣势、P0/P1/P2 路线图 |
+| [docs/09-Qt-MFC-差距.md](docs/09-Qt-MFC-差距.md) | 与 Qt/MFC 的差距、优劣势和适用边界 |
 | [docs/archive/10-P0-验收.md](docs/archive/10-P0-验收.md) | 历史 P0 交付项、测试结果与剩余 P0 项 |
 | [docs/12-C++-ABI策略.md](docs/12-C%2B%2B-ABI策略.md) | C ABI 稳定边界与 C++ module 源码兼容策略 |
 | [docs/13-屏幕阅读器验收.md](docs/13-屏幕阅读器验收.md) | UIA 自动化审计 + Narrator/NVDA 人工验收清单 |
@@ -671,6 +675,14 @@ Aurora 的相对优势：真实 C++23 modules、无需第三方 UI 框架、Wind
 | [docs/62-P18-验收报告.md](docs/62-P18-验收报告.md) | 0.7.1 的候选提交、测试、性能、ZIP 哈希与待验收项 |
 | [docs/63-P19-模块化与可扩展性计划.md](docs/63-P19-模块化与可扩展性计划.md) | 模块边界、扩展示例、兼容约束和验收方法 |
 | [docs/64-P19-验收报告.md](docs/64-P19-验收报告.md) | 0.7.2 的编译范围、行为回归、外部消费和待验收项 |
+| [docs/65-P19-成熟框架对比.md](docs/65-P19-成熟框架对比.md) | P19 阶段对比与外部来源 |
+| [docs/66-P20-P24-实施路线.md](docs/66-P20-P24-实施路线.md) | 五阶段实施顺序和验收目标 |
+| [docs/67-P20-数据与应用架构.md](docs/67-P20-数据与应用架构.md) | 记录身份、增量通知、绑定和命令 |
+| [docs/68-P21-桌面控件与工作区.md](docs/68-P21-桌面控件与工作区.md) | 高级桌面控件、停靠与多文档 |
+| [docs/69-P22-文本与国际化.md](docs/69-P22-文本与国际化.md) | 字素、输入法、排版与富文本 |
+| [docs/70-P23-设计器与开发工具.md](docs/70-P23-设计器与开发工具.md) | 设计器、事件、语言服务和扩展目录 |
+| [docs/71-P24-渲染与性能.md](docs/71-P24-渲染与性能.md) | 绘制与缓存、Aurora / Qt / MFC 本机实测 |
+| [docs/72-P20-P24-本地验收报告.md](docs/72-P20-P24-本地验收报告.md) | 五阶段本地验收、包哈希及待验收项 |
 
 ## 脚本
 

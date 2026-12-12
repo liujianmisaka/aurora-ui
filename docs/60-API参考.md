@@ -170,3 +170,13 @@ if (!aurora::abi::aurora_abi_compatible(2)) { /* reject */ }
 | 限定服务生命周期 | `Plugin::services()`、`ServiceRegistry::registerService<T>`、`resolve<T>` | [插件测试](../tests/test_settings.cpp) |
 
 [设计、用法和兼容边界](63-P19-模块化与可扩展性计划.md)列出了回调的有效期、通知顺序和失败行为。
+
+## P20 至 P24 开发接口
+
+| 需求 | 入口 | 使用说明 |
+|---|---|---|
+| 按记录进行编辑和撤销 | `ItemModel::rowKey`、`UiRegistry::buildLive`、`UiBindingContext`、`CommandRouter`、`UndoStack` | [数据与应用](67-P20-数据与应用架构.md) |
+| 分组、属性校验、工作区 | `GroupedItemModel`、`PropertyGrid::setEditorFactory`、`DockContainer::restoreLayout`、`DocumentWorkspace` | [桌面控件](68-P21-桌面控件与工作区.md) |
+| 字素与混排 | `graphemeBoundaries`、`TextLayout`、`RichTextEditor::setParagraphs` | [文本偏移与单位](69-P22-文本与国际化.md) |
+| 接入设计工具 | `desktopRegistry` 需 `import aurora;`，`UiRegistry::exportSchema`、`discoverSchemas`、`UiDesigner::bindEvent`、`inspectWidgetTree` 在 UI 层 | [工具和目录](70-P23-设计器与开发工具.md) |
+| 缓存重复绘制 | `DisplayList::replay`、`PaintLayer::draw`、`Window::presentationInfo`、`Application::animationTimerActive` | [渲染与测量](71-P24-渲染与性能.md) |
