@@ -4,6 +4,7 @@ import csv
 import ctypes
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
+import select
 import subprocess
 import sys
 import threading
@@ -49,7 +50,6 @@ class Service:
         server = self.factory(("127.0.0.1", 0), Handler)
         server.daemon_threads = False
         server.requests = 0
-        server.timeout = 10
         return server
 
     def start(self, proc):
@@ -65,6 +65,11 @@ class Service:
                         self.server = self.listen()
                 proc.stdin.write(f"{self.server.server_port}\n".encode())
                 proc.stdin.flush()
+                # A port already advertised to the client must survive the entire
+                # idle phase. Only advance on accept, never on an idle timeout.
+                while not select.select([self.server], [], [], 0.5)[0]:
+                    if proc.poll() is not None:
+                        return
                 self.server.handle_request()
 
         self.thread = threading.Thread(target=serve, daemon=True)
@@ -89,6 +94,8 @@ def observe(args, mode):
     server = Service(mode, count)
     exe = "client.exe" if mode in ("sync", "async") else "pages.exe"
     command = [str(args.bin / exe), mode, str(server.port), str(args.unit), str(args.cycles)]
+    if args.events:
+        command.append(str(path / "events.csv"))
     start = time.monotonic()
     duration = (args.cycles * 2 + 1) * args.unit
     with (path / "progress.log").open("w") as log, (path / "resources.csv").open("w", newline="") as out:
@@ -136,11 +143,13 @@ def main():
     parser.add_argument("mode", nargs="+")
     parser.add_argument("--unit", type=int, default=120)
     parser.add_argument("--cycles", type=int, default=5)
+    parser.add_argument("--events", action="store_true", help="also measure start/finish snapshots")
     args = parser.parse_args()
     if len(args.mode) == 1:
         return observe(args, args.mode[0])
     children = [subprocess.Popen([sys.executable, __file__, str(args.bin), str(args.output), mode,
-                                  "--unit", str(args.unit), "--cycles", str(args.cycles)]) for mode in args.mode]
+                                  "--unit", str(args.unit), "--cycles", str(args.cycles)] + (["--events"] if args.events else []))
+                for mode in args.mode]
     return max(child.wait() for child in children)
 
 

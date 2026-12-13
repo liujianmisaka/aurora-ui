@@ -1,4 +1,6 @@
 #include <windows.h>
+#include <tlhelp32.h>
+#include <psapi.h>
 #include <cstdio>
 
 import std;
@@ -45,6 +47,33 @@ struct Trial {
     std::vector<double> latency;
     DWORD owner = ::GetCurrentThreadId();
 
+    // Sampling the process thread list is intrusive. Enable only in a separate pass.
+    std::ofstream events;
+
+    void event(const char* stage) {
+        if (!events.is_open()) return;
+        auto process = ::GetCurrentProcess();
+        DWORD count{};
+        PROCESS_MEMORY_COUNTERS_EX mem{};
+        check(::GetProcessHandleCount(process, &count) &&
+              ::K32GetProcessMemoryInfo(process, reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&mem),
+                                        sizeof(mem)), "process counters");
+        auto snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        check(snapshot != INVALID_HANDLE_VALUE, "thread snapshot");
+        THREADENTRY32 row{};
+        row.dwSize = sizeof(row);
+        unsigned threads = 0;
+        if (::Thread32First(snapshot, &row)) {
+            do {
+                if (row.th32OwnerProcessID == ::GetCurrentProcessId()) ++threads;
+            } while (::Thread32Next(snapshot, &row));
+        }
+        ::CloseHandle(snapshot);
+        check(threads > 0, "count threads");
+        events << std::format("{},{},{},{},{},{},{}\n", started, stage, mem.PrivateUsage, threads, count,
+                              ::GetGuiResources(process, GR_GDIOBJECTS), ::GetGuiResources(process, GR_USEROBJECTS));
+    }
+
     ui::HttpRequest request(std::string path) const {
         ui::HttpRequest req;
         int target = port;
@@ -71,6 +100,7 @@ struct Trial {
                 for (int n=0;n<3;++n) {
                     auto start=Clock::now();
                     step(n);
+                    event("finished");
                     latency.push_back(std::chrono::duration<double,std::milli>(Clock::now()-start).count());
                 }
             }
@@ -96,11 +126,13 @@ struct Trial {
     devices::LoadJob start(std::string path) {
         ++started;
         if (mode.starts_with("manual")) {
+            event("started");
             std::string body = path.starts_with("/alerts/") ? "2\nid72,high,Overload" : "72";
             return {[body]{return std::optional<std::string>{body};}, {}};
         }
         auto h=ui::HttpClient::sendAsync(request(path));
         handles.emplace_back(h);
+        event("started");
         h->completed.connect([this](const auto&){
             check(owner==::GetCurrentThreadId(),"thread");
             ++callbacks;
@@ -164,9 +196,13 @@ struct Trial {
             auto req=request("/load/ac-1");
             // One persistent sending thread, one outstanding operation in both modes.
             auto result=[&]{
-                if (mode=="sync") return ui::HttpClient::send(req);
+                if (mode=="sync") {
+                    event("started");
+                    return ui::HttpClient::send(req);
+                }
                 auto h=ui::HttpClient::sendAsync(req);
                 handles.emplace_back(h);
+                event("started");
                 return h->wait();
             }();
             check(result && result->ok() && result->body=="72","network");
@@ -178,9 +214,14 @@ struct Trial {
 }
 
 int main(int argc,char** argv) {
-    if (argc!=5) return 2;
+    if (argc!=5 && argc!=6) return 2;
     try {
         Trial test{argv[1],std::stoi(argv[2]),std::stoi(argv[3]),std::stoi(argv[4])};
+        if (argc==6) {
+            test.events.open(argv[5]);
+            check(test.events.is_open(), "events file");
+            test.events << "work,stage,bytes,threads,handles,gdi,user\n";
+        }
         if (test.unit<1 || test.cycles<1 || test.port<0 || test.port>65535) return 2;
 #ifdef WITH_PAGES
         return test.pages();
