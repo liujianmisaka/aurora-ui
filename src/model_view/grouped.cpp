@@ -6,6 +6,7 @@ namespace aurora {
 
 GroupedItemModel::GroupedItemModel(std::shared_ptr<ItemModel> source, int column)
     : source_(std::move(source)), column_(column) {
+    detail::ModelAccess::follow(*this, source_.get());
     if (source_) subscription_ = source_->changed.connect([this] { sourceChanged(); });
     rebuild();
 }

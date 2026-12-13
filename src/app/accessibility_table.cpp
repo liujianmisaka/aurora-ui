@@ -26,7 +26,7 @@ class TableRowProvider final : public IRawElementProviderSimple,
 public:
     TableRowProvider(Window& window, UiaProviderHost& root, TableView* table, int row)
         : window_(window), root_(root), table_(table), row_(row),
-          model_(table->itemModel()), key_(table->itemModel() ? table->itemModel()->rowKey(row) : std::nullopt) {}
+          record_(table, row) {}
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
         if (object == nullptr) {
@@ -203,6 +203,7 @@ public:
         if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (table_ != nullptr) {
             table_->setFocus();
+            if (attachment_.expired() || !validRow()) return UIA_E_ELEMENTNOTAVAILABLE;
         }
         return S_OK;
     }
@@ -260,9 +261,7 @@ public:
 
 private:
     bool validRow() const {
-        const auto model = model_.lock();
-        return table_ && model && model == table_->itemModel() && row_ >= 0 && row_ < model->rowCount() &&
-               (!key_ || model->rowKey(row_) == key_);
+        return table_ && record_.valid(*table_, row_);
     }
     bool selectedRow() const {
         if (!validRow()) return false;
@@ -281,8 +280,7 @@ private:
     TableView* table_ = nullptr;
     std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(table_);
     int row_ = 0;
-    std::weak_ptr<ItemModel> model_;
-    std::optional<std::string> key_;
+    WindowPrivate::TableRecord record_;
     std::atomic<ULONG> references_{1};
 };
 

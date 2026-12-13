@@ -227,7 +227,7 @@ private:
 
     void finishEditing(bool commit);
 
-    void finishEditingWithValue(int row, int column, std::string value);
+    void finishEditingWithValue(int row, int column, std::string value, detail::DatasetRef dataset);
 
     [[nodiscard]] Rect cellRect(int row, int column) const;
 
@@ -268,6 +268,7 @@ private:
 
     Widget* custom_editor_ = nullptr;
     std::shared_ptr<int> editor_session_;
+    detail::DatasetRef edit_dataset_;
 
     CellPainter cell_painter_;
 
@@ -275,6 +276,7 @@ private:
     void applyCurrentRow(int row);
     std::shared_ptr<ItemModel> item_model_;
     bool multi_select_ = false;
+    detail::DatasetRef anchor_dataset_;
     int anchor_ = -1;
     std::optional<std::string> anchor_key_;
     std::shared_ptr<ItemSelectionModel> selection_;

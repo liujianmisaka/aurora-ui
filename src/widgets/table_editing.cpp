@@ -13,13 +13,16 @@ void TableView::beginEdit(int row, int column) {
         return;
     }
     const auto target = model_;
+    const detail::DatasetRef dataset(*item_model_);
+    if (!dataset.current()) return;
     const auto revision = model_revision_;
     finishEditing(false);
-    if (revision != model_revision_) return;
+    if (!dataset.current() || revision != model_revision_) return;
     setCurrentRow(row);
     // Selection listeners can unbind the model, change the row, or start an edit.
-    if (!editable_ || target != model_ || current_row_ != row || edit_row_ >= 0 ||
+    if (!editable_ || !dataset.current() || target != model_ || current_row_ != row || edit_row_ >= 0 ||
         revision != model_revision_ || row >= target->rowCount() || column >= target->columnCount()) return;
+    edit_dataset_ = dataset;
     edit_row_ = row;
     edit_column_ = column;
     if (editor_factory_) {
@@ -27,9 +30,9 @@ void TableView::beginEdit(int row, int column) {
         const std::weak_ptr<int> session = editor_session_;
         CellEditorContext context{
             row, column, model_->cellText(row, column),
-            [this, row, column, session](std::string value) {
+            [this, row, column, session, dataset](std::string value) {
                 if (!session.expired()) {
-                    finishEditingWithValue(row, column, std::move(value));
+                    finishEditingWithValue(row, column, std::move(value), dataset);
                 }
             },
             [this, session] {
@@ -63,7 +66,7 @@ void TableView::beginEdit(int row, int column) {
     update();
 }
 
-void TableView::finishEditingWithValue(int row, int column, std::string value) {
+void TableView::finishEditingWithValue(int row, int column, std::string value, detail::DatasetRef dataset) {
     editor_session_.reset();
     if (custom_editor_ != nullptr) {
         custom_editor_->hide();
@@ -72,7 +75,7 @@ void TableView::finishEditingWithValue(int row, int column, std::string value) {
     }
     edit_row_ = -1;
     edit_column_ = -1;
-    if (auto target = model_; target && row >= 0 && column >= 0) {
+    if (auto target = model_; dataset.current() && target && row >= 0 && column >= 0) {
         const auto revision = model_revision_;
         const auto key = item_model_->rowKey(row);
         if (edit_validator_ && !edit_validator_(row, column, value)) {
@@ -80,13 +83,13 @@ void TableView::finishEditingWithValue(int row, int column, std::string value) {
             update();
             return;
         }
-        if (target != model_ || row >= target->rowCount() || column >= target->columnCount()) return;
+        if (!dataset.current() || target != model_ || row >= target->rowCount() || column >= target->columnCount()) return;
         if (revision != model_revision_ || (key && item_model_->rowKey(row) != key)) {
             editRejected.emit(row, column);
             return;
         }
         const bool accepted = target->setCellText(row, column, value);
-        if (target != model_) return;
+        if (!dataset.current() || target != model_) return;
         if (!accepted) {
             editRejected.emit(row, column);
         } else {
@@ -136,12 +139,13 @@ void TableView::finishEditing(bool commit) {
     const std::string value = editor->text();
     const int row = edit_row_;
     const int column = edit_column_;
+    const auto dataset = edit_dataset_;
     edit_row_ = -1;
     edit_column_ = -1;
     editor->hide();
     editor->deleteLater();
     if (commit) {
-        finishEditingWithValue(row, column, value);
+        finishEditingWithValue(row, column, value, dataset);
     } else {
         update();
     }

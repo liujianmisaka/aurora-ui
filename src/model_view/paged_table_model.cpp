@@ -7,6 +7,7 @@ namespace aurora {
 
 PagedTableModel::PagedTableModel(std::shared_ptr<TableModel> source, int page_size)
     : source_(std::move(source)), page_size_(std::max(1, page_size)) {
+    detail::ModelAccess::follow(*this, source_.get());
     if (source_ != nullptr) {
         source_changed_ = source_->changed.connect([this] { refresh(); });
     }
@@ -15,11 +16,12 @@ PagedTableModel::PagedTableModel(std::shared_ptr<TableModel> source, int page_si
 void PagedTableModel::setSource(std::shared_ptr<TableModel> source) {
     source_changed_ = ScopedConnection();
     source_ = std::move(source);
+    detail::ModelAccess::follow(*this, source_.get());
     if (source_ != nullptr) {
         source_changed_ = source_->changed.connect([this] { refresh(); });
     }
     page_ = 0;
-    refresh();
+    notifyReset();
 }
 
 void PagedTableModel::setPageSize(int page_size) {
@@ -42,7 +44,7 @@ int PagedTableModel::pageCount() const {
 
 void PagedTableModel::refresh() {
     page_ = std::clamp(page_, 0, std::max(0, pageCount() - 1));
-    notifyChanged();
+    detail::ModelAccess::forward(*this);
 }
 
 int PagedTableModel::sourceRow(int page_row) const {

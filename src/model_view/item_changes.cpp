@@ -4,6 +4,14 @@ import std;
 
 namespace aurora {
 
+detail::DatasetRef::DatasetRef(const ItemModel& model)
+    : owner_(model.dataset_), version_(model.dataset_->version) {}
+
+bool detail::DatasetRef::current() const {
+    const auto state = owner_.lock();
+    return state && state->version == version_ && state->current();
+}
+
 std::optional<std::string> ItemModel::rowKey(int) const { return {}; }
 
 int ItemModel::rowForKey(std::string_view key) const {
@@ -21,7 +29,11 @@ void ItemModel::publish(ItemChange change) {
         ItemChange prior;
         ~Restore() { *state = prior; }
     } restore{change_, std::exchange(*change_, change)};
-    if (change.kind == ItemChangeKind::Reset) reset.emit();
+    ++dataset_->changes;
+    if (change.kind == ItemChangeKind::Reset) {
+        dataset_->reset();
+        reset.emit();
+    }
     changed.emit();
 }
 
@@ -50,6 +62,8 @@ bool editItem(UndoStack& stack, const std::shared_ptr<ItemModel>& model,
               ItemIndex index, std::string value, std::string label) {
     if (!model || !index.isValid() || index.row >= model->rowCount() ||
         index.column >= model->columnCount()) return false;
+    const detail::DatasetRef dataset(*model);
+    if (!dataset.current()) return false;
     const auto key = model->rowKey(index.row);
     if (!key || model->rowForKey(*key) != index.row) return false;
     const auto read = [](const ItemModel& source, ItemIndex i) {
@@ -58,13 +72,13 @@ bool editItem(UndoStack& stack, const std::shared_ptr<ItemModel>& model,
     };
     const auto old = read(*model, index);
     if (!old || *old == value) return false;
-    const auto write = [weak = std::weak_ptr(model), key = *key, column = index.column, read](
+    const auto write = [weak = std::weak_ptr(model), dataset, key = *key, column = index.column, read](
                            const std::string& expected, const std::string& next) {
         auto source = weak.lock();
-        if (!source || column >= source->columnCount()) return false;
+        if (!source || !dataset.current() || column >= source->columnCount()) return false;
         const ItemIndex target{source->rowForKey(key), column};
         return target.isValid() && target.row < source->rowCount() &&
-               source->rowKey(target.row) == key && read(*source, target) == expected &&
+               source->rowKey(target.row) == key && read(*source, target) == expected && dataset.current() &&
                source->setData(target, ItemRole::Edit, next);
     };
     return stack.execute({std::move(label), [=] { return write(*old, value); },

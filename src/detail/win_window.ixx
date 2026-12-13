@@ -5,6 +5,7 @@ export module aurora.ui:win_window;
 
 import std;
 import aurora.core;
+import aurora.models;
 import :events;
 import :widget;
 import :advanced_controls;
@@ -21,6 +22,26 @@ inline constexpr wchar_t kTopLevelWindowClass[] = L"AuroraUI.TopLevelWindow";
 
 // Native trampoline and access to implementation details shared by UIA providers.
 struct WindowPrivate {
+    // UIA retains these coordinates across calls. Visibility may change
+    // independently of identity. Never reinterpret a stale row as its successor.
+    struct TableRecord {
+        explicit TableRecord(const TableView* table, int row) {
+            if (!table || !table->item_model_) return;
+            dataset = DatasetRef(*table->item_model_);
+            revision = table->model_revision_;
+            key = table->item_model_->rowKey(row);
+        }
+        bool valid(const TableView& table, int row) const {
+            const auto& model = table.item_model_;
+            return model && revision == table.model_revision_ && dataset.current() &&
+                   row >= 0 && row < model->rowCount() && (!key || model->rowKey(row) == key);
+        }
+    private:
+        DatasetRef dataset;
+        std::size_t revision = 0;
+        std::optional<std::string> key;
+    };
+
     static Rect tableRowRect(const TableView& table, int row) {
         return table.visibleRowRect(row);
     }

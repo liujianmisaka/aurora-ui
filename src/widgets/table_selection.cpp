@@ -33,8 +33,12 @@ void TableView::selectRow(int row, Modifier modifiers) {
     }
     const bool ctrl = hasModifier(modifiers, Modifier::Control);
     const bool shift = hasModifier(modifiers, Modifier::Shift);
-    if (anchor_key_) anchor_ = items->rowForKey(*anchor_key_);
+    const detail::DatasetRef dataset(*items);
+    if (!dataset.current()) return;
+    if (!anchor_dataset_.current()) anchor_ = -1;
+    else if (anchor_key_) anchor_ = items->rowForKey(*anchor_key_);
     if (!shift || anchor_ < 0 || anchor_ >= items->rowCount()) {
+        anchor_dataset_ = dataset;
         anchor_ = row;
         anchor_key_ = items->rowKey(row);
     }

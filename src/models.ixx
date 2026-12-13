@@ -4,7 +4,48 @@ export module aurora.models;
 import std;
 import aurora.core;
 
+namespace aurora::detail {
+
+// The parent version is the dataset used to build this projection. Check the
+// entire chain: the source can be inside its reset callback, before a proxy
+// has even received changed. No per-command signal connections are needed.
+struct Dataset {
+    std::size_t version = 1;
+    std::size_t changes = 0;
+    std::weak_ptr<const Dataset> parent;
+    std::size_t parentVersion = 0;
+
+    bool current() const {
+        if (!parentVersion) return true;
+        const auto source = parent.lock();
+        return source && source->version == parentVersion && source->current();
+    }
+
+    void reset() {
+        ++version;
+        if (auto source = parent.lock()) parentVersion = source->version;
+    }
+};
+
+struct ModelAccess;
+}  // namespace aurora::detail
+
 export namespace aurora {
+
+class ItemModel;
+
+namespace detail {
+// Shared by model history and UI consumers. Does not retain the model.
+class DatasetRef {
+public:
+    DatasetRef() = default;
+    explicit DatasetRef(const ItemModel& model);
+    [[nodiscard]] bool current() const;
+private:
+    std::weak_ptr<const Dataset> owner_;
+    std::size_t version_ = 0;
+};
+}  // namespace detail
 
 // Generic item model roles used by the P7 model framework.
 enum class ItemRole : std::uint16_t {
@@ -85,6 +126,9 @@ protected:
     void publish(ItemChange change);
 
 private:
+    friend struct detail::ModelAccess;
+    friend class detail::DatasetRef;
+    std::shared_ptr<detail::Dataset> dataset_ = std::make_shared<detail::Dataset>();
     std::shared_ptr<ItemChange> change_ = std::make_shared<ItemChange>();
 };
 
@@ -242,10 +286,18 @@ public:
     // Emitted when row/cell data changes; TableView refreshes automatically.
 
     void notifyChanged() { changed.emit(); }
-    // Legacy consumers only subscribe to changed.
-    void notifyReset() { changed.emit(); }
+    // Keep one changed notification for legacy consumers. Adapters also
+    // need to distinguish a dataset replacement from an ordinary refresh.
+    void notifyReset() {
+        dataset_->reset();
+        changed.emit();
+    }
 
     Signal<void()> changed;
+
+private:
+    friend struct detail::ModelAccess;
+    std::shared_ptr<detail::Dataset> dataset_ = std::make_shared<detail::Dataset>();
 
 };
 
@@ -316,3 +368,23 @@ private:
 [[nodiscard]] std::shared_ptr<TableModel> asTableModel(std::shared_ptr<ItemModel> items);
 
 }  // namespace aurora
+
+namespace aurora::detail {
+struct ModelAccess {
+    static std::size_t changes(const ItemModel& model) { return model.dataset_->changes; }
+
+    template<class Model, class Source>
+    static void follow(Model& model, const Source* source) {
+        auto& state = *model.dataset_;
+        ++state.version;
+        state.parent = source ? source->dataset_ : nullptr;
+        state.parentVersion = source ? source->dataset_->version : 0;
+    }
+
+    template<class Model>
+    static void forward(Model& model) {
+        if (model.dataset_->current()) model.notifyChanged();
+        else model.notifyReset();
+    }
+};
+}  // namespace aurora::detail

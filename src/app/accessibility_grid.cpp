@@ -28,7 +28,8 @@ class TableCellProvider final : public IRawElementProviderSimple,
 public:
     TableCellProvider(Window& window, UiaProviderHost& root, Widget* table, int row,
                       int column)
-        : window_(window), root_(root), table_(table), row_(row), column_(column) {
+        : window_(window), root_(root), table_(table), record_(dynamic_cast<TableView*>(table), row),
+          row_(row), column_(column) {
         if (const auto* item = property()) key_ = propertyKey(*item);
     }
 
@@ -211,6 +212,8 @@ public:
         if (!available()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (table_ != nullptr) {
             table_->setFocus();
+            // Focus handlers can synchronously replace the dataset.
+            if (!available()) return UIA_E_ELEMENTNOTAVAILABLE;
             if (properties_) properties_->setSelectedIndex(row_);
             else static_cast<TableView*>(table_)->setCurrentRow(row_);
         }
@@ -336,8 +339,8 @@ private:
             const auto* item = property();
             return item && propertyKey(*item) == key_;
         }
-        const auto& model = static_cast<TableView*>(table_)->model();
-        return model && row_ < model->rowCount() && column_ < model->columnCount();
+        const auto& view = *static_cast<TableView*>(table_);
+        return record_.valid(view, row_) && column_ >= 0 && column_ < view.model()->columnCount();
     }
     Rect cellBounds() const {
         if (!properties_) return WindowPrivate::tableCellRect(*static_cast<TableView*>(table_), row_, column_);
@@ -359,6 +362,7 @@ private:
     std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(table_);
     PropertyGrid* properties_ = dynamic_cast<PropertyGrid*>(table_);
     std::string key_;
+    WindowPrivate::TableRecord record_;
     int row_ = 0;
     int column_ = 0;
     std::atomic<ULONG> references_{1};

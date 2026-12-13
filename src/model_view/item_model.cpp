@@ -18,6 +18,7 @@ void SortFilterProxyModel::setSource(std::shared_ptr<ItemModel> source) {
     }
     source_changed_.disconnect();
     source_ = std::move(source);
+    detail::ModelAccess::follow(*this, source_.get());
     if (source_) {
         source_changed_ = source_->changed.connect([this] {
             sourceChanged(source_->activeChange());

@@ -9,8 +9,9 @@ class ItemModelTableAdapter final : public TableModel {
 public:
     explicit ItemModelTableAdapter(std::shared_ptr<ItemModel> source)
         : source_(std::move(source)) {
+        detail::ModelAccess::follow(*this, source_.get());
         if (source_ != nullptr) {
-            changed_connection_ = source_->changed.connect([this] { notifyChanged(); });
+            changed_connection_ = source_->changed.connect([this] { detail::ModelAccess::forward(*this); });
         }
     }
 
@@ -45,7 +46,13 @@ public:
             return false;
         }
         const ItemIndex index{row, column};
-        return source_->setData(index, ItemRole::Edit, text) ||
+        const detail::DatasetRef dataset(*source_);
+        if (!dataset.current()) return false;
+        const auto changes = detail::ModelAccess::changes(*source_);
+        if (source_->setData(index, ItemRole::Edit, text)) return true;
+        // Display-only models still get a fallback. A rejecting Edit handler
+        // can synchronously move the row or even replace the entire source.
+        return dataset.current() && detail::ModelAccess::changes(*source_) == changes &&
                source_->setData(index, ItemRole::Display, std::move(text));
     }
 
@@ -57,7 +64,8 @@ private:
 class TableItemAdapter final : public ItemModel {
 public:
     explicit TableItemAdapter(std::shared_ptr<TableModel> model) : table_(std::move(model)) {
-        connection_ = table_->changed.connect([this] { notifyChanged(); });
+        detail::ModelAccess::follow(*this, table_.get());
+        connection_ = table_->changed.connect([this] { detail::ModelAccess::forward(*this); });
     }
     std::optional<std::string> rowKey(int row) const override { return table_->rowKey(row); }
     int rowCount() const override { return table_->rowCount(); }

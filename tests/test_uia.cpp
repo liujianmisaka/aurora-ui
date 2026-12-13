@@ -1141,3 +1141,121 @@ TEST_CASE("uia.p26.held_row_reports_clipped_scrolled_and_removed_states") {
     root->Release();
     client->Release();
 }
+
+TEST_CASE("uia.p27.held_rows_and_cells_cannot_focus_replacements") {
+    struct Records final : ui::ItemModel {
+        std::vector<std::string> ids{"A", "B", "C", "D"};
+        bool keyed = true;
+        int rowCount() const override { return static_cast<int>(ids.size()); }
+        int columnCount() const override { return 2; }
+        std::optional<std::string> rowKey(int row) const override {
+            if (!keyed || row < 0 || row >= rowCount()) return {};
+            return ids[row];
+        }
+        std::optional<std::string> data(const ui::ItemIndex& i, ui::ItemRole role) const override {
+            if (role != ui::ItemRole::Display || !i.isValid() || i.row >= rowCount()) return {};
+            return ids[i.row] + std::to_string(i.column);
+        }
+    };
+    struct FocusTable final : ui::TableView {
+        std::function<void()> onFocus;
+        void focusInEvent(ui::FocusEvent& e) override {
+            ui::TableView::focusInEvent(e);
+            if (onFocus) onFocus();
+        }
+    };
+    ui::Window window(makeOptions());
+    auto& button = window.content().emplaceChild<ui::Button>("Before");
+    button.setGeometry({0, 0, 100, 24});
+    auto& table = window.content().emplaceChild<FocusTable>();
+    table.setName("Identities");
+    table.setGeometry({0, 28, 300, 190});
+    auto initial = std::make_shared<Records>();
+    auto proxy = std::make_shared<ui::SortFilterProxyModel>(initial);
+    table.setModel(proxy);
+
+    IUIAutomation* client = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&client))))
+        SKIP_TEST("UI Automation unavailable");
+    IUIAutomationElement* root = nullptr;
+    REQUIRE(SUCCEEDED(client->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) && root);
+    auto* view = findByName(client, root, L"Identities");
+    REQUIRE(view);
+    IUIAutomationSelectionPattern* selection = nullptr;
+    REQUIRE(SUCCEEDED(view->GetCurrentPatternAs(UIA_SelectionPatternId, IID_PPV_ARGS(&selection))) && selection);
+    IUIAutomationGridPattern* grid = nullptr;
+    REQUIRE(SUCCEEDED(view->GetCurrentPatternAs(UIA_GridPatternId, IID_PPV_ARGS(&grid))) && grid);
+    const auto name = [](IUIAutomationElement* element) {
+        BSTR text = nullptr;
+        const auto hr = element->get_CurrentName(&text);
+        std::wstring result = SUCCEEDED(hr) && text ? text : L"";
+        ::SysFreeString(text);
+        return result;
+    };
+    for (int mode = 0; mode < 7; ++mode) {
+        auto source = std::make_shared<Records>();
+        source->keyed = mode != 4;
+        proxy->setSource(source);
+        table.setModel(proxy);
+        table.setCurrentRow(1);
+        IUIAutomationElementArray* selected = nullptr;
+        REQUIRE(SUCCEEDED(selection->GetCurrentSelection(&selected)) && selected);
+        IUIAutomationElement* row = nullptr;
+        REQUIRE(SUCCEEDED(selected->GetElement(0, &row)) && row);
+        IUIAutomationSelectionItemPattern* action = nullptr;
+        REQUIRE(SUCCEEDED(row->GetCurrentPatternAs(UIA_SelectionItemPatternId, IID_PPV_ARGS(&action))) && action);
+        IUIAutomationElement* cell = nullptr;
+        REQUIRE(SUCCEEDED(grid->GetItem(1, 1, &cell)) && cell);
+        CHECK(name(cell) == L"B1");
+        table.moveColumn(1, 0);
+        CHECK(name(cell) == L"B1");
+        table.moveColumn(0, 1);
+        table.setCurrentRow(-1);
+        auto replacement = std::make_shared<Records>();
+        if (mode == 0 || mode == 4) {
+            source->ids.erase(source->ids.begin() + 1);
+            source->notifyRowsRemoved(1, 1);
+        } else if (mode == 1) {
+            proxy->setSort(0, false);
+        } else if (mode == 2) {
+            table.setModel(replacement);
+        } else if (mode == 3) {
+            proxy->setSource(replacement);
+        } else if (mode == 5) {
+            button.setFocus();
+            int calls = 0;
+            table.onFocus = [&] {
+                ++calls;
+                proxy->setSource(replacement);
+            };
+            (void)cell->SetFocus();
+            table.onFocus = {};
+            CHECK_EQ(calls, 1);
+            CHECK_EQ(table.currentRow(), -1);
+        } else {
+            source->notifyReset();
+        }
+        CHECK(name(cell).empty());
+        CHECK(name(row).empty());
+        CHECK(FAILED(action->Select()));
+        CHECK_EQ(table.currentRow(), -1);
+        (void)cell->SetFocus();
+        CHECK_EQ(table.currentRow(), -1);
+        IUIAutomationElement* fresh = nullptr;
+        REQUIRE(SUCCEEDED(grid->GetItem(1, 1, &fresh)) && fresh);
+        CHECK(name(fresh) == ((mode == 0 || mode == 1 || mode == 4) ? L"C1" : L"B1"));
+        (void)fresh->SetFocus();
+        CHECK_EQ(table.currentRow(), 1);
+        fresh->Release();
+        cell->Release();
+        action->Release();
+        row->Release();
+        selected->Release();
+        proxy->clearSort();
+    }
+    grid->Release();
+    selection->Release();
+    view->Release();
+    root->Release();
+    client->Release();
+}

@@ -8,7 +8,8 @@ namespace aurora {
 FilteredTableModel::FilteredTableModel(std::shared_ptr<TableModel> source, RowFilter filter)
     : source_(std::move(source)), proxy_(asItemModel(source_)) {
     setFilter(std::move(filter));
-    source_changed_ = proxy_.changed.connect([this] { notifyChanged(); });
+    detail::ModelAccess::follow(*this, &proxy_);
+    source_changed_ = proxy_.changed.connect([this] { detail::ModelAccess::forward(*this); });
 }
 
 void FilteredTableModel::setSource(std::shared_ptr<TableModel> source) {
