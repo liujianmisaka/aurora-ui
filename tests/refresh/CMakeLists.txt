@@ -32,7 +32,9 @@ if(COMMAND aurora_apply_default_flags)
     aurora_apply_default_flags(aurora_device_refresh)
 endif()
 set_target_properties(aurora_device_refresh PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-foreach(scenario IN ITEMS dual-fair dual-reverse browse competing latest error stale-error switch return edit undo relocate hide remove reset close cancel rebind start-error capacity modal
+foreach(scenario IN ITEMS app-reopen offline dual-blocked dual-queued dual-cancel dual-stop
+         dual-503 dual-disconnect dual-timeout dual-invalid query-reopen query-control query-source query-filter query-device query-error
+         query-reentry query-modal query-start four-close four-fair replay dual-fair dual-reverse browse competing latest error stale-error switch return edit undo relocate hide remove reset close cancel rebind start-error capacity modal
          http-ok http-reverse http-cancel http-close http-rebuild http-capacity stress)
     add_test(NAME aurora_reads_${scenario} COMMAND aurora_device_refresh ${scenario})
     set_tests_properties(aurora_reads_${scenario} PROPERTIES LABELS "refresh;device" TIMEOUT 30)

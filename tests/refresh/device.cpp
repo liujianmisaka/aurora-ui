@@ -214,6 +214,8 @@ void manualScenario(DevicePanel& v, Manual& source, std::string_view mode) {
 
 #include "wire.inc"
 #include "dual.inc"
+#include "queries.inc"
+#include "faults.inc"
 
 // Ten refresh intents per round. The transport is deliberately willing to
 // return a value even when cancelled, and never completes until released.
@@ -338,8 +340,25 @@ int main(int argc, char** argv) {
     if (argc < 2) return 2;
     const std::string_view mode = argv[1];
     try {
+        if (mode == "app-reopen") { reopenApplication(); return 0; }
         ui::Application app("Device refresh tests");
         app.setQuitOnLastWindowClosed(false);
+        if (mode.starts_with("query-") || mode.starts_with("four-") || mode == "replay") {
+            Manual source;
+            Audit audit(argc == 3 ? argv[2] : nullptr);
+            ReadQueue queue;
+            audit.attach(queue);
+            if (mode == "replay") replay(queue, source, audit);
+            else if (mode.starts_with("four-")) fourChannels(queue, source, mode == "four-close");
+            else manualPanel(queue, source, [&](DevicePanel& v){ queries(v, source, queue, mode); return 0; });
+            audit.drained(queue);
+            return 0;
+        }
+        if (mode == "offline") {
+            Manual manual;
+            return withPanel([&](auto id) { return manual.start(id); },
+                             [&](DevicePanel& v){ offlineRead(v); return 0; });
+        }
         if (mode.starts_with("dual-")) {
             const WsaInit wsa;
             (void)wsa;
@@ -352,7 +371,12 @@ int main(int argc, char** argv) {
             return withPanel(queue, [&](auto id){return wire.send(id);},
                 [&](const AlertQuery& q){return wire.send(q.device, &q);},
                 [&](DevicePanel& v){
-                    dualSoak(queue, wire, v, audit, seconds, mode == "dual-reverse");
+                    if (mode == "dual-blocked" || mode == "dual-queued")
+                        deliveryBoundary(queue, wire, v, mode == "dual-queued");
+                    else if (mode == "dual-fair" || mode == "dual-reverse" || mode == "dual-soak")
+                        dualSoak(queue, wire, v, audit, seconds, mode == "dual-reverse");
+                    else wireFault(queue, wire, v, mode);
+                    audit.drained(queue);
                     return 0;
                 });
         }

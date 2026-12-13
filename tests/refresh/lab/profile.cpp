@@ -47,7 +47,12 @@ struct Trial {
 
     ui::HttpRequest request(std::string path) const {
         ui::HttpRequest req;
-        req.url = std::format("http://127.0.0.1:{}{}", port, path);
+        int target = port;
+        if (!target) {
+            std::cin >> target;
+            check(target > 0 && target <= 65535, "port feed");
+        }
+        req.url = std::format("http://127.0.0.1:{}{}", target, path);
         req.proxy = "direct";
         req.timeout_ms = 5000;
         req.follow_redirects = false;
@@ -90,7 +95,10 @@ struct Trial {
 #ifdef WITH_PAGES
     devices::LoadJob start(std::string path) {
         ++started;
-        if (mode=="manual") return {[]{return std::optional<std::string>{"72"};}, {}};
+        if (mode.starts_with("manual")) {
+            std::string body = path.starts_with("/alerts/") ? "2\nid72,high,Overload" : "72";
+            return {[body]{return std::optional<std::string>{body};}, {}};
+        }
         auto h=ui::HttpClient::sendAsync(request(path));
         handles.emplace_back(h);
         h->completed.connect([this](const auto&){
@@ -117,17 +125,24 @@ struct Trial {
                 auto& v=panel;
                 return run([&](int n){
                     v.table.setCurrentRow(0);
-                    const bool alerts = mode=="dual" && n!=0;
-                    if (alerts) (n==1 ? v.alerts.open : v.alerts.reload).clicked.emit();
-                    else v.reload.clicked.emit();
-                    if (n==1 && mode=="manual") {
+                    const bool alerts = (mode=="dual" || mode=="manual-dual") && n!=0;
+                    if (alerts) {
+                        auto& a = v.alerts;
+                        if (n==1) a.open.clicked.emit();
+                        else (mode=="manual-dual" ? a.next : a.reload).clicked.emit();
+                    } else v.reload.clicked.emit();
+                    if ((n==1 && mode=="manual") || (n==0 && mode=="manual-dual" && started>1)) {
                         v.cancel.clicked.emit();
                         ++cancelled;
                     }
                     until([&]{return !v.refresh.inFlight() && !v.alerts.loading();});
                     check(v.fleet->at(0).fields->value("load")=="72" && !v.refresh.loading(),"detail");
-                    if (mode!="manual") until([&]{return callbacks==started;});
-                    if (alerts) check(v.alerts.table.itemModel()->rowKey(0)=="id72","alert");
+                    if (!mode.starts_with("manual")) until([&]{return callbacks==started;});
+                    if (alerts) {
+                        check(v.alerts.table.itemModel()->rowKey(0)=="id72","alert");
+                        if (mode=="manual-dual" && n==2)
+                            check(v.alerts.status.text().contains("Page 2/2"), "manual paging");
+                    }
                     ++completed;
                     if (n==2) {
                         check(!v.window.renderToImage().isNull(),"render");
@@ -166,7 +181,7 @@ int main(int argc,char** argv) {
     if (argc!=5) return 2;
     try {
         Trial test{argv[1],std::stoi(argv[2]),std::stoi(argv[3]),std::stoi(argv[4])};
-        if (test.unit<1 || test.cycles<1 || test.port<1 || test.port>65535) return 2;
+        if (test.unit<1 || test.cycles<1 || test.port<0 || test.port>65535) return 2;
 #ifdef WITH_PAGES
         return test.pages();
 #else

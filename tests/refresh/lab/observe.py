@@ -2,7 +2,7 @@
 import argparse
 import csv
 import ctypes
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 import subprocess
 import sys
@@ -32,18 +32,69 @@ def sample(p):
         return [p.memory_info().private, p.num_threads(), p.num_handles()]
 
 
+class Service:
+    """In the controls the same pipe supplies the next port in all four cells."""
+    def __init__(self, mode, count):
+        self.mode = mode
+        self.count = count
+        self.changed = mode in ("rotate", "rotate-threaded")
+        self.factory = ThreadingHTTPServer if mode.endswith("-threaded") else HTTPServer
+        self.feed = self.changed or mode in ("fixed", "fixed-threaded")
+        self.server = self.listen()
+        self.port = 0 if self.feed else self.server.server_port
+        self.finished = 0
+        self.lock = threading.Lock()
+
+    def listen(self):
+        server = self.factory(("127.0.0.1", 0), Handler)
+        server.daemon_threads = False
+        server.requests = 0
+        server.timeout = 10
+        return server
+
+    def start(self, proc):
+        def serve():
+            if not self.feed:
+                self.server.serve_forever()
+                return
+            for i in range(self.count):
+                if i and self.changed:
+                    self.server.server_close()
+                    with self.lock:
+                        self.finished += self.server.requests
+                        self.server = self.listen()
+                proc.stdin.write(f"{self.server.server_port}\n".encode())
+                proc.stdin.flush()
+                self.server.handle_request()
+
+        self.thread = threading.Thread(target=serve, daemon=True)
+        self.thread.start()
+
+    @property
+    def requests(self):
+        with self.lock:
+            return self.finished + self.server.requests
+
+    def close(self):
+        if not self.feed:
+            self.server.shutdown()
+        self.thread.join(12)
+        self.server.server_close()
+
+
 def observe(args, mode):
     path = args.output / mode
     path.mkdir(parents=True)
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    server.requests = 0
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    count = 0 if mode.startswith("manual") else 3 * (args.cycles + 1) * args.unit
+    server = Service(mode, count)
     exe = "client.exe" if mode in ("sync", "async") else "pages.exe"
-    command = [str(args.bin / exe), mode, str(server.server_port), str(args.unit), str(args.cycles)]
+    command = [str(args.bin / exe), mode, str(server.port), str(args.unit), str(args.cycles)]
     start = time.monotonic()
     duration = (args.cycles * 2 + 1) * args.unit
     with (path / "progress.log").open("w") as log, (path / "resources.csv").open("w", newline="") as out:
-        proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.PIPE if server.feed else None)
+        server.start(proc)
         client, control = psutil.Process(proc.pid), psutil.Process()
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.OpenProcess.restype = ctypes.c_void_p
@@ -73,9 +124,7 @@ def observe(args, mode):
                 proc.kill()
                 proc.wait()
             kernel.CloseHandle(handle)
-    server.shutdown()
-    server.server_close()
-    count = 0 if mode == "manual" else 3 * (args.cycles + 1) * args.unit
+    server.close()
     print(mode, rc, server.requests, round(time.monotonic()-start, 2), flush=True)
     return int(rc != 0 or count != server.requests)
 
