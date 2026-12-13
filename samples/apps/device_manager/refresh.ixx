@@ -5,16 +5,11 @@ export module device_refresh;
 import std;
 import aurora;
 import device_fleet;
+export import device_reads;
 
 namespace ui = aurora;
 
 export namespace devices {
-struct LoadJob {
-    std::function<std::optional<std::string>()> read;
-    std::function<void()> cancel;
-};
-using LoadSource = std::function<LoadJob(std::string_view)>;
-
 inline ui::HttpRequest localRequest(int port, std::string_view id) {
     ui::HttpRequest request;
     request.url = std::format("http://127.0.0.1:{}/load/{}", port, id);
@@ -24,8 +19,7 @@ inline ui::HttpRequest localRequest(int port, std::string_view id) {
     return request;
 }
 
-inline LoadJob fetchLoad(ui::HttpRequest request) {
-    auto handle = ui::HttpClient::sendAsync(std::move(request));
+inline LoadJob readResult(const std::shared_ptr<ui::HttpRequestHandle>& handle) {
     // A cancelled handle need not emit completed. Only a published result
     // releases capacity. Never block the UI thread on a worker or a socket.
     return {[handle]() -> std::optional<std::string> {
@@ -37,27 +31,25 @@ inline LoadJob fetchLoad(ui::HttpRequest request) {
             [handle] { handle->cancel(); }};
 }
 
-struct RefreshStats {
-    std::uint64_t requested{}, applied{}, failed{}, cancelled{}, replaced{}, stale{};
-    std::uint64_t started{}, finished{}, peakFlight{}, peakPending{};
-};
+inline LoadJob fetchLoad(ui::HttpRequest request) {
+    return readResult(ui::HttpClient::sendAsync(std::move(request)));
+}
 
 class DeviceRefresh {
 public:
-    DeviceRefresh(ui::TableView& table, ui::SortFilterProxyModel& proxy, ui::StatusBar& status, LoadSource start)
-        : table_(table), proxy_(proxy), status_(status), start_(std::move(start)) {
-        timer_.timeout.connect([this] { collect(); });
-    }
+    DeviceRefresh(ReadQueue& queue, ui::TableView& table, ui::SortFilterProxyModel& proxy,
+                  ui::StatusBar& status, LoadSource start)
+        : table_(table), proxy_(proxy), status_(status), start_(std::move(start)), channel_(queue) {}
 
     void rebind() {
         ++binding_;
-        invalidate(false);
+        channel_.invalidate();
         status_.setRightText({});
     }
 
     void edited() {
-        if (current_ && !valid(*current_)) {
-            invalidate(false);
+        if (loading() && !valid(current_)) {
+            channel_.invalidate();
             status_.setRightText({});
         }
     }
@@ -69,43 +61,28 @@ public:
         const auto index = source->rowForKey(*key);
         if (index < 0) return;
         const auto& device = source->at(index);
-        if (current_) {
-            if (pending_) ++stats_.replaced;
-            else ++stats_.stale;
-        }
-        current_ = Ticket{++stats_.requested, binding_, device.loadRevision, source, device.fields, *key};
+        current_ = Ticket{stats().requested + 1, binding_, device.loadRevision, source, device.fields, *key};
         status_.setRightText("Loading...");
-        pending_ = true;
-        launchPending();
-        if (pending_) stats_.peakPending = 1;
+        channel_.submit([this]{ return start_(current_.key); },
+            [this]{
+                if (valid(current_)) return true;
+                status_.setRightText({});
+                return false;
+            },
+            [this](std::string_view body){ return apply(current_, body); });
     }
 
     void cancel() {
-        if (!current_) return;
-        invalidate(true);
+        if (!loading()) return;
+        channel_.cancel();
         status_.setRightText("Cancelled");
     }
-
-    void collect() {
-        for (auto& slot : slots_) {
-            if (!slot) continue;
-            auto body = slot->job.read();
-            if (!body) continue;
-            const auto id = slot->id;
-            slot.reset();
-            ++stats_.finished;
-            // Release before applying: changed handlers may pump messages,
-            // switch pages, edit a value, or issue a new request.
-            if (current_ && id == current_->id) apply(*current_, *body);
-            launchPending();
-        }
-        if (!inFlight()) timer_.stop();
-    }
-
-    [[nodiscard]] const RefreshStats& stats() const { return stats_; }
-    [[nodiscard]] bool loading() const { return current_.has_value(); }
-    [[nodiscard]] bool pending() const { return pending_; }
-    [[nodiscard]] std::uint64_t inFlight() const { return stats_.started - stats_.finished; }
+    void collect() { channel_.collect(); }
+    [[nodiscard]] const RefreshStats& stats() const { return channel_.stats(); }
+    [[nodiscard]] bool loading() const { return channel_.loading(); }
+    [[nodiscard]] bool pending() const { return channel_.pending(); }
+    [[nodiscard]] std::uint64_t inFlight() const { return channel_.inFlight(); }
+    [[nodiscard]] std::uint64_t number() const { return channel_.number(); }
 
 private:
     struct Ticket {
@@ -113,11 +90,6 @@ private:
         std::weak_ptr<Fleet> source;
         std::weak_ptr<ui::UiBindingContext> fields;
         std::string key;
-    };
-
-    struct Work {
-        std::uint64_t id;
-        LoadJob job;
     };
 
     bool valid(const Ticket& ticket) const {
@@ -129,71 +101,32 @@ private:
                source->at(row).loadRevision == ticket.revision;
     }
 
-    void invalidate(bool user) {
-        if (!current_) return;
-        if (user) ++stats_.cancelled;
-        else ++stats_.stale;
-        const auto id = current_->id;
-        current_.reset();
-        pending_ = false;
-        for (auto& slot : slots_) {
-            if (slot && slot->id == id && slot->job.cancel) slot->job.cancel();
-        }
-    }
-
-    void launchPending() {
-        if (!pending_) return;
-        if (!valid(*current_)) {
-            invalidate(false);
-            status_.setRightText({});
-            return;
-        }
-        for (auto& slot : slots_) {
-            if (slot) continue;
-            pending_ = false;
-            try {
-                slot.emplace(Work{current_->id, start_(current_->key)});
-            } catch (const std::system_error&) {
-                // Thread creation can fail before any work exists to collect.
-                current_.reset();
-                ++stats_.failed;
-                status_.setRightText("Refresh failed");
-                return;
-            }
-            ++stats_.started;
-            stats_.peakFlight = std::max(stats_.peakFlight, inFlight());
-            if (!timer_.isActive()) timer_.start(std::chrono::milliseconds{16});
-            return;
-        }
-    }
-
-    void apply(Ticket ticket, std::string_view body) {
+    bool apply(Ticket ticket, std::string_view body) {
         if (!valid(ticket)) {
-            edited();
-            return;
+            status_.setRightText({});
+            return false;
         }
-        current_.reset();
         const auto fields = ticket.fields.lock();
         int value = 0;
-        const auto end = body.data() + body.size();
-        const auto parsed = std::from_chars(body.data(), end, value);
-        const bool ok = parsed.ec == std::errc{} && parsed.ptr == end && value >= 0 && value <= 100 &&
-                        fields && fields->set("load", std::to_string(value)).has_value();
-        if (ok) ++stats_.applied;
-        else ++stats_.failed;
-        if (binding_ == ticket.binding && stats_.requested == ticket.id)
+        if (body.empty()) {
+            status_.setRightText("Refresh failed");
+            return false;
+        }
+        const auto parsed = std::from_chars(body.data(), body.data() + body.size(), value);
+        const bool ok = parsed.ec == std::errc{} && parsed.ptr == body.data() + body.size() &&
+                        value >= 0 && value <= 100 && fields &&
+                        fields->set("load", std::to_string(value)).has_value();
+        if (binding_ == ticket.binding && stats().requested == ticket.id)
             status_.setRightText(ok ? "Updated" : "Refresh failed");
+        return ok;
     }
 
     ui::TableView& table_;
     ui::SortFilterProxyModel& proxy_;
     ui::StatusBar& status_;
     LoadSource start_;
-    RefreshStats stats_;
+    Ticket current_{};
     std::uint64_t binding_{};
-    std::optional<Ticket> current_;
-    bool pending_ = false;
-    std::array<std::optional<Work>, 2> slots_;
-    ui::Timer timer_;
+    ReadChannel channel_;
 };
 }  // namespace devices

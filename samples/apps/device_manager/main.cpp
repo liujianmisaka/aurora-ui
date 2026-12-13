@@ -120,7 +120,10 @@ int main(int argc, char** argv) {
             return value;
         }, {}};
     };
-    return devices::withPanel(start, [&](devices::DevicePanel& panel) {
+    devices::ReadQueue queue;
+    return devices::withPanel(queue, start, [port](const devices::AlertQuery& q) {
+        return devices::readAlerts(static_cast<int>(port), q);
+    }, [&](devices::DevicePanel& panel) {
         if (argc > 1 && std::string_view(argv[1]) == "--self-test") {
             if (argc >= 3 && std::string_view(argv[2]) == "--dynamic")
                 return devices::verifyDynamic(panel.window, panel.table, panel.pages, panel.status, panel.menu,

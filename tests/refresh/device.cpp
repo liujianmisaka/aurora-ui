@@ -213,6 +213,7 @@ void manualScenario(DevicePanel& v, Manual& source, std::string_view mode) {
 }
 
 #include "wire.inc"
+#include "dual.inc"
 
 // Ten refresh intents per round. The transport is deliberately willing to
 // return a value even when cancelled, and never completes until released.
@@ -278,6 +279,59 @@ void stress(DevicePanel& v, Manual& source) {
     std::puts("refresh stress verified seed=2901 switches=200");
 }
 
+void browse(DevicePanel& v, Manual& source) {
+    auto& a = v.alerts;
+    auto reply = [&](int i, std::string text){
+        source.calls.at(i)->body = std::move(text);
+        v.refresh.collect();
+    };
+    press(a.open);
+    reply(0, "3\nx,high,Heat\ny,low,Fan");
+    a.table.setCurrentRow(1);
+    press(a.reload);
+    reply(1, "3\ny,low,Ready\nx,high,Heat");
+    require(a.table.currentRow()==0 && a.table.itemModel()->text({0,2})=="Ready","selection by id");
+    press(a.next);
+    require(a.table.itemModel()->rowCount()==0,"old page retained");
+    press(a.previous);
+    reply(3, "3\nz,high,Newest");
+    reply(2, "3\nk,high,Other page");
+    require(a.table.itemModel()->rowKey(0)=="z" && a.status.text().contains("Page 1/3"),"page race");
+    press(a.filter);
+    reply(4,"1\n");
+    require(!a.table.itemModel()->rowCount() && a.status.text().contains("No alerts"),"empty filter");
+    press(a.close);
+    require(!a.visible() && !a.loading(),"retained panel");
+}
+
+void competing() {
+    Manual source;
+    ReadQueue queue;
+    ReadChannel detail(queue), alerts(queue);
+    std::vector<std::string> started;
+    int applied=0;
+    auto send=[&](ReadChannel& channel, std::string key) {
+        channel.submit([&, key]{
+            started.push_back(key);
+            return source.start(key);
+        }, []{return true;}, [&](std::string_view body){++applied;return body=="72";});
+    };
+    send(detail,"D1");
+    send(detail,"D2");
+    detail.cancel();
+    for (int i=0;i<100;++i) {
+        send(alerts,"A"+std::to_string(i+1));
+        send(detail,"D"+std::to_string(i+3));
+    }
+    require(source.calls.size()==2 && queue.pending()==2 && source.calls[1]->cancelled,"admission");
+    for(int i:{1,0,3,2}) {
+        source.calls.at(i)->body="72";
+        queue.collect();
+    }
+    require(started==std::vector<std::string>{"D1","D2","A100","D102"},"order");
+    require(applied==2 && !queue.pending() && !queue.inFlight(),"drain");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -286,6 +340,30 @@ int main(int argc, char** argv) {
     try {
         ui::Application app("Device refresh tests");
         app.setQuitOnLastWindowClosed(false);
+        if (mode.starts_with("dual-")) {
+            const WsaInit wsa;
+            (void)wsa;
+            const int seconds = mode == "dual-soak" && argc >= 3 ? std::stoi(argv[2]) : 0;
+            if (mode == "dual-soak" && (seconds < 1 || seconds > 86400)) return 2;
+            Audit audit(argc == 4 ? argv[3] : nullptr);
+            DualWire wire;
+            ReadQueue queue;
+            audit.attach(queue);
+            return withPanel(queue, [&](auto id){return wire.send(id);},
+                [&](const AlertQuery& q){return wire.send(q.device, &q);},
+                [&](DevicePanel& v){
+                    dualSoak(queue, wire, v, audit, seconds, mode == "dual-reverse");
+                    return 0;
+                });
+        }
+        if (mode=="browse") {
+            Manual manual;
+            ReadQueue queue;
+            return withPanel(queue,[&](auto id){return manual.start(id);},
+                [&](const AlertQuery& q){return manual.start(q.device);},
+                [&](DevicePanel& v){browse(v, manual);return 0;});
+        }
+        if (mode=="competing") { competing(); return 0; }
         if (mode.starts_with("http-") || mode == "soak") {
             const WsaInit wsa;
             (void)wsa;

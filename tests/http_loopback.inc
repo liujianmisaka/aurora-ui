@@ -10,8 +10,9 @@ struct WsaInit {
 
 class LoopbackHttpServer {
 public:
-    explicit LoopbackHttpServer(std::function<void()> before_reply = {}, std::string body = "ok")
-        : before_reply_(std::move(before_reply)), body_(std::move(body)) {
+    explicit LoopbackHttpServer(std::function<void()> before_reply = {}, std::string body = "ok",
+                                int status = 200)
+        : before_reply_(std::move(before_reply)), body_(std::move(body)), status_(status) {
         listen_ = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
         if (listen_ == INVALID_SOCKET) {
             return;
@@ -62,9 +63,13 @@ private:
         if (before_reply_) {
             before_reply_();
         }
+        if (status_ == 0) {
+            ::closesocket(client);
+            return;
+        }
         const auto response = std::format(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n"
-            "Connection: close\r\n\r\n{}", body_.size(), body_);
+            "HTTP/1.1 {} {}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n"
+            "Connection: close\r\n\r\n{}", status_, status_ == 200 ? "OK" : "Unavailable", body_.size(), body_);
         (void)::send(client, response.data(), static_cast<int>(response.size()), 0);
         ::shutdown(client, SD_SEND);
         ::closesocket(client);
@@ -74,6 +79,7 @@ private:
     int port_ = 0;
     std::function<void()> before_reply_;
     std::string body_;
+    int status_;
     std::jthread thread_;
 };
 

@@ -24,13 +24,15 @@ endforeach()
 set(_device "${CMAKE_CURRENT_SOURCE_DIR}/../../samples/apps/device_manager")
 add_executable(aurora_device_refresh device.cpp)
 target_sources(aurora_device_refresh PRIVATE FILE_SET CXX_MODULES BASE_DIRS "${_device}" FILES
-    "${_device}/fleet.ixx" "${_device}/refresh.ixx" "${_device}/panel.ixx")
+    "${_device}/fleet.ixx" "${_device}/reads.ixx"
+    "${_device}/refresh.ixx" "${_device}/alerts.ixx"
+    "${_device}/panel.ixx")
 target_link_libraries(aurora_device_refresh PRIVATE Aurora::aurora)
 if(COMMAND aurora_apply_default_flags)
     aurora_apply_default_flags(aurora_device_refresh)
 endif()
 set_target_properties(aurora_device_refresh PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-foreach(scenario IN ITEMS latest error stale-error switch return edit undo relocate hide remove reset close cancel rebind start-error capacity modal
+foreach(scenario IN ITEMS dual-fair dual-reverse browse competing latest error stale-error switch return edit undo relocate hide remove reset close cancel rebind start-error capacity modal
          http-ok http-reverse http-cancel http-close http-rebuild http-capacity stress)
     add_test(NAME aurora_reads_${scenario} COMMAND aurora_device_refresh ${scenario})
     set_tests_properties(aurora_reads_${scenario} PROPERTIES LABELS "refresh;device" TIMEOUT 30)
@@ -38,3 +40,6 @@ endforeach()
 
 add_test(NAME aurora_reads_soak COMMAND aurora_device_refresh soak 2)
 set_tests_properties(aurora_reads_soak PROPERTIES LABELS "refresh;device" TIMEOUT 30)
+
+add_test(NAME aurora_reads_dual_soak COMMAND aurora_device_refresh dual-soak 2)
+set_tests_properties(aurora_reads_dual_soak PROPERTIES LABELS "refresh;device" TIMEOUT 30)

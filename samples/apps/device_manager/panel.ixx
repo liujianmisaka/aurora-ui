@@ -5,6 +5,7 @@ import std;
 import aurora;
 import device_fleet;
 import device_refresh;
+export import device_alerts;
 
 namespace ui = aurora;
 namespace {
@@ -41,9 +42,11 @@ struct DevicePanel {
     std::shared_ptr<Fleet> fleet;
     std::shared_ptr<ui::SortFilterProxyModel> proxy;
     DeviceRefresh& refresh;
+    AlertPane& alerts;
 };
 
-int withPanel(LoadSource start, const std::function<int(DevicePanel&)>& run) {
+int withPanel(ReadQueue& queue, LoadSource start, AlertSource alerts,
+              const std::function<int(DevicePanel&)>& run) {
     auto fleet = std::make_shared<Fleet>();
     auto proxy = std::make_shared<ui::SortFilterProxyModel>(fleet);
     auto router = std::make_shared<ui::CommandRouter>();
@@ -63,6 +66,8 @@ int withPanel(LoadSource start, const std::function<int(DevicePanel&)>& run) {
     tools.addSeparator();
     auto& reload = tools.addButton("Refresh");
     auto& cancel = tools.addButton("Cancel");
+    tools.addSeparator();
+    auto& showAlerts = tools.addButton("Alerts");
     auto& body = root.emplaceChild<ui::Panel>();
     body.setLayoutStretch(1);
     body.setPadding(ui::Insets::all(12));
@@ -73,11 +78,35 @@ int withPanel(LoadSource start, const std::function<int(DevicePanel&)>& run) {
     table.setSortingEnabled(true);
     auto& pages = body.emplaceChild<ui::TabView>();
     pages.setMinimumSize({320, 200});
+    auto& area = root.emplaceChild<ui::Panel>();
+    area.setLayoutStretch(1);
+    area.setLayout<ui::BoxLayout>(ui::Orientation::Vertical, 4.0f);
+    area.setPadding(ui::Insets::all(10));
+    auto& actions = area.emplaceChild<ui::ToolBar>();
+    auto& filter = actions.addButton("All levels");
+    auto& back = actions.addButton("Previous");
+    auto& next = actions.addButton("Next");
+    auto& retry = actions.addButton("Refresh alerts");
+    auto& stop = actions.addButton("Cancel");
+    actions.addSpacer();
+    auto& close = actions.addButton("Close alerts");
+    auto& list = area.emplaceChild<ui::TableView>();
+    list.setLayoutStretch(1);
+    auto& info = area.emplaceChild<ui::Label>();
+    AlertPane history(queue, std::move(alerts),
+                      {area, showAlerts, filter, back, next, retry, stop, close, list, info});
+    const auto minimum = window.minimumSize();
+    ui::ScopedConnection expand = showAlerts.clicked.connect([&] {
+        window.setMinimumSize({800, 600});
+        auto size = window.size();
+        if (size.height < 660) window.setSize({std::max(size.width, 840.0f), 660});
+    });
+    ui::ScopedConnection collapse = close.clicked.connect([&] { window.setMinimumSize(minimum); });
     auto& status = root.emplaceChild<ui::StatusBar>();
-    DeviceRefresh refresh(table, *proxy, status, std::move(start));
+    DeviceRefresh refresh(queue, table, *proxy, status, std::move(start));
     ui::ScopedConnection loadClick = reload.clicked.connect([&] { refresh.request(); });
     ui::ScopedConnection cancelClick = cancel.clicked.connect([&] { refresh.cancel(); });
-    ui::ScopedConnection closed = window.closed.connect([&] { table.setCurrentRow(-1); });
+    ui::ScopedConnection closed = window.closed.connect([&] { history.dismiss(); table.setCurrentRow(-1); });
     std::string current;
     std::weak_ptr<ui::UiBindingContext> active;
     ui::ScopedConnection validation, update;
@@ -98,6 +127,7 @@ int withPanel(LoadSource start, const std::function<int(DevicePanel&)>& run) {
         router->setActive(nullptr);
         if (!context) {
             status.setText("Select a device");
+            history.bind({});
             return;
         }
         active = context;
@@ -117,9 +147,15 @@ int withPanel(LoadSource start, const std::function<int(DevicePanel&)>& run) {
             if (key == "load") refresh.edited();
             status.setText(current);
         });
+        history.bind(id);
     });
     table.setCurrentRow(0);
-    DevicePanel panel{window, table, pages, status, menu, redo, reload, cancel, fleet, proxy, refresh};
+    DevicePanel panel{window, table, pages, status, menu, redo, reload, cancel, fleet, proxy, refresh, history};
     return run(panel);
+}
+
+int withPanel(LoadSource start, const std::function<int(DevicePanel&)>& run) {
+    ReadQueue queue;
+    return withPanel(queue, std::move(start), [](const AlertQuery& q){ return readAlerts(0, q); }, run);
 }
 }  // namespace devices

@@ -15,10 +15,10 @@ struct Held {
     std::latch reply{1};
     bool released = false;
     LoopbackHttpServer server;
-    explicit Held(std::string body) : server([this] {
+    explicit Held(std::string body, int status = 200) : server([this] {
         received.store(true);
         reply.wait();
-    }, std::move(body)) {}
+    }, std::move(body), status) {}
     void allow() {
         if (!std::exchange(released, true)) reply.count_down();
     }
