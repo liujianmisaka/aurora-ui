@@ -100,8 +100,7 @@ P16 新增/增强：
 - 构造期致命错误抛 `std::runtime_error`；
 - `Error::win32` / `win32ErrorMessage`；
 - `Application::post` 可跨线程投递到 UI 线程；
-- 异步 HTTP `completed` 在 Application 安装 dispatcher 后回到 UI 线程；
-- 取消的 HTTP 请求不 emit `completed`。
+- 异步 HTTP 在创建请求时捕获调度目标。结果可读、通知入队与回调开始分开判断。取消不会撤回已开始的回调。见[异步 HTTP 与取消](#p29-异步-http-与取消)。
 
 ## 6. 生命周期约定
 
@@ -216,3 +215,32 @@ if (owned) {
 ```
 
 `post` 需要存活的应用。后台线程仅投递普通任务，接收者在 UI 线程核对弱引用与记录身份。`Signal` 仍按单线程使用。控件延迟删除与普通任务的可执行时刻不同，不能靠先投递删除来推断后续回调中的对象是否存在。正在执行回调时，避免直接释放目标或其祖先。
+
+## P29 异步 HTTP 与取消
+
+`HttpClient::sendAsync` 返回一个 `std::shared_ptr<HttpRequestHandle>`。[工作线程](../src/network/http_async.cpp)保存一次结果，并唤醒所有等待者，再尝试投递通知。`isFinished()` 表示结果已保存，`result()` 在保存前返回空值。`wait()` 等待同一个结果，可能在通知入队之前返回。收到响应不保证 HTTP 成功，已有 `HttpResponse` 时仍需检查 `ok()`。
+
+| 调用 `cancel()` 的时点 | `wait()` 与 `result()` | `completed` |
+|---|---|---|
+| 工作线程在发送前或发送返回后观察到取消 | 保存 `InvalidArgument` 错误，消息为 `request cancelled` | 抑制 |
+| 工作线程最后一次结果检查已通过，通知尚未开始，含通知已入队 | 保留该次发送的结果，成功结果可与 `isCancelled() == true` 并存 | 若投递任务的最后一次检查读到取消标记则抑制 |
+| 投递任务已通过发射前的取消检查，含在槽内取消 | 已保存的结果保持不变 | 本次发射继续，重复取消不会重发 |
+
+取消标志可以重复设置。工作线程检查取消与通知任务检查取消是两个独立时点。并发时由各次检查读到的值决定行为。`cancel()` 不会中断进行中的 WinHTTP 调用，也不能撤销服务器已处理的请求。不要把早期取消错误与其他 `InvalidArgument` 一概等同。
+
+**有 UI 时**，在 `Application` 存活且已安装默认调度器时发起请求，在 UI 线程进入下一次消息处理前连接 `completed`，由页面持有 `ScopedConnection`。请求捕获的是创建时的调度目标。模态期间回调也能运行。原应用关闭时任务可以被丢弃，不能依靠回调清理已经关闭的页面。不要阻塞 UI 等待网络。`postToUiThread` 返回成功也无法证明目标已经执行了任务。
+
+**无调度器时**，后台线程可以在 `sendAsync` 返回前就直接发出信号。`Signal` 仍限单线程使用。调用方使用结果接口，避免在另一线程连接或断开这个信号。以下写法用于允许阻塞的无界面线程。
+
+```cpp
+import std;
+import aurora.network;
+
+int readStatus(aurora::HttpRequest request) {
+    auto handle = aurora::HttpClient::sendAsync(std::move(request));
+    auto response = handle->wait();
+    return response ? response->status_code : -1;
+}
+```
+
+可运行[独立网络消费者](../tests/consumer_network/main.cpp)、[时序与取消回归](../tests/refresh/main.cpp)和[设备刷新示例](67-P20-数据与应用架构.md#p29-刷新设备负载)。
