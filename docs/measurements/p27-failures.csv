@@ -1,0 +1,71 @@
+test,source,line,failed_check
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,test_identity.cpp,44,CHECK(!(redo ? stack.redo() : stack.undo()))
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,test_identity.cpp,45,"CHECK_EQ(b->writes, 0) failed: actual = 1, expected = 0"
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,test_identity.cpp,46,"CHECK_EQ(b->sites[0].name, redo ? ""West"" : ""North"") failed: actual = West, expected = North"
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,test_identity.cpp,47,"CHECK_EQ(stack.canRedo(), redo) failed: actual = true, expected = false"
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,test_identity.cpp,48,"CHECK_EQ(stack.canUndo(), !redo) failed: actual = false, expected = true"
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,test_identity.cpp,44,CHECK(!(redo ? stack.redo() : stack.undo()))
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,test_identity.cpp,45,"CHECK_EQ(b->writes, 0) failed: actual = 1, expected = 0"
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,test_identity.cpp,46,"CHECK_EQ(b->sites[0].name, redo ? ""West"" : ""North"") failed: actual = North, expected = West"
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,test_identity.cpp,47,"CHECK_EQ(stack.canRedo(), redo) failed: actual = false, expected = true"
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,test_identity.cpp,48,"CHECK_EQ(stack.canUndo(), !redo) failed: actual = true, expected = false"
+identity.p27.nested_history_expires_before_source_reset_callbacks,test_identity.cpp,61,CHECK(!stack.undo())
+identity.p27.nested_history_expires_before_source_reset_callbacks,test_identity.cpp,62,"CHECK_EQ(source->writes, 1) failed: actual = 2, expected = 1"
+identity.p27.nested_history_expires_before_source_reset_callbacks,test_identity.cpp,70,"CHECK_EQ(source->sites[0].name, ""North"") failed: actual = West, expected = North"
+identity.p27.nested_history_expires_before_source_reset_callbacks,test_identity.cpp,72,CHECK(stack.canUndo())
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,136,"CHECK_EQ(selection.currentRow(), -1) failed: actual = 0, expected = -1"
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,137,CHECK(selection.selectedRows().empty())
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,138,CHECK(!stack.undo())
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,139,"CHECK_EQ(legacy->writes, 1) failed: actual = 2, expected = 1"
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,136,"CHECK_EQ(selection.currentRow(), -1) failed: actual = 0, expected = -1"
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,137,CHECK(selection.selectedRows().empty())
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,138,CHECK(!stack.undo())
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,139,"CHECK_EQ(legacy->writes, 1) failed: actual = 2, expected = 1"
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,136,"CHECK_EQ(selection.currentRow(), -1) failed: actual = 0, expected = -1"
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,137,CHECK(selection.selectedRows().empty())
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,138,CHECK(!stack.undo())
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,140,"CHECK_EQ(replacement->writes, 0) failed: actual = 1, expected = 0"
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,136,"CHECK_EQ(selection.currentRow(), -1) failed: actual = 0, expected = -1"
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,137,CHECK(selection.selectedRows().empty())
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,138,CHECK(!stack.undo())
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,test_identity.cpp,140,"CHECK_EQ(replacement->writes, 0) failed: actual = 1, expected = 0"
+identity.p27.edit_role_rejection_must_not_retry_display_on_a_replacement,test_identity.cpp,176,"CHECK_EQ(table->setCellText(0, 0, ""requested""), mode == 0) failed: actual = true, expected = false"
+identity.p27.edit_role_rejection_must_not_retry_display_on_a_replacement,test_identity.cpp,179,CHECK(first->written.empty())
+identity.p27.edit_role_rejection_must_not_retry_display_on_a_replacement,test_identity.cpp,176,"CHECK_EQ(table->setCellText(0, 0, ""requested""), mode == 0) failed: actual = true, expected = false"
+identity.p27.edit_role_rejection_must_not_retry_display_on_a_replacement,test_identity.cpp,180,CHECK(other->written.empty())
+identity.p27.reset_forgets_range_anchor_in_each_shared_view,test_identity.cpp,243,CHECK(selection->selectedRows() == std::vector<int>{3})
+identity.p27.reset_forgets_range_anchor_in_each_shared_view,test_identity.cpp,243,CHECK(selection->selectedRows() == std::vector<int>{3})
+identity.p27.active_editor_cannot_submit_during_source_reset,test_identity.cpp,266,"CHECK_EQ(source->writes, 0) failed: actual = 1, expected = 0"
+identity.p27.active_editor_cannot_submit_during_source_reset,test_identity.cpp,267,"CHECK_EQ(source->sites[0].name, ""West"") failed: actual = discarded, expected = West"
+identity.p27.active_editor_cannot_submit_during_source_reset,test_identity.cpp,266,"CHECK_EQ(source->writes, 0) failed: actual = 2, expected = 0"
+identity.p27.active_editor_cannot_submit_during_source_reset,test_identity.cpp,267,"CHECK_EQ(source->sites[0].name, ""West"") failed: actual = discarded, expected = West"
+identity.p27.legacy_reset_invalidates_inflight_editor_and_anchor,test_identity.cpp,298,"CHECK_EQ(source->writes, 0) failed: actual = 1, expected = 0"
+identity.p27.legacy_reset_invalidates_inflight_editor_and_anchor,test_identity.cpp,299,"CHECK_EQ(view.currentRow(), -1) failed: actual = 0, expected = -1"
+identity.p27.legacy_reset_invalidates_inflight_editor_and_anchor,test_identity.cpp,301,CHECK(view.selectionModel()->selectedRows() == std::vector<int>{3})
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1238,CHECK(name(cell).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1243,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1238,CHECK(name(cell).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1243,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1238,CHECK(name(cell).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1243,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1238,CHECK(name(cell).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1239,CHECK(name(row).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1240,CHECK(FAILED(action->Select()))
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1241,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1243,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1238,CHECK(name(cell).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1239,CHECK(name(row).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1240,CHECK(FAILED(action->Select()))
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1241,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1243,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1234,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1238,CHECK(name(cell).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1239,CHECK(name(row).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1240,CHECK(FAILED(action->Select()))
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1241,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1243,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1238,CHECK(name(cell).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1239,CHECK(name(row).empty())
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1240,CHECK(FAILED(action->Select()))
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1241,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"
+uia.p27.held_rows_and_cells_cannot_focus_replacements,test_uia.cpp,1243,"CHECK_EQ(table.currentRow(), -1) failed: actual = 1, expected = -1"

@@ -1,0 +1,11 @@
+test,checks,p26_failed,p27_failed
+identity.p27.history_cannot_follow_a_reused_proxy_to_another_dataset,17,10,0
+identity.p27.nested_history_expires_before_source_reset_callbacks,7,4,0
+identity.p27.history_survives_projection_changes_and_not_destruction,14,0,0
+identity.p27.legacy_reset_survives_filter_page_and_adapter_round_trips,28,16,0
+identity.p27.edit_role_rejection_must_not_retry_display_on_a_replacement,12,4,0
+identity.p27.edit_signal_keeps_submission_coordinates_after_sort_or_filter,26,0,0
+identity.p27.reset_forgets_range_anchor_in_each_shared_view,14,2,0
+identity.p27.active_editor_cannot_submit_during_source_reset,8,4,0
+identity.p27.legacy_reset_invalidates_inflight_editor_and_anchor,5,3,0
+uia.p27.held_rows_and_cells_cannot_focus_replacements,104,27,0
