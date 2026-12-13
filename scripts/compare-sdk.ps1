@@ -1,7 +1,7 @@
 # Recompile the identical workload in two independent prefixes.
 param([Parameter(Mandatory)][string]$Baseline,[Parameter(Mandatory)][string]$Candidate,
     [string]$WorkRoot='build',[ValidateRange(2,60)][int]$Rounds=6,
-    [ValidateSet('p24','p25')][string]$BaselinePhase='p24',
+    [ValidateSet('p24','p25','p26')][string]$BaselinePhase='p24',
     [switch]$IncludeTable)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -9,7 +9,10 @@ $work = (New-Item -ItemType Directory (Join-Path $WorkRoot ("perf-"+[guid]::NewG
 Write-Host "Performance root $work"
 $archives = [ordered]@{baseline=$Baseline;candidate=$Candidate}
 $history = Get-Content "$root/tests/fixtures/sdk-history.json" -Raw | ConvertFrom-Json
-$expectedHash = if ($BaselinePhase -eq 'p25') {
+$expectedHash = if ($BaselinePhase -eq 'p26') {
+    # P26 final ON package from docs/76. The earlier 384-entry build is not the baseline.
+    '79491364DCBEE2D366350BD0059521D00DA4B5D36980E175CF0D094171814751'
+} elseif ($BaselinePhase -eq 'p25') {
     # Measured ON archive in docs/74. Do not accept an arbitrary 0.8.0 ZIP.
     '58D754F44B1AA2D776B9D45940B45AEBF51FB7D81107FB7991C6C10CB1A65441'
 } else { $history.p24.sha256 }
