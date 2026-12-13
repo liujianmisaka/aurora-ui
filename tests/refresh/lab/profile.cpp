@@ -90,6 +90,8 @@ struct Trial {
 
     template<class Step>
     int run(Step step) {
+        // Exclude the measurement array's own growth from idle comparisons.
+        latency.reserve(3ull * unit * (cycles + 1ull));
         const auto begin = Clock::now();
         std::puts("second,phase,cycle,started,finished,callbacks,cancelled,live,subscriptions,elapsed_ms");
         const int duration = unit*(1+2*cycles);
