@@ -23,6 +23,7 @@ struct Window::Impl {
     bool registered = false;
     bool modal = false;
     bool modal_running = false;
+    std::shared_ptr<int> modal_owner;  // Expires with this native window, even if HWND is reused.
     bool force_close = false;
     float opacity = 1.0f;
     std::string title_key;

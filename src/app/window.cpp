@@ -487,7 +487,19 @@ DialogResult Window::showModal(Window* owner) {
     if (owner_hwnd == impl_->hwnd) {
         owner_hwnd = nullptr;
     }
-    const bool disable_owner = owner_hwnd != nullptr && ::IsWindow(owner_hwnd) != FALSE;
+    // An outer dialog or the application may already own the disabled
+    // state. Only the scope that changed it is allowed to restore it.
+    const bool disable_owner = owner_hwnd && ::IsWindowEnabled(owner_hwnd);
+    std::optional<std::weak_ptr<int>> owner_lifetime;
+    if (disable_owner) {
+        for (auto* candidate : application->windows()) {
+            if (candidate->impl_->hwnd != owner_hwnd) continue;
+            auto& token = candidate->impl_->modal_owner;
+            if (!token) token = std::make_shared<int>(0);
+            owner_lifetime = token;
+            break;
+        }
+    }
 
     impl_->dialog_result = DialogResult::Rejected;
     impl_->force_close = false;
@@ -499,26 +511,11 @@ DialogResult Window::showModal(Window* owner) {
     show();
     ::SetForegroundWindow(impl_->hwnd);
 
-    MSG message{};
-    while (impl_->hwnd != nullptr && impl_->modal_running) {
-        const BOOL result = ::GetMessageW(&message, nullptr, 0, 0);
-        if (result == 0) {
-            application->quit(static_cast<int>(message.wParam));
-            break;
-        }
-        if (result == -1) {
-            break;
-        }
-        if (message.hwnd == nullptr && message.message == WM_APP + 1) {
-            application->processPostedTasks();
-            continue;
-        }
-        ::TranslateMessage(&message);
-        ::DispatchMessageW(&message);
-    }
+    application->pump(true, &impl_->modal_running);
+    impl_->modal_running = false;
     impl_->modal = false;
     impl_->force_close = false;
-    if (disable_owner && ::IsWindow(owner_hwnd) != FALSE) {
+    if (disable_owner && (!owner_lifetime || !owner_lifetime->expired()) && ::IsWindow(owner_hwnd)) {
         ::EnableWindow(owner_hwnd, TRUE);
         ::SetActiveWindow(owner_hwnd);
         ::SetForegroundWindow(owner_hwnd);

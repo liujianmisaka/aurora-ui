@@ -79,12 +79,9 @@ public:
     int processEvents();
     [[nodiscard]] bool animationTimerActive() const noexcept;
 
-    // Queues a callback to run from the event loop, after the current event
-
-    // has been fully dispatched. Use this for deferred widget/tree deletion
-
-    // (deleting a widget from inside its own signal handler is unsupported).
-
+    // Ordinary tasks start in FIFO order. A nested pump may run the next
+    // task before the current callback returns. Use Widget::deleteLater()
+    // for destruction that must wait for the outer dispatch to unwind.
     void post(std::move_only_function<void()> task);
 
     Signal<void()> aboutToQuit;
@@ -94,6 +91,7 @@ public:
 private:
 
     friend class Window;
+    friend class Widget;
 
     friend struct detail::ApplicationPrivate;
 
@@ -109,7 +107,8 @@ private:
 
     void applyThemeToAllWindows();
 
-    void processPostedTasks();
+    void postDeletion(std::move_only_function<void()> task);
+    int pump(bool wait, const bool* modal = nullptr);
 
 };
 

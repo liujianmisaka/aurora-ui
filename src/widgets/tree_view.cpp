@@ -171,7 +171,10 @@ void TreeView::beginEdit(TreeNode* node) {
     editor_ = &emplaceChild<TextBox>(node->text());
     editor_->setGeometry({text_x, y, std::max(80.0f, rect().width - text_x - kEdgePadding),
                           row_height_});
-    editor_->submitted.connect([this] { commitEdit(); });
+    // A retired editor remains alive until the current dispatch returns.
+    editor_->submitted.connect([this, source = editor_] {
+        if (editor_ == source) commitEdit();
+    });
     editor_->setFocus();
     update();
 }

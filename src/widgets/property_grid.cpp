@@ -204,6 +204,7 @@ void PropertyGrid::beginEdit(int index) {
 }
 
 void PropertyGrid::commitEdit() {
+    detail::DispatchScope dispatch;
     if (editor_ == nullptr) {
         return;
     }

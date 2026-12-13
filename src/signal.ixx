@@ -14,6 +14,21 @@ export {
 namespace aurora {
 
 namespace detail {
+// A nested message pump can run ordinary callbacks, but it must not destroy
+// the widget that is still dispatching an event or emitting a signal.
+// A depth counter also covers synchronous input and directly emitted signals.
+class DispatchScope {
+public:
+    DispatchScope() noexcept { ++depth_; }
+    DispatchScope(const DispatchScope&) = delete;
+    DispatchScope& operator=(const DispatchScope&) = delete;
+    ~DispatchScope() { --depth_; }
+    static bool active() noexcept { return depth_ != 0; }
+
+private:
+    static inline thread_local unsigned depth_ = 0;
+};
+
 struct SlotState {
     bool alive = true;
     virtual ~SlotState() = default;
@@ -113,6 +128,7 @@ public:
         if (!state || state->slots.empty()) {
             return;
         }
+        detail::DispatchScope dispatch;
         // Snapshot: a slot may connect or disconnect slots while we iterate.
         const std::vector<std::shared_ptr<Slot>> snapshot = state->slots;
         for (const auto& slot : snapshot) {

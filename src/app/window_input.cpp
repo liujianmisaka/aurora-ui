@@ -10,38 +10,47 @@ import :win_state;
 namespace aurora {
 
 void Window::dispatchMouseMove(Point position, Modifier modifiers) {
+    detail::DispatchScope dispatch;
     mouseMove(position, modifiers);
 }
 
 void Window::dispatchMousePress(Point position, MouseButton button, Modifier modifiers) {
+    detail::DispatchScope dispatch;
     mousePress(position, button, modifiers, 1);
 }
 
 void Window::dispatchMouseRelease(Point position, MouseButton button, Modifier modifiers) {
+    detail::DispatchScope dispatch;
     mouseRelease(position, button, modifiers);
 }
 
 void Window::dispatchMouseDoubleClick(Point position, MouseButton button, Modifier modifiers) {
+    detail::DispatchScope dispatch;
     mouseDoubleClick(position, button, modifiers);
 }
 
 void Window::dispatchWheel(Point position, float delta_y, Modifier modifiers) {
+    detail::DispatchScope dispatch;
     wheel(position, 0.0f, delta_y, modifiers);
 }
 
 void Window::dispatchKeyPress(Key key, Modifier modifiers) {
+    detail::DispatchScope dispatch;
     keyPress(key, modifiers, false);
 }
 
 void Window::dispatchKeyRelease(Key key, Modifier modifiers) {
+    detail::DispatchScope dispatch;
     keyRelease(key, modifiers);
 }
 
 void Window::dispatchTextInput(std::string_view utf8_text) {
+    detail::DispatchScope dispatch;
     textInput(utf8_text);
 }
 
 void Window::dispatchComposition(std::string_view utf8_text, int cursor) {
+    detail::DispatchScope dispatch;
     compositionChanged(utf8_text, cursor);
 }
 

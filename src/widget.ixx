@@ -232,7 +232,7 @@ public:
     void update(Rect dirty);
 
     // Safe "delete from inside its own event/signal callback": the widget is
-    // detached and destroyed after the current event dispatch, via Application::post.
+    // detached and destroyed after the outer dispatch returns. takeChild cancels it.
     // Safe if called more than once. A parentless widget has no effect.
     void deleteLater();
 
@@ -525,11 +525,11 @@ private:
 
     Window* window_ = nullptr;
 
-    std::shared_ptr<int> alive_token_ = std::make_shared<int>(0);
+    // One request per attachment. Detaching cancels the old request even
+    // when the very same object is later returned to the very same parent.
+    std::shared_ptr<int> pending_delete_;
     // UI Automation references expire on detach, even if takeChild retains this widget.
     std::shared_ptr<int> uia_attachment_;
-
-    bool delete_later_ = false;
 
     std::vector<std::unique_ptr<Widget>> children_;
 

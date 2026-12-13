@@ -108,6 +108,7 @@ LRESULT CALLBACK detail::WindowPrivate::wndProc(HWND hwnd, UINT message, WPARAM 
 }
 
 std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, std::uintptr_t wparam, std::intptr_t lparam) {
+    detail::DispatchScope dispatch;
     HWND hwnd = impl_->hwnd;
     switch (message) {
         case WM_NCCREATE: {
@@ -127,6 +128,7 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
             }
             break;
         case WM_DESTROY: {
+            impl_->modal_owner.reset();
             if (impl_->uia_provider != nullptr) {
                 if (impl_->content) {
                     widgetBeingDestroyed(*impl_->content);

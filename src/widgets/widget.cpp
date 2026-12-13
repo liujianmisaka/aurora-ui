@@ -10,6 +10,7 @@ Widget::Widget() : type_name_("Widget") {}
 Widget::Widget(std::string_view type_name) : type_name_(type_name) {}
 
 Widget::~Widget() {
+    pending_delete_.reset();
     if (window_ != nullptr) {
         window_->widgetBeingDestroyed(*this);
     }
@@ -83,6 +84,7 @@ std::unique_ptr<Widget> Widget::takeChild(Widget& child) {
     if (window_ != nullptr) {
         window_->widgetBeingDestroyed(child);
     }
+    child.pending_delete_.reset();
     child.detachFromWindow();
     child.parent_ = nullptr;
     std::unique_ptr<Widget> owned = std::move(*iterator);
@@ -268,24 +270,13 @@ void Widget::update(Rect dirty) {
 }
 
 void Widget::deleteLater() {
-    if (delete_later_) {
-        return;
-    }
-    delete_later_ = true;
-    Application* application = Application::instance();
-    if (application == nullptr) {
-        return;
-    }
-    // The token is owned by this widget. If the widget (or its window) is
-    // destroyed before the posted task runs, the weak reference expires and the
-    // raw `this` capture is never dereferenced.
-    std::weak_ptr<int> token = alive_token_;
-    application->post([this, token] {
-        if (token.expired() || parent_ == nullptr) {
-            return;
-        }
-        parent_->removeChild(*this);
+    auto* application = Application::instance();
+    if (!parent_ || pending_delete_ || !application) return;
+    auto request = std::make_shared<int>(0);
+    application->postDeletion([this, token = std::weak_ptr(request)] {
+        if (!token.expired()) parent_->removeChild(*this);
     });
+    pending_delete_ = std::move(request);
 }
 
 Rect Widget::caretRect() const {

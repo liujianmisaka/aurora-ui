@@ -15,22 +15,74 @@ namespace aurora {
 
 namespace {
 Application* g_instance = nullptr;
-constexpr UINT kPostedTaskMessage = WM_APP + 1;
+// The manual-reset event mirrors nonempty state under the same lock. It
+// doesn't consume a slot in the Win32 thread message queue. Keep the next
+// callback reachable when the current callback opens a nested message loop.
+class PostedQueue {
+public:
+    using Tasks = std::list<std::move_only_function<void()>>;
 
-// One queue per Application. Late posts cannot reach a replacement singleton.
-struct PostedQueue {
-    std::mutex mutex;
-    std::deque<std::move_only_function<void()>> tasks;
-    const DWORD thread = ::GetCurrentThreadId();
-    bool closed = false;
+    PostedQueue() : ready_(::CreateEventW(nullptr, TRUE, FALSE, nullptr)) {
+        if (!ready_) throw std::runtime_error("aurora::Application: cannot create task event");
+    }
+    ~PostedQueue() { ::CloseHandle(ready_); }
+    PostedQueue(const PostedQueue&) = delete;
+    PostedQueue& operator=(const PostedQueue&) = delete;
 
     void push(std::move_only_function<void()> task) {
-        const std::lock_guard lock(mutex);
-        if (!closed && task) {
-            tasks.push_back(std::move(task));
-            ::PostThreadMessageW(thread, kPostedTaskMessage, 0, 0);
-        }
+        if (!task) return;
+        Tasks batch;
+        batch.push_back(std::move(task));
+        const std::lock_guard lock(mutex_);
+        if (closed_) return;
+        const bool wake = tasks_.empty();
+        tasks_.splice(tasks_.end(), batch);
+        if (wake) ::SetEvent(ready_);
     }
+
+    bool runOne() {
+        Tasks current;
+        {
+            const std::lock_guard lock(mutex_);
+            if (tasks_.empty()) return false;
+            current.splice(current.end(), tasks_, tasks_.begin());
+            if (tasks_.empty()) ::ResetEvent(ready_);
+        }
+        detail::DispatchScope dispatch;
+        current.front()();
+        return true;
+    }
+
+    void drainOnExit() {
+        // Bound final delivery even if a callback posts itself again.
+        std::size_t count;
+        {
+            const std::lock_guard lock(mutex_);
+            count = tasks_.size();
+        }
+        for (std::size_t i = 0; i < count && runOne(); ++i) {}
+    }
+
+    bool wait() const {
+        return ::MsgWaitForMultipleObjectsEx(1, &ready_, INFINITE, QS_ALLINPUT,
+                                              MWMO_INPUTAVAILABLE) != WAIT_FAILED;
+    }
+
+    void close() {
+        Tasks discarded;
+        {
+            const std::lock_guard lock(mutex_);
+            closed_ = true;
+            discarded.swap(tasks_);
+        }
+        // Releasing a capture may itself try to post.
+    }
+
+private:
+    std::mutex mutex_;
+    Tasks tasks_;
+    HANDLE ready_;
+    bool closed_ = false;
 };
 
 [[nodiscard]] Theme systemTheme() {
@@ -52,6 +104,21 @@ struct Application::Impl {
     Theme theme;
     std::vector<Window*> windows;
     std::shared_ptr<PostedQueue> queue = std::make_shared<PostedQueue>();
+    // Accessed only on the UI thread, never drained by nested message loops.
+    PostedQueue::Tasks retired;
+    int collectRetired() {
+        // Test at execution time: an earlier request may be pending when
+        // the same widget starts another callback. Never spin a nested pump.
+        if (retired.empty() || detail::DispatchScope::active()) return 0;
+        PostedQueue::Tasks ready;
+        ready.swap(retired);
+        detail::DispatchScope dispatch;
+        for (auto& remove : ready) remove();
+        return static_cast<int>(ready.size());
+    }
+
+    unsigned pump_depth = 0;
+    bool exiting = false;
     ULONG_PTR gdiplus_token = 0;
     bool gdiplus_started = false;
     bool com_initialized = false;
@@ -144,12 +211,7 @@ Application::~Application() {
         impl_->animation_activity.disconnect();
         impl_->animation_timer.stop();
         // Release captures on the UI thread, outside the lock and before GDI+ teardown.
-        std::deque<std::move_only_function<void()>> pending;
-        {
-            const std::lock_guard lock(impl_->queue->mutex);
-            impl_->queue->closed = true;
-            pending.swap(impl_->queue->tasks);
-        }
+        impl_->queue->close();
         setUiTaskDispatcher({});
     }
     if (!impl_->windows.empty()) {
@@ -186,25 +248,10 @@ int Application::run() {
     }
     impl_->running = true;
     impl_->exit_code = 0;
-    MSG message{};
-    for (;;) {
-        const BOOL result = ::GetMessageW(&message, nullptr, 0, 0);
-        if (result == 0) {
-            impl_->exit_code = static_cast<int>(message.wParam);
-            break;
-        }
-        if (result == -1) {
-            break;
-        }
-        if (message.hwnd == nullptr && message.message == kPostedTaskMessage) {
-            processPostedTasks();
-            continue;
-        }
-        ::TranslateMessage(&message);
-        ::DispatchMessageW(&message);
-    }
+    pump(true);
     impl_->running = false;
-    processPostedTasks();
+    impl_->queue->drainOnExit();
+    impl_->collectRetired();
     aboutToQuit.emit();
     return impl_->exit_code;
 }
@@ -213,19 +260,46 @@ void Application::post(std::move_only_function<void()> task) {
     impl_->queue->push(std::move(task));
 }
 
-void Application::processPostedTasks() {
-    // Swap the queue out: a task may post further tasks (processed next round)
-    // and may destroy widgets/windows safely because we are not in their stack.
-    std::deque<std::move_only_function<void()>> tasks;
-    {
-        const std::lock_guard lock(impl_->queue->mutex);
-        tasks.swap(impl_->queue->tasks);
-    }
-    for (auto& task : tasks) {
-        if (task) {
-            task();
+void Application::postDeletion(std::move_only_function<void()> task) {
+    // Only the UI thread can retire widgets. It must return to the pump
+    // before it can wait for further work, so this needs no wake message.
+    impl_->retired.push_back(std::move(task));
+}
+
+// A nested pump may consume WM_QUIT. Keep the request visible until all
+// enclosing pumps have observed it, without reposting it to a later run.
+int Application::pump(bool wait, const bool* modal) {
+    struct Loop {
+        Impl& state;
+        explicit Loop(Impl& impl) : state(impl) { ++state.pump_depth; }
+        ~Loop() { if (!--state.pump_depth) state.exiting = false; }
+    } loop(*impl_);
+    const auto active = [&] { return !impl_->exiting && (!modal || *modal); };
+    int count = 0;
+    while (active()) {
+        MSG message{};
+        const bool received = ::PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE;
+        if (received) {
+            if (message.message == WM_QUIT) {
+                impl_->exit_code = static_cast<int>(message.wParam);
+                impl_->exiting = true;
+                break;
+            }
+            ::TranslateMessage(&message);
+            ::DispatchMessageW(&message);
+            ++count;
         }
+        // PeekMessage itself can dispatch sent messages. A handler may
+        // already have closed the dialog or consumed the exit request.
+        if (!active()) break;
+        const bool ran = impl_->queue->runOne();
+        if (ran) ++count;
+        const int released = impl_->collectRetired();
+        count += released;
+        if (received || ran || released || !active()) continue;
+        if (!wait || !impl_->queue->wait()) break;
     }
+    return count;
 }
 
 void Application::quit(int exit_code) {
@@ -300,23 +374,7 @@ std::span<Window* const> Application::windows() const noexcept {
 }
 
 int Application::processEvents() {
-    int count = 0;
-    MSG message{};
-    while (::PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE) {
-        if (message.message == WM_QUIT) {
-            impl_->exit_code = static_cast<int>(message.wParam);
-            break;
-        }
-        if (message.hwnd == nullptr && message.message == kPostedTaskMessage) {
-            processPostedTasks();
-            ++count;
-            continue;
-        }
-        ::TranslateMessage(&message);
-        ::DispatchMessageW(&message);
-        ++count;
-    }
-    return count;
+    return pump(false);
 }
 
 void Application::registerWindow(Window& window) {

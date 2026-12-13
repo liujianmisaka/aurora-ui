@@ -7,7 +7,7 @@ module=aurora.ui:accessibility file=src/accessibility.ixx sha256=94e330284d2299c
 module=aurora.ui:advanced_controls file=src/advanced_controls.ixx sha256=e05bd466e1e415e5e33b6c29b9b4d9f9906496f2a45c2cab3a1487ab1e6bccf9
 module=aurora.core:animation file=src/animation.ixx sha256=6d62fdf1ad8ff911b443159a934f9c0ca37f79feac095a776219590f7167043d
 module=aurora.ui:app file=src/app.ixx sha256=e847c7e08eefb8057dbfbf81d5de8de9577e247f7afaee9c469af54259692704
-module=aurora.ui:application file=src/application.ixx sha256=f750a72e6381f7a130b5b2ad86bc15b14c1bfb5c7fd4cba1a2b396af73d18091
+module=aurora.ui:application file=src/application.ixx sha256=77b7be8af2a5349afa8948afc193a9a7d8f4cdbf88b441f261132a1a171d7acb
 module=aurora.core file=src/aurora.core.ixx sha256=491806a92474be1c5778136142243a3fdb760cd5de7e27f10b764f8f08cb19a3
 module=aurora file=src/aurora.ixx sha256=c3ab1413197de37203b5ab6d8ba36bfd9b0787c561f3fbd9a2939115e6c875a0
 module=aurora.ui file=src/aurora.ui.ixx sha256=85c0093e1d7742d7b37458deaa90b72bcc5fc707cd5c897710f3435c4145de60
@@ -33,14 +33,14 @@ module=aurora.ui:paint file=src/paint.ixx sha256=5f98531af39bf492079883b81fb5683
 module=aurora.ui:plugins file=src/plugins.ixx sha256=b299ff1c43a69da94ec3002bce68f8b1d020353cda21a74ffcc9036220f963ba
 module=aurora.ui:printing file=src/printing.ixx sha256=1ef7a94d0c434a6e471a01b65f9f78597aead4ec00c650d757ec1b79377fabdc
 module=aurora.ui:resources file=src/resources.ixx sha256=493a142b056c2d81b10810c30a0491602c264c711e449e7285e52b27e8f45e98
-module=aurora.core:signal file=src/signal.ixx sha256=b5885a1cc569201b5ed617c07b872eeb1296dff3e3dddb16a78e5739a7f5200e
+module=aurora.core:signal file=src/signal.ixx sha256=26c8e1e5c1ecef3af3564c63b93aededdf06d5f2b3c77af816cc34e44cd337c0
 module=aurora.core:strings file=src/strings.ixx sha256=a40093380c809c2ad9c4cfc7ae61e21ed756e9c47e1b4d6aa52c337c76e0c42b
 module=aurora.core:system file=src/system.ixx sha256=4c7b44feba1e5798e13f2206fa125258fe9dc8e4a8bafaaebce4917c6c2123eb
 module=aurora.ui:text_controls file=src/text_controls.ixx sha256=d9139fb5028e8b209758fd952d6ee54b1de0be3539e4de4f2db094104054bf0b
 module=aurora.ui:theme file=src/theme.ixx sha256=bde1b08ba8104e60d4dd38c687fec94df1743fbee9804c24768cf28cbe7df021
 module=aurora.core:types file=src/types.ixx sha256=634458585efc531de1a88eff530404466784beaa33aa59c5183e3aff076f6571
 module=aurora.webview file=src/webview.ixx sha256=8e0b86d90f02d3f2a5dcb9f737a598bd3cf823068b8ae7e89e026f4981eadb13
-module=aurora.ui:widget file=src/widget.ixx sha256=6f8d97e289d9ef4d5a4f46bd6f3656f955390c497c26bc7519b038cb4196d0ed
+module=aurora.ui:widget file=src/widget.ixx sha256=da83084b7e8db2909c2c0de4e44daa8778ec85e5aa159dc47d0fcbc873343111
 
 abi=aurora.abi file=src/abi/abi.ixx sha256=9238d9d41195a10f8612f5cd2d1e05ba820cda91c9c590d8c25727b5a4043197
 abi_function=[[nodiscard]] AURORA_ABI_API AuroraAbiInfo aurora_abi_info() noexcept;

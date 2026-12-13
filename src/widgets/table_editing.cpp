@@ -67,6 +67,7 @@ void TableView::beginEdit(int row, int column) {
 }
 
 void TableView::finishEditingWithValue(int row, int column, std::string value, detail::DatasetRef dataset) {
+    detail::DispatchScope dispatch;
     editor_session_.reset();
     if (custom_editor_ != nullptr) {
         custom_editor_->hide();
