@@ -1,7 +1,7 @@
 # Recompile the identical workload in two independent prefixes.
 param([Parameter(Mandatory)][string]$Baseline,[Parameter(Mandatory)][string]$Candidate,
     [string]$WorkRoot='build',[ValidateRange(2,60)][int]$Rounds=6,
-    [ValidateSet('p24','p25','p26')][string]$BaselinePhase='p24',
+    [ValidateSet('p24','p25','p26','p27')][string]$BaselinePhase='p24',
     [switch]$IncludeTable)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -9,7 +9,10 @@ $work = (New-Item -ItemType Directory (Join-Path $WorkRoot ("perf-"+[guid]::NewG
 Write-Host "Performance root $work"
 $archives = [ordered]@{baseline=$Baseline;candidate=$Candidate}
 $history = Get-Content "$root/tests/fixtures/sdk-history.json" -Raw | ConvertFrom-Json
-$expectedHash = if ($BaselinePhase -eq 'p26') {
+$expectedHash = if ($BaselinePhase -eq 'p27') {
+    # P27 ON package, docs/78. All 0.8.0 development packages share the same filename.
+    '4B0348CD9526ED72F3935A7ACD0E7BBED5EDC4B165A60696C2F1796B653A2346'
+} elseif ($BaselinePhase -eq 'p26') {
     # P26 final ON package from docs/76. The earlier 384-entry build is not the baseline.
     '79491364DCBEE2D366350BD0059521D00DA4B5D36980E175CF0D094171814751'
 } elseif ($BaselinePhase -eq 'p25') {
