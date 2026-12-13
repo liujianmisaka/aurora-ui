@@ -1,0 +1,177 @@
+sdk,scenario,result,exit_code,run_return,timeout,exception,skipped,rescue,reason
+p27on,click,pass,0,,0,0,0,,
+p27on,manual,fail,1,,0,0,0,,destroyed inside signal | alive through dispatch
+p27on,modal,fail,1,,0,0,0,,destroyed inside signal | alive through dispatch
+p27on,prequeued,fail,1,,0,0,0,,destroyed inside signal | alive through dispatch
+p27on,direct-tree,fail,1,,0,0,0,,active editor retired in nested modal | one commit before retirement
+p27on,direct-property,fail,1,,0,0,0,,active editor retired in nested modal | one commit before retirement
+p27on,table-direct,fail,1,,0,0,0,,editor alive during confirmation | editor lives through callback
+p27on,quit,pass,0,37,0,0,0,,
+p27on,quit-manual,rescue,1,95,0,0,0,RESCUE.quit,lost quit request | single exit with original code
+p27on,quit-modal,pass,0,37,0,0,0,,
+p27on,quit-double,pass,0,37,0,0,0,,
+p27on,quit-standalone,pass,0,,0,0,0,,
+p27on,quit-cascade,rescue,1,95,0,0,0,RESCUE.quit,lost quit request | single exit with original code
+p27on,unowned,fail,1,,0,0,0,,old request followed a new attachment
+p27on,unowned-pump,fail,1,,0,0,0,,new attachment accepts deletion
+p27on,transfer,fail,1,,0,0,0,,old request followed a new attachment
+p27on,reattach,fail,1,,0,0,0,,old request followed a new attachment
+p27on,detached,fail,1,,0,0,0,,new attachment accepts deletion
+p27on,pair,rescue,1,,0,0,0,RESCUE.modal,closing task unavailable in modal | accepted before returning | second task inside modal | start order
+p27on,order,fail,1,,0,0,0,,second task inside modal | start order
+p27on,owner-disabled,fail,1,,0,0,0,,original owner state
+p27on,owner-nested,fail,1,,0,0,0,,outer dialog still owns disable
+p27on,owner-close,pass,0,,0,0,0,,
+p27on,table-accept,fail,1,,0,0,0,,editor alive during confirmation | editor lives through callback
+p27on,table-reject,fail,1,,0,0,0,,editor alive during confirmation | editor lives through callback
+p27on,table-switch,fail,1,,0,0,0,,editor alive during confirmation | editor lives through callback
+p27on,table-cancel,fail,1,,0,0,0,,editor alive during confirmation | editor lives through callback
+p27on,signal,fail,1,,0,0,0,,retired inside callback
+p27on,timer,fail,1,,0,0,0,,retired inside callback
+p27on,native,fail,1,,0,0,0,,retired inside input
+p27on,injection,fail,1,,0,0,0,,retired inside input
+p27on,key,fail,1,,0,0,0,,retired inside input
+p27on,outer-signal,fail,1,,0,0,0,,retired inside callback | retired inside outer signal
+p27on,saturated,fail,1,,0,0,0,,task reachable after wake failure
+p27on,repost,pass,0,,0,0,0,,
+p27on,shutdown,pass,0,,0,0,0,,
+p27on,property,fail,1,,0,0,0,,active editor retired in nested modal | one commit before retirement
+p27on,tree,fail,1,,0,0,0,,active editor retired in nested modal | one commit before retirement
+p27on,stale-tree,fail,1,,0,0,0,,stale submission committed replacement
+p27on,stale-property,pass,0,,0,0,0,,
+p27on,stale-table,pass,0,,0,0,0,,
+p27on,worker,pass,0,,0,0,0,,
+p27on,worker-removed,pass,0,,0,0,0,,
+p27on,stress,fail,5,,0,0,0,,Replay: aurora_events stress 2801 (exit 5)
+p27off,click,pass,0,,0,0,0,,
+p27off,manual,fail,1,,0,0,0,,destroyed inside signal | alive through dispatch
+p27off,modal,fail,1,,0,0,0,,destroyed inside signal | alive through dispatch
+p27off,prequeued,fail,1,,0,0,0,,destroyed inside signal | alive through dispatch
+p27off,direct-tree,fail,1,,0,0,0,,active editor retired in nested modal | one commit before retirement
+p27off,direct-property,fail,1,,0,0,0,,active editor retired in nested modal | one commit before retirement
+p27off,table-direct,fail,1,,0,0,0,,editor alive during confirmation | editor lives through callback
+p27off,quit,pass,0,37,0,0,0,,
+p27off,quit-manual,rescue,1,95,0,0,0,RESCUE.quit,lost quit request | single exit with original code
+p27off,quit-modal,pass,0,37,0,0,0,,
+p27off,quit-double,pass,0,37,0,0,0,,
+p27off,quit-standalone,pass,0,,0,0,0,,
+p27off,quit-cascade,rescue,1,95,0,0,0,RESCUE.quit,lost quit request | single exit with original code
+p27off,unowned,fail,1,,0,0,0,,old request followed a new attachment
+p27off,unowned-pump,fail,1,,0,0,0,,new attachment accepts deletion
+p27off,transfer,fail,1,,0,0,0,,old request followed a new attachment
+p27off,reattach,fail,1,,0,0,0,,old request followed a new attachment
+p27off,detached,fail,1,,0,0,0,,new attachment accepts deletion
+p27off,pair,rescue,1,,0,0,0,RESCUE.modal,closing task unavailable in modal | accepted before returning | second task inside modal | start order
+p27off,order,fail,1,,0,0,0,,second task inside modal | start order
+p27off,owner-disabled,fail,1,,0,0,0,,original owner state
+p27off,owner-nested,fail,1,,0,0,0,,outer dialog still owns disable
+p27off,owner-close,pass,0,,0,0,0,,
+p27off,table-accept,fail,1,,0,0,0,,editor alive during confirmation | editor lives through callback
+p27off,table-reject,fail,1,,0,0,0,,editor alive during confirmation | editor lives through callback
+p27off,table-switch,fail,1,,0,0,0,,editor alive during confirmation | editor lives through callback
+p27off,table-cancel,fail,1,,0,0,0,,editor alive during confirmation | editor lives through callback
+p27off,signal,fail,1,,0,0,0,,retired inside callback
+p27off,timer,fail,1,,0,0,0,,retired inside callback
+p27off,native,fail,1,,0,0,0,,retired inside input
+p27off,injection,fail,1,,0,0,0,,retired inside input
+p27off,key,fail,1,,0,0,0,,retired inside input
+p27off,outer-signal,fail,1,,0,0,0,,retired inside callback | retired inside outer signal
+p27off,saturated,fail,1,,0,0,0,,task reachable after wake failure
+p27off,repost,pass,0,,0,0,0,,
+p27off,shutdown,pass,0,,0,0,0,,
+p27off,property,fail,1,,0,0,0,,active editor retired in nested modal | one commit before retirement
+p27off,tree,fail,1,,0,0,0,,active editor retired in nested modal | one commit before retirement
+p27off,stale-tree,fail,1,,0,0,0,,stale submission committed replacement
+p27off,stale-property,pass,0,,0,0,0,,
+p27off,stale-table,pass,0,,0,0,0,,
+p27off,worker,pass,0,,0,0,0,,
+p27off,worker-removed,pass,0,,0,0,0,,
+p27off,stress,fail,5,,0,0,0,,Replay: aurora_events stress 2801 (exit 5)
+p28on,click,pass,0,,0,0,0,,
+p28on,manual,pass,0,,0,0,0,,
+p28on,modal,pass,0,,0,0,0,,
+p28on,prequeued,pass,0,,0,0,0,,
+p28on,direct-tree,pass,0,,0,0,0,,
+p28on,direct-property,pass,0,,0,0,0,,
+p28on,table-direct,pass,0,,0,0,0,,
+p28on,quit,pass,0,37,0,0,0,,
+p28on,quit-manual,pass,0,37,0,0,0,,
+p28on,quit-modal,pass,0,37,0,0,0,,
+p28on,quit-double,pass,0,37,0,0,0,,
+p28on,quit-standalone,pass,0,,0,0,0,,
+p28on,quit-cascade,pass,0,37,0,0,0,,
+p28on,unowned,pass,0,,0,0,0,,
+p28on,unowned-pump,pass,0,,0,0,0,,
+p28on,transfer,pass,0,,0,0,0,,
+p28on,reattach,pass,0,,0,0,0,,
+p28on,detached,pass,0,,0,0,0,,
+p28on,pair,pass,0,,0,0,0,,
+p28on,order,pass,0,,0,0,0,,
+p28on,owner-disabled,pass,0,,0,0,0,,
+p28on,owner-nested,pass,0,,0,0,0,,
+p28on,owner-close,pass,0,,0,0,0,,
+p28on,table-accept,pass,0,,0,0,0,,
+p28on,table-reject,pass,0,,0,0,0,,
+p28on,table-switch,pass,0,,0,0,0,,
+p28on,table-cancel,pass,0,,0,0,0,,
+p28on,signal,pass,0,,0,0,0,,
+p28on,timer,pass,0,,0,0,0,,
+p28on,native,pass,0,,0,0,0,,
+p28on,injection,pass,0,,0,0,0,,
+p28on,key,pass,0,,0,0,0,,
+p28on,outer-signal,pass,0,,0,0,0,,
+p28on,saturated,pass,0,,0,0,0,,
+p28on,repost,pass,0,,0,0,0,,
+p28on,shutdown,pass,0,,0,0,0,,
+p28on,property,pass,0,,0,0,0,,
+p28on,tree,pass,0,,0,0,0,,
+p28on,stale-tree,pass,0,,0,0,0,,
+p28on,stale-property,pass,0,,0,0,0,,
+p28on,stale-table,pass,0,,0,0,0,,
+p28on,worker,pass,0,,0,0,0,,
+p28on,worker-removed,pass,0,,0,0,0,,
+p28on,stress,pass,0,,0,0,0,,
+p28off,click,pass,0,,0,0,0,,
+p28off,manual,pass,0,,0,0,0,,
+p28off,modal,pass,0,,0,0,0,,
+p28off,prequeued,pass,0,,0,0,0,,
+p28off,direct-tree,pass,0,,0,0,0,,
+p28off,direct-property,pass,0,,0,0,0,,
+p28off,table-direct,pass,0,,0,0,0,,
+p28off,quit,pass,0,37,0,0,0,,
+p28off,quit-manual,pass,0,37,0,0,0,,
+p28off,quit-modal,pass,0,37,0,0,0,,
+p28off,quit-double,pass,0,37,0,0,0,,
+p28off,quit-standalone,pass,0,,0,0,0,,
+p28off,quit-cascade,pass,0,37,0,0,0,,
+p28off,unowned,pass,0,,0,0,0,,
+p28off,unowned-pump,pass,0,,0,0,0,,
+p28off,transfer,pass,0,,0,0,0,,
+p28off,reattach,pass,0,,0,0,0,,
+p28off,detached,pass,0,,0,0,0,,
+p28off,pair,pass,0,,0,0,0,,
+p28off,order,pass,0,,0,0,0,,
+p28off,owner-disabled,pass,0,,0,0,0,,
+p28off,owner-nested,pass,0,,0,0,0,,
+p28off,owner-close,pass,0,,0,0,0,,
+p28off,table-accept,pass,0,,0,0,0,,
+p28off,table-reject,pass,0,,0,0,0,,
+p28off,table-switch,pass,0,,0,0,0,,
+p28off,table-cancel,pass,0,,0,0,0,,
+p28off,signal,pass,0,,0,0,0,,
+p28off,timer,pass,0,,0,0,0,,
+p28off,native,pass,0,,0,0,0,,
+p28off,injection,pass,0,,0,0,0,,
+p28off,key,pass,0,,0,0,0,,
+p28off,outer-signal,pass,0,,0,0,0,,
+p28off,saturated,pass,0,,0,0,0,,
+p28off,repost,pass,0,,0,0,0,,
+p28off,shutdown,pass,0,,0,0,0,,
+p28off,property,pass,0,,0,0,0,,
+p28off,tree,pass,0,,0,0,0,,
+p28off,stale-tree,pass,0,,0,0,0,,
+p28off,stale-property,pass,0,,0,0,0,,
+p28off,stale-table,pass,0,,0,0,0,,
+p28off,worker,pass,0,,0,0,0,,
+p28off,worker-removed,pass,0,,0,0,0,,
+p28off,stress,pass,0,,0,0,0,,
