@@ -28,7 +28,7 @@ module=aurora.ui:layout file=src/layout.ixx sha256=b4367beebefb9be7a6e50b8e2454f
 module=aurora.media file=src/media.ixx sha256=b74e73d01dcb4510b6256e9b8ff1bd2812585fbd0b5a3768373bc63090e0449b
 module=aurora.ui:model_view file=src/model_view.ixx sha256=4e5dfd74ca11b35370ca87acc98312e4c707f8541d14c31b38acfaa376f49731
 module=aurora.models file=src/models.ixx sha256=87d823b7b8a5b81efbc0429de3b758d9e5513426b5066ba806e9afe486c13e6c
-module=aurora.network file=src/network.ixx sha256=dbcf28a290846e302365765ff1a96d072ecfcd5938e8d45930fd8ec78b36fda6
+module=aurora.network file=src/network.ixx sha256=217f8182db45aef1a408ef9fd3f0b6a3fc7526fb724d27e31d2d641d8bc0cb30
 module=aurora.ui:paint file=src/paint.ixx sha256=5f98531af39bf492079883b81fb56839886989cb4f7539528d64128235a8606d
 module=aurora.ui:plugins file=src/plugins.ixx sha256=b299ff1c43a69da94ec3002bce68f8b1d020353cda21a74ffcc9036220f963ba
 module=aurora.ui:printing file=src/printing.ixx sha256=1ef7a94d0c434a6e471a01b65f9f78597aead4ec00c650d757ec1b79377fabdc

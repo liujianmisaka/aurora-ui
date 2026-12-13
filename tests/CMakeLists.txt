@@ -73,6 +73,7 @@ add_test(NAME aurora_module_layers
         -P "${CMAKE_CURRENT_SOURCE_DIR}/check_module_layers.cmake")
 add_subdirectory(module)
 add_subdirectory(event_loop)
+add_subdirectory(refresh)
 
 # Example-app smoke test: headless model/persistence flow for Aurora Notes.
 if(TARGET sticky_notes)

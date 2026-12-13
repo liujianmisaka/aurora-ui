@@ -68,6 +68,9 @@ std::shared_ptr<HttpRequestHandle> HttpClient::sendAsync(HttpRequest request) {
             state->value = response;
             state->done = true;
         }
+        // Completion publishes the result independently of the dispatcher.
+        // A queued task can be delayed, discarded, or invoke a blocking slot.
+        state->ready.notify_all();
         const auto deliver = [state, handle, response] {
             if (!state->cancelled.load()) {
                 handle->completed.emit(response);
@@ -78,7 +81,6 @@ std::shared_ptr<HttpRequestHandle> HttpClient::sendAsync(HttpRequest request) {
         } else {
             deliver();
         }
-        state->ready.notify_all();
     }).detach();
     return handle;
 }

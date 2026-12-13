@@ -59,7 +59,7 @@ TEST_CASE("network.http_async_loopback") {
     REQUIRE(handle != nullptr);
     int completion_count = 0;
     const auto owner = std::this_thread::get_id();
-    const ui::Connection completion_connection =
+    const ui::ScopedConnection completion_connection =
         handle->completed.connect(
             [&completion_count, owner](const ui::Result<ui::HttpResponse>&) {
                 CHECK(std::this_thread::get_id() == owner);
@@ -73,7 +73,12 @@ TEST_CASE("network.http_async_loopback") {
     CHECK(handle->isFinished());
     CHECK(!handle->isCancelled());
     if (ui::Application* application = ui::Application::instance(); application != nullptr) {
-        (void)application->processEvents();
+        // wait() guarantees a result, not that the dispatcher has already run.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (!completion_count && std::chrono::steady_clock::now() < deadline) {
+            (void)application->processEvents();
+            std::this_thread::yield();
+        }
         CHECK_EQ(completion_count, 1);
     }
     (void)completion_connection;
@@ -85,7 +90,7 @@ TEST_CASE("network.http_async_cancel") {
     request.timeout_ms = 50;
     const std::shared_ptr<ui::HttpRequestHandle> handle = ui::HttpClient::sendAsync(request);
     bool emitted = false;
-    const ui::Connection connection = handle->completed.connect(
+    const ui::ScopedConnection connection = handle->completed.connect(
         [&emitted](const ui::Result<ui::HttpResponse>&) { emitted = true; });
     handle->cancel();
     CHECK(handle->isCancelled());

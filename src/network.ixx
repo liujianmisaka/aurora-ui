@@ -58,8 +58,9 @@ public:
                                      std::string content_type = "application/json",
                                      int timeout_ms = 10000);
 
-    // Asynchronous request on a worker thread. cancel() prevents delivery if
-    // the request has not completed yet; wait() blocks for completion.
+    // Captures the current dispatcher. With Application, connect on the UI
+    // thread before pumping. Without a dispatcher, use wait()/result() only:
+    // the worker can emit before sendAsync returns. Signal is single-threaded.
     static std::shared_ptr<class HttpRequestHandle> sendAsync(HttpRequest request);
 };
 
@@ -68,9 +69,13 @@ public:
     HttpRequestHandle(const HttpRequestHandle&) = delete;
     HttpRequestHandle& operator=(const HttpRequestHandle&) = delete;
 
+    // Suppress delivery if cancellation wins the final check before emit.
+    // This does not interrupt WinHTTP, retract a slot or erase a saved result.
     void cancel();
     [[nodiscard]] bool isCancelled() const noexcept;
     [[nodiscard]] bool isFinished() const;
+    // Wait for a saved result only. Notification may not be enqueued yet.
+    // Do not block the UI thread waiting for I/O.
     [[nodiscard]] Result<HttpResponse> wait();
     [[nodiscard]] std::optional<Result<HttpResponse>> result() const;
 
