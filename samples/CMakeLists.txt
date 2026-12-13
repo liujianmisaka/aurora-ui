@@ -24,4 +24,6 @@ aurora_add_console_example(device_manager apps/device_manager/main.cpp)
 
 target_sources(device_manager PRIVATE FILE_SET CXX_MODULES FILES
     apps/device_manager/fleet.ixx
+    apps/device_manager/refresh.ixx
+    apps/device_manager/panel.ixx
     apps/device_manager/dynamic.ixx)

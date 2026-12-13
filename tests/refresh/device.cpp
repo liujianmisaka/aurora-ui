@@ -1,0 +1,317 @@
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <psapi.h>
+#include <tlhelp32.h>
+#include <cstdio>
+
+import std;
+import aurora;
+import device_fleet;
+import device_refresh;
+import device_panel;
+
+#include "../http_loopback.inc"
+
+namespace {
+namespace ui = aurora;
+using namespace devices;
+using namespace std::chrono_literals;
+using Clock = std::chrono::steady_clock;
+
+void require(bool ok, std::string_view what) {
+    if (!ok) throw std::runtime_error(std::string(what));
+}
+
+struct Reply {
+    bool cancelled = false;
+    std::optional<std::string> body;
+};
+
+struct Manual {
+    bool failNext = false;
+    std::vector<std::shared_ptr<Reply>> calls;
+    LoadJob start(std::string_view) {
+        if (std::exchange(failNext, false))
+            throw std::system_error(std::make_error_code(std::errc::resource_unavailable_try_again));
+        auto response = std::make_shared<Reply>();
+        calls.push_back(response);
+        return {[response] { return response->body; }, [response] { response->cancelled = true; }};
+    }
+};
+
+void press(ui::Button& button) {
+    button.clicked.emit();
+}
+
+void snapshot(const DevicePanel& v, std::string_view event) {
+    const auto id = v.proxy->rowKey(v.table.currentRow()).value_or("-");
+    const auto fleet = std::static_pointer_cast<Fleet>(v.proxy->source());
+    const int row = fleet->rowForKey(id);
+    const auto* d = row < 0 ? nullptr : &fleet->at(row);
+    const auto& s = v.refresh.stats();
+    std::println("thread={} event={} id={} row={} load={} page={} status=[{}] state=[{}] undo={} redo={} "
+                 "requested={} applied={} failed={} cancelled={} replaced={} stale={} started={} finished={}",
+                 ::GetCurrentThreadId(), event, id, row, d ? d->fields->value("load") : "-",
+                 v.pages.currentIndex(), v.status.text(), v.status.rightText(),
+                 d && d->commands->canExecute("undo"), d && d->commands->canExecute("redo"),
+                 s.requested, s.applied, s.failed, s.cancelled, s.replaced, s.stale, s.started, s.finished);
+    std::fflush(stdout);
+}
+
+void verifyLoad(DevicePanel& v, const std::string& expected) {
+    auto* display = dynamic_cast<ui::Label*>(v.pages.findByName("reading"));
+    require(display && display->text() == expected, "wrong detail");
+    const auto row = v.table.currentRow();
+    require(row >= 0 && v.proxy->text({row, 2}) == expected, "wrong table");
+}
+
+void manualScenario(DevicePanel& v, Manual& source, std::string_view mode) {
+    const auto original = v.fleet->at(0).fields;
+    const auto request = [&] { press(v.reload); require(v.refresh.loading(), "not loading"); };
+    const auto finish = [&](std::size_t index, std::string reply) {
+        source.calls.at(index)->body = std::move(reply);
+        v.refresh.collect();
+        snapshot(v, std::format("reply.{}", index+1));
+    };
+    request();
+    if (mode == "latest") {
+        request();
+        finish(1, "72");
+        finish(0, "31");
+        require(!source.calls[0]->cancelled, "old completion must reach the receiver");
+        verifyLoad(v, "72");
+        require(v.refresh.stats().applied == 1 && v.refresh.stats().stale == 1, "unexpected writes");
+        require(!v.fleet->at(0).commands->canExecute("undo"), "polluted history");
+    } else if (mode == "error" || mode == "stale-error") {
+        request();
+        const bool failed = mode == "error";
+        finish(1, failed ? "101" : "72");
+        finish(0, failed ? "31" : "bad");
+        verifyLoad(v, failed ? "64" : "72");
+        require(v.status.rightText() == (failed ? "Refresh failed" : "Updated") &&
+                v.refresh.stats().failed == static_cast<unsigned>(failed), "wrong error");
+        request();
+        finish(2, "20");
+        verifyLoad(v, "20");
+        require(v.status.rightText() == "Updated", "retry status");
+    } else if (mode == "switch" || mode == "return") {
+        const auto other = std::make_shared<Fleet>();
+        v.proxy->setSource(other);
+        v.table.setCurrentRow(0);
+        if (mode == "return") {
+            v.proxy->setSource(v.fleet);
+            v.table.setCurrentRow(0);
+        }
+        request();
+        finish(0, "31");
+        require(v.refresh.loading() && v.status.rightText() == "Loading...", "stale status");
+        verifyLoad(v, "64");
+        finish(1, "72");
+        verifyLoad(v, "72");
+        require(original->value("load") == (mode == "return" ? "72" : "64") &&
+                other->at(0).fields->value("load") == (mode == "return" ? "64" : "72"), "wrong dataset");
+    } else if (mode == "edit" || mode == "undo") {
+        v.pages.setCurrentIndex(1);
+        auto* slider = dynamic_cast<ui::Slider*>(v.pages.findByName("load"));
+        require(slider != nullptr, "slider");
+        slider->setValue(81);
+        require(!v.refresh.loading() && v.status.rightText().empty(), "edit kept spinner");
+        if (mode == "undo") require(v.window.commandRouter()->execute("undo"), "undo edit");
+        v.pages.setCurrentIndex(0);
+        finish(0, "31");
+        verifyLoad(v, mode == "undo" ? "64" : "81");
+        const auto commands = v.fleet->at(0).commands;
+        require(commands->canExecute("undo") == (mode == "edit") &&
+                commands->canExecute("redo") == (mode == "undo"), "history changed");
+        if (mode == "undo") {
+            require(commands->execute("redo") && !commands->canExecute("redo"), "redo branch lost");
+            verifyLoad(v, "81");
+        }
+        require(commands->execute("undo") && !commands->canExecute("undo"), "extra undo step");
+        verifyLoad(v, "64");
+    } else if (mode == "relocate") {
+        v.fleet->insert(0, "added", "North", "99");
+        v.proxy->setSort(1, true);
+        require(v.table.currentRow() != 0 && v.refresh.loading(), "lost identity on sort");
+        finish(0, "72");
+        require(original->value("load") == "72" && v.fleet->at(0).fields->value("load") == "99",
+                "updated previous row");
+        verifyLoad(v, "72");
+    } else if (mode == "hide" || mode == "remove" || mode == "reset" || mode == "close") {
+        if (mode == "hide") v.proxy->setFilter([](ui::ItemIndex i) { return i.row != 0; });
+        if (mode == "remove") v.fleet->remove(0);
+        if (mode == "reset") v.fleet->notifyReset();
+        if (mode == "close") {
+            v.window.close();
+            (void)ui::Application::instance()->processEvents();
+            require(!v.window.nativeHandle(), "close did not reach WM_DESTROY");
+        }
+        require(!v.refresh.loading() && v.table.currentRow() < 0 && !original->bindingCount(), "still bound");
+        finish(0, "31");
+        require(original->value("load") == "64" && v.status.text() == "Select a device" &&
+                v.status.rightText().empty(), "removed receiver modified");
+    } else if (mode == "cancel") {
+        source.calls[0]->body = "31";
+        press(v.cancel);
+        press(v.cancel);
+        require(!v.refresh.loading() && v.status.rightText() == "Cancelled", "cancel status");
+        v.refresh.collect();
+        require(v.refresh.stats().cancelled == 1 && v.refresh.stats().applied == 0, "cancel count");
+        verifyLoad(v, "64");
+    } else if (mode == "rebind") {
+        ui::ScopedConnection change = original->changed.connect([&](const auto&, const auto&) {
+            v.table.setCurrentRow(1);
+            request();
+        });
+        finish(0, "72");
+        require(v.refresh.loading() && v.status.text() == "ac-2" && v.status.rightText() == "Loading...",
+                "post-commit status overwrote replacement");
+        finish(1, "31");
+        verifyLoad(v, "31");
+        require(original->value("load") == "72", "wrong initial write");
+    } else if (mode == "start-error") {
+        source.failNext = true;
+        press(v.reload);
+        require(!v.refresh.loading() && v.status.rightText() == "Refresh failed", "startup error");
+        finish(0, "31");
+        verifyLoad(v, "64");
+        request();
+        finish(1, "73");
+        verifyLoad(v, "73");
+        require(v.refresh.stats().started == 2 && v.refresh.stats().failed == 1, "startup counted as work");
+    } else if (mode == "capacity") {
+        request();
+        press(v.cancel);
+        for (int i = 0; i < 10; ++i) request();
+        require(source.calls.size() == 2 && source.calls[1]->cancelled && v.refresh.pending(), "limit");
+        finish(1, "32");
+        require(source.calls.size() == 3 && !v.refresh.pending() && v.refresh.inFlight() == 2,
+                "cancelled work did not return capacity");
+        finish(2, "73");
+        finish(0, "31");
+        verifyLoad(v, "73");
+        const auto& s = v.refresh.stats();
+        require(s.applied == 1 && s.cancelled == 1 && s.stale == 1 && s.replaced == 9, "intent accounting");
+    } else if (mode == "modal") {
+        ui::Dialog dialog("Refresh", {280, 140});
+        ui::Timer timer;
+        bool entered = false;
+        timer.timeout.connect([&] {
+            if (!entered) {
+                entered = dialog.isModal();
+                source.calls[0]->body = "71";
+            }
+            if (!v.refresh.loading()) dialog.accept();
+        });
+        timer.start(10ms);
+        require(dialog.exec(&v.window) == ui::DialogResult::Accepted && entered, "nested delivery");
+        verifyLoad(v, "71");
+    } else throw std::runtime_error("unknown case");
+    snapshot(v, "done");
+    require(!v.refresh.loading() && !v.refresh.inFlight() && !v.refresh.pending(), "not drained");
+}
+
+#include "wire.inc"
+
+// Ten refresh intents per round. The transport is deliberately willing to
+// return a value even when cancelled, and never completes until released.
+void stress(DevicePanel& v, Manual& source) {
+    std::mt19937 random(2901);
+    const auto click = [&] { press(v.reload); };
+    const auto finish = [&](std::size_t index, std::string body) {
+        source.calls.at(index)->body = std::move(body);
+        v.refresh.collect();
+    };
+    const auto reading = [&] { return std::to_string(random() % 101); };
+    v.table.setCurrentRow(-1);
+    counters();
+    sample(v, 0);
+    for (unsigned i = 1; i <= 100; ++i) {
+        v.table.setCurrentRow(0);
+        click();
+        press(v.cancel);
+        click();
+        click();
+        click();
+        require(source.calls.size() == 2 && v.refresh.pending(), "burst exceeded two slots");
+        finish(0, "97");
+        require(source.calls.size() == 3 && v.refresh.loading(), "latest pending not started");
+        const auto value = reading();
+        finish(2, value);
+        finish(1, "bad");
+        verifyLoad(v, value);
+        require(v.status.rightText() == "Updated", "late error");
+
+        click();
+        v.table.setCurrentRow(1);
+        v.table.setCurrentRow(0);
+        finish(3, "96");
+        verifyLoad(v, value);
+        click();
+        finish(4, "invalid");
+        require(!v.refresh.loading() && v.status.rightText() == "Refresh failed", "loading after error");
+
+        click();
+        click();
+        press(v.cancel);
+        const bool reverse = random() % 2 != 0;
+        finish(reverse ? 6 : 5, reading());
+        finish(reverse ? 5 : 6, reading());
+        verifyLoad(v, value);
+        for (std::size_t k : {7u, 8u}) {
+            click();
+            const auto retry = reading();
+            finish(k, retry);
+            verifyLoad(v, retry);
+        }
+        require(!v.fleet->at(0).commands->canExecute("undo"), "stress history");
+        v.table.setCurrentRow(-1);
+        const auto& s = v.refresh.stats();
+        require(s.requested == i * 10 && s.applied == i * 3 && s.failed == i && s.cancelled == i * 2 &&
+                s.replaced == i && s.stale == i * 3 && s.started == i * 9 && source.calls.size() == 9 &&
+                s.peakFlight == 2 && s.peakPending == 1, "intent totals");
+        source.calls.clear();
+        (void)ui::Application::instance()->processEvents();
+        sample(v, static_cast<int>(s.requested));
+    }
+    std::puts("refresh stress verified seed=2901 switches=200");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2) return 2;
+    const std::string_view mode = argv[1];
+    try {
+        ui::Application app("Device refresh tests");
+        app.setQuitOnLastWindowClosed(false);
+        if (mode.starts_with("http-") || mode == "soak") {
+            const WsaInit wsa;
+            (void)wsa;
+            Wire wire;
+            return withPanel([&](std::string_view id) { return wire.start(id); }, [&](DevicePanel& v) {
+                if (mode == "soak") {
+                    if (argc != 3) return 2;
+                    const std::string_view arg(argv[2]);
+                    const auto end = arg.data() + arg.size();
+                    int seconds{};
+                    auto parsed = std::from_chars(arg.data(), end, seconds);
+                    if (parsed.ec != std::errc{} || parsed.ptr != end || seconds < 1 || seconds > 86400) return 2;
+                    wireSoak(v, wire, seconds);
+                } else wireScenario(v, wire, mode);
+                return 0;
+            });
+        }
+        Manual source;
+        return withPanel([&](std::string_view id) { return source.start(id); }, [&](DevicePanel& v) {
+            if (mode == "stress") stress(v, source);
+            else manualScenario(v, source, mode);
+            std::println("PASS {}", mode);
+            return 0;
+        });
+    } catch (const std::exception& error) {
+        std::println("FAIL {} {}", mode, error.what());
+        return 1;
+    }
+}

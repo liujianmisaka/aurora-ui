@@ -7,29 +7,13 @@ import std;
 import aurora;
 import device_fleet;
 import device_dynamic;
+import device_panel;
+import device_refresh;
 
 namespace ui = aurora;
 
 namespace {
 using devices::Fleet;
-
-constexpr auto monitor = R"(panel
-  label text="Device" x=18 y=18 width=90
-  label name=device text=@{id} x=124 y=18 width=160
-  label text="Site" x=18 y=58 width=90
-  label name=location text=@{site} x=124 y=58 width=160
-  label text="Load %" x=18 y=98 width=90
-  label name=reading text=@{load} x=124 y=98 width=160
-end)";
-
-constexpr auto settings = R"(panel
-  label text="Device" x=18 y=18 width=90
-  label text=@{id} x=124 y=18 width=160
-  label text="Site" x=18 y=58 width=90
-  textbox name=site text=@{site} x=124 y=58 width=160
-  label text="Load %" x=18 y=98 width=90
-  slider name=load value=@{load} x=124 y=98 width=160
-end)";
 
 int verify(ui::Window& window, ui::TabView& pages, ui::TableView& view,
            const std::shared_ptr<ui::SortFilterProxyModel>& proxy, Fleet& fleet) {
@@ -117,82 +101,40 @@ int soak(ui::Application& app, ui::Window& window, ui::TabView& pages, ui::Table
 
 int main(int argc, char** argv) {
     ui::Application application("Device manager");
-    auto fleet = std::make_shared<Fleet>();
-    auto proxy = std::make_shared<ui::SortFilterProxyModel>(fleet);
-    auto router = std::make_shared<ui::CommandRouter>();
-    router->setShortcut(ui::Key::Z, ui::Modifier::Control, "undo");
-    router->setShortcut(ui::Key::Y, ui::Modifier::Control, "redo");
-    ui::Window window({.title = "Device manager", .size = {840, 432}, .minimumSize = {720, 360}});
-    window.setCommandRouter(router);
-    auto& root = window.content();
-    root.setLayout<ui::BoxLayout>(ui::Orientation::Vertical, 6.0f);
-    auto& menu = root.emplaceChild<ui::MenuBar>().addMenu("Edit");
-    menu.addCommand("Undo", router, "undo", "Ctrl+Z");
-    menu.addCommand("Redo", router, "redo", "Ctrl+Y");
-    auto& tools = root.emplaceChild<ui::ToolBar>();
-    ui::bindCommand(tools.addButton("Undo"), router, "undo");
-    auto& redo = tools.addButton("Redo");
-    ui::bindCommand(redo, router, "redo");
-    auto& body = root.emplaceChild<ui::Panel>();
-    body.setLayoutStretch(1);
-    body.setPadding(ui::Insets::all(12));
-    body.setLayout<ui::BoxLayout>(ui::Orientation::Horizontal, 16.0f);
-    auto& table = body.emplaceChild<ui::TableView>();
-    table.setLayoutStretch(1);
-    table.setModel(proxy);
-    table.setSortingEnabled(true);
-    auto& pages = body.emplaceChild<ui::TabView>();
-    pages.setMinimumSize({320, 200});
-    auto& status = root.emplaceChild<ui::StatusBar>();
-    std::string current;
-    std::weak_ptr<ui::UiBindingContext> active;
-    ui::ScopedConnection validation, update;
-    ui::ScopedConnection selection = table.currentChanged.connect([&](int row) {
-        auto id = proxy->rowKey(row).value_or("");
-        auto source = std::static_pointer_cast<Fleet>(proxy->source());
-        const auto* device = id.empty() ? nullptr : &source->at(proxy->sourceRow(row));
-        const auto context = device ? device->fields : nullptr;
-        const auto commands = device ? device->commands : nullptr;
-        if (context && active.lock() == context) return;
-        active.reset();
-        current = id;
-        validation.disconnect();
-        update.disconnect();
-        const int tab = pages.currentIndex();
-        pages.clearTabs();
-        router->setActive(nullptr);
-        if (!context) {
-            status.setText("Select a device");
-            return;
-        }
-        active = context;
-        router->setActive(commands);
-        const auto build = [&](std::string_view text) {
-            auto resource = ui::UiResource::parse(text).value();
-            return ui::UiRegistry::defaults().buildLive(resource.root(), context).value();
-        };
-        pages.addTab("Monitor", build(monitor));
-        pages.addTab("Settings", build(settings));
-        pages.setCurrentIndex(std::max(tab, 0));
-        status.setText(id);
-        validation = context->validationFailed.connect([&](const auto&, const auto& error) {
-            status.setText(error);
-        });
-        update = context->changed.connect([&](const auto&, const auto&) { status.setText(current); });
-    });
-    table.setCurrentRow(0);
-    if (argc > 1 && std::string_view(argv[1]) == "--self-test") {
-        if (argc >= 3 && std::string_view(argv[2]) == "--dynamic")
-            return devices::verifyDynamic(window, table, pages, status, menu, redo, proxy, argc, argv);
-        const auto result = verify(window, pages, table, proxy, *fleet);
-        if (result || argc == 2) return result;
-        if (argc != 4 || std::string_view(argv[2]) != "--soak-seconds") return 8;
-        int seconds{};
-        const std::string_view arg(argv[3]);
-        const auto parsed = std::from_chars(arg.data(), arg.data() + arg.size(), seconds);
-        if (parsed.ec != std::errc{} || *parsed.ptr || seconds < 1 || seconds > 86400) return 9;
-        return soak(application, window, pages, table, *proxy, *fleet, seconds);
+    unsigned port = 0;
+    if (argc > 1 && std::string_view(argv[1]) == "--port") {
+        if (argc != 3) return 8;
+        const std::string_view text(argv[2]);
+        const auto end = text.data() + text.size();
+        const auto parsed = std::from_chars(text.data(), end, port);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || !port || port > 65535) return 8;
     }
-    window.show();
-    return application.run();
+    const auto start = [port, sequence = 0u](std::string_view id) mutable -> devices::LoadJob {
+        if (port) return devices::fetchLoad(devices::localRequest(static_cast<int>(port), id));
+        // Offline demo: a simulated reading becomes available without blocking input.
+        using Clock = std::chrono::steady_clock;
+        const auto ready = Clock::now() + std::chrono::milliseconds(350);
+        const auto value = std::to_string((++sequence * 17) % 101);
+        return {[ready, value]() -> std::optional<std::string> {
+            if (Clock::now() < ready) return {};
+            return value;
+        }, {}};
+    };
+    return devices::withPanel(start, [&](devices::DevicePanel& panel) {
+        if (argc > 1 && std::string_view(argv[1]) == "--self-test") {
+            if (argc >= 3 && std::string_view(argv[2]) == "--dynamic")
+                return devices::verifyDynamic(panel.window, panel.table, panel.pages, panel.status, panel.menu,
+                                              panel.redo, panel.proxy, argc, argv);
+            const auto result = verify(panel.window, panel.pages, panel.table, panel.proxy, *panel.fleet);
+            if (result || argc == 2) return result;
+            if (argc != 4 || std::string_view(argv[2]) != "--soak-seconds") return 8;
+            int seconds{};
+            const std::string_view arg(argv[3]);
+            const auto parsed = std::from_chars(arg.data(), arg.data() + arg.size(), seconds);
+            if (parsed.ec != std::errc{} || *parsed.ptr || seconds < 1 || seconds > 86400) return 9;
+            return soak(application, panel.window, panel.pages, panel.table, *panel.proxy, *panel.fleet, seconds);
+        }
+        panel.window.show();
+        return application.run();
+    });
 }

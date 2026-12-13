@@ -12,6 +12,7 @@ struct Device {
     std::shared_ptr<ui::UiBindingContext> fields;
     std::shared_ptr<ui::CommandTarget> commands;
     ui::ScopedConnection changes;
+    std::uint64_t loadRevision = 0;
 };
 
 class Fleet final : public ui::ItemModel {
@@ -64,6 +65,7 @@ public:
         ui::ScopedConnection changes = fields->changed.connect([this, id](const auto& key, const auto&) {
             const int current = rowForKey(id);
             if (current < 0) return;
+            if (key == "load") ++devices_[current].loadRevision;
             const ui::ItemIndex i{current, key == "site" ? 1 : 2};
             notifyCellsChanged(i, i);
         });
