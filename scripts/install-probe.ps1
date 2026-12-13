@@ -21,7 +21,8 @@ function Invoke-AuroraProbe($Dir,$Version) {
         $actual = & ./version_probe.exe
         if ($LASTEXITCODE -or $actual -cne $Version) {throw "version probe $Version got $actual"}
         if (Test-Path shot.png) {Remove-Item -LiteralPath "$Dir/shot.png"}
-        & ./consumer_upgrade.exe
+        $mode = if ($env:AURORA_TEST_WINDOW_MODE -ceq 'interactive') { 'interactive' } else { 'background' }
+        cmake -E env "AURORA_TEST_WINDOW_MODE=$mode" ./consumer_upgrade.exe
         if ($LASTEXITCODE -or !(Test-Path shot.png) -or (Get-Item shot.png).Length -lt 100) {throw 'window probe failed'}
         Write-Host "Verified $Version screenshot $((Get-FileHash shot.png).Hash)"
     } finally {Pop-Location}

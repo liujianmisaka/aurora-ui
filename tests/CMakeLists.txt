@@ -20,6 +20,8 @@ set_target_properties(aurora_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_
 foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     set_target_properties(aurora_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/bin")
 endforeach()
+# Read the caller's choice at test time, including when using ctest --test-dir.
+set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/test-windows.cmake")
 add_test(NAME aurora_tests COMMAND aurora_tests)
 
 # P6 tooling smoke tests (targets are created by examples/).

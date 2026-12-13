@@ -13,6 +13,7 @@ $form="$project/form.aurora.ui"
 $build="$project/out/Release"
 $zip="$project/dist/settings-win64.zip"
 $envBefore=$env:AURORA_SETTINGS_DIR
+$windowModeBefore=$env:AURORA_TEST_WINDOW_MODE
 
 function Invoke-FlowCheck([string]$Case,[string[]]$Options,[string]$Reject='') {
     $log="$work/$Case.log"
@@ -46,6 +47,7 @@ function Test-InvalidPackage([string]$Case,[hashtable]$Changes,[string]$Message)
     } finally {[IO.File]::WriteAllText($cfg,$profileText)}
 }
 try {
+    if ($windowModeBefore -cne 'interactive') { $env:AURORA_TEST_WINDOW_MODE = 'background' }
     Invoke-FlowCheck doctor @('doctor','-Sdk',$prefix)
     Invoke-FlowCheck 'missing-sdk' @('doctor','-Sdk',$work) 'Missing SDK'
     $new=@('new','-Project',$project,'-Sdk',$prefix,'-Template','desktop')
@@ -156,4 +158,7 @@ try {
     Copy-Item -Recurse -LiteralPath $project -Destination $moved
     Invoke-FlowCheck 'relocate' @('run','-Project',$moved,'-Sdk',$prefix,'-SelfTest')
     Write-Host "Desktop flow verified $work"
-} finally {$env:AURORA_SETTINGS_DIR=$envBefore}
+} finally {
+    $env:AURORA_SETTINGS_DIR=$envBefore
+    $env:AURORA_TEST_WINDOW_MODE=$windowModeBefore
+}

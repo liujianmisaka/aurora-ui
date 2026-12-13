@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <cstdlib>
 
 import std;
 import aurora.core;
@@ -6,6 +7,10 @@ import aurora.ui;
 import aurora.webview;
 
 int main(int argc, char** argv) {
+    // This probe is also copied out and built without the repository test runner.
+    constexpr auto mode = "AURORA_TEST_WINDOW_MODE";
+    size_t length = 0;
+    if (::getenv_s(&length, nullptr, 0, mode) || (!length && ::_putenv_s(mode, "background"))) return 1;
     const bool expected = argc == 2 && std::string_view(argv[1]) == "ready";
     aurora::Application app("WebView consumer");
     aurora::Window window({.title = "WebView smoke", .size = {360, 220}, .toolWindow = true});

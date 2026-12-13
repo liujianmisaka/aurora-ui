@@ -1,3 +1,4 @@
+#include "../../../tools/test_windows.inc"
 #include <windows.h>
 #include <shellapi.h>
 #include <cstdio>
@@ -913,6 +914,7 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
     }
 
     try {
+        if (!screenshot_dir.empty()) aurora_test::backgroundWindows();
         ui::Application application("Aurora UI Gallery");
         if (!style_path.empty()) {
             const ui::Result<ui::StyleSheet> style = ui::loadStyleSheetFromFile(style_path);
@@ -944,7 +946,7 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
         return runInteractive(application, window);
     } catch (const std::exception& error) {
         std::fprintf(stderr, "gallery failed: %s\n", error.what());
-        ::MessageBoxA(nullptr, error.what(), "Aurora UI Gallery — error", MB_OK | MB_ICONERROR);
+        if (screenshot_dir.empty()) ::MessageBoxA(nullptr, error.what(), "Aurora UI Gallery — error", MB_OK | MB_ICONERROR);
         return 1;
     }
 }

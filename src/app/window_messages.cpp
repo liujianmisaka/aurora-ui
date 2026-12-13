@@ -392,6 +392,9 @@ std::intptr_t Window::nativeMessage(void* native_window, unsigned int message, s
             }
             return 0;
         }
+        case WM_MOUSEACTIVATE:
+            if (impl_->background) return MA_NOACTIVATEANDEAT;
+            break;
         case WM_ACTIVATE: {
             const bool now_active = LOWORD(wparam) != WA_INACTIVE;
             const bool was_active = impl_->active;

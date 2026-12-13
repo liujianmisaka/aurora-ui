@@ -107,7 +107,7 @@ void Window::mousePress(Point position, MouseButton button, Modifier modifiers, 
         target = impl_->content.get();
     }
     impl_->capture_widget = target;
-    if (impl_->hwnd != nullptr) {
+    if (impl_->hwnd != nullptr && !impl_->background) {
         ::SetCapture(impl_->hwnd);
         ::SetFocus(impl_->hwnd);
     }

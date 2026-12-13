@@ -3,6 +3,7 @@
 //   uia_audit.exe             # builds a control set and prints the UIA audit
 //   uia_audit.exe --interactive  # keeps the window open for Narrator/NVDA
 //
+#include "../../tools/test_windows.inc"
 #include <cstdio>
 
 #include <windows.h>
@@ -13,6 +14,8 @@
 
 import std;
 import aurora;
+
+#include "../../tools/uia_test_focus.inc"
 
 namespace {
 
@@ -122,7 +125,9 @@ bool isEnabled(IUIAutomation* automation, IUIAutomationElement* root, const wcha
     return SUCCEEDED(result) && enabled == TRUE;
 }
 
-bool focusWalk(IUIAutomation* automation, IUIAutomationElement* root) {    const wchar_t* names[] = {L"Audit button",  L"Audit textbox", L"Audit textarea",
+bool focusWalk(IUIAutomation* automation, IUIAutomationElement* root, aurora::Window& window) {
+    const bool background = aurora_test::backgroundWindows();
+    const wchar_t* names[] = {L"Audit button",  L"Audit textbox", L"Audit textarea",
                               L"Audit list",    L"Audit table",   L"Audit tree",
                               L"Audit scroll",  L"Audit combo",   L"Audit rich text", L"Audit check", L"Audit radio", L"Audit slider", L"Audit progress"};
     for (const wchar_t* name : names) {
@@ -130,10 +135,23 @@ bool focusWalk(IUIAutomation* automation, IUIAutomationElement* root) {    const
         if (element == nullptr) {
             return false;
         }
-        const HRESULT focus_result = element->SetFocus();
+        const HRESULT focus_result = aurora_test::focusElement(element);
         element->Release();
         if (FAILED(focus_result)) {
+            std::fprintf(stderr, "UIA focus %ls failed HRESULT=%#lx\n", name, static_cast<unsigned long>(focus_result));
             return false;
+        }
+        if (background) {
+            // GetFocusedElement follows the user's desktop, not this UIA tree.
+            auto* widget = window.focusWidget();
+            if (!widget || !widget->hasFocus() || aurora::utf8ToWide(widget->name()) != name ||
+                ::GetActiveWindow() == window.nativeHandle()) {
+                std::fprintf(stderr, "UIA focus %ls got %s, focused=%d active=%d\n", name,
+                             widget ? std::string(widget->name()).c_str() : "(none)", widget && widget->hasFocus(),
+                             ::GetActiveWindow() == window.nativeHandle());
+                return false;
+            }
+            continue;
         }
         IUIAutomationElement* focused = nullptr;
         if (FAILED(automation->GetFocusedElement(&focused)) || focused == nullptr) {
@@ -320,7 +338,7 @@ int runAudit(aurora::Window& window, aurora::PropertyGrid& grid, aurora::Toast& 
     report(result, "list enabled", isEnabled(automation, root, L"Audit list"));
     report(result, "table enabled", isEnabled(automation, root, L"Audit table"));
     report(result, "tree enabled", isEnabled(automation, root, L"Audit tree"));
-    report(result, "focus traversal", focusWalk(automation, root));
+    report(result, "focus traversal", focusWalk(automation, root, window));
     report(result, "PropertyGrid read and edit", propertyInteraction(automation, root, grid));
     int actions = 0;
     auto connection = toast.actionTriggered.connect([&] { ++actions; });
@@ -361,6 +379,7 @@ int main(int argc, char** argv) {
     }
 
     try {
+        if (!interactive) aurora_test::backgroundWindows();
         aurora::Application application("Aurora UI UIA Audit");
         if (high_contrast) {
             application.setTheme(aurora::Theme::highContrast());

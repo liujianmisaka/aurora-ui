@@ -717,7 +717,11 @@ int WINAPI wWinMain(HINSTANCE /*instance*/, HINSTANCE /*previous*/, PWSTR /*comm
         }
         return notes.run();
     } catch (const std::exception& error) {
-        MessageBoxA(nullptr, error.what(), "Aurora Notes — error", MB_OK | MB_ICONERROR);
+        if (self_test || !screenshot_path.empty()) {
+            std::fprintf(stderr, "Aurora Notes: %s\n", error.what());
+        } else {
+            MessageBoxA(nullptr, error.what(), "Aurora Notes — error", MB_OK | MB_ICONERROR);
+        }
         return 1;
     }
 }

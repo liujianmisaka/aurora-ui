@@ -1,3 +1,4 @@
+#include "../tools/test_windows.inc"
 #include <cstdio>
 
 import std;
@@ -281,6 +282,7 @@ struct RawFillRectsWidget final : ui::Widget {
 }  // namespace
 
 int main() {
+    const bool background = aurora_test::backgroundWindows();
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     ui::Application application("aurora-benchmarks");
     ui::WindowOptions options;
@@ -464,7 +466,7 @@ int main() {
             long_text += "text";
         }
         box.setText(long_text);
-        text_window.show();
+        if (!background) text_window.show();
         report("text_box_click_2000", measure(200, [&](int) {
                    text_window.dispatchMousePress({700.0f, 24.0f}, ui::MouseButton::Left);
                }));
@@ -481,7 +483,7 @@ int main() {
             long_line += "text";
         }
         area.setText(long_line);
-        text_area_window.show();
+        if (!background) text_area_window.show();
         report("text_area_click_2000", measure(200, [&](int) {
                    text_area_window.dispatchMousePress({700.0f, 24.0f},
                                                        ui::MouseButton::Left);

@@ -1,3 +1,4 @@
+#include "../../tools/test_windows.inc"
 #include <windows.h>
 #include <cstdio>
 import std;
@@ -8,6 +9,7 @@ import aurora;
 int stressEvents(unsigned seed);
 
 int main(int argc, char** argv) {
+    aurora_test::backgroundWindows();
     using namespace events;
     if (argc == 3 && std::string_view(argv[1]) == "stress") {
         const std::string_view text(argv[2]);

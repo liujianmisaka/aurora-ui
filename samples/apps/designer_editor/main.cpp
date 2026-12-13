@@ -1,4 +1,5 @@
 // Aurora UI visual designer. The form canvas and Run View share the application layout engine.
+#include "../../../tools/test_windows.inc"
 #include <cstdio>
 
 import std;
@@ -171,6 +172,9 @@ int run(int argc, char** argv) {
         }
     }
 
+    if (check || !roundtrip.empty() || !exercise.empty() || !inspect.empty() || !fileExercise.empty()) {
+        aurora_test::backgroundWindows();
+    }
     if (check && !std::filesystem::is_regular_file(form_path))
         return 1;
     auto original = diskBytes(form_path);

@@ -283,7 +283,7 @@ public:
 
     HRESULT STDMETHODCALLTYPE SetFocus() override {
         if (!hwnd_) return UIA_E_ELEMENTNOTAVAILABLE;
-        if (hwnd_ != nullptr) {
+        if (!(::GetWindowLongPtrW(hwnd_, GWL_EXSTYLE) & WS_EX_NOACTIVATE)) {
             ::SetFocus(hwnd_);
         }
         return S_OK;

@@ -50,7 +50,8 @@ function Test-HistoricalProject([string]$SrcId, [string]$SdkId, [string]$Name, [
     if ($LASTEXITCODE) {throw "build $dir/build.log"}
     Push-Location "$dir/out"
     try {
-        & "./$Name.exe"
+        $windowMode = if ($env:AURORA_TEST_WINDOW_MODE -ceq 'interactive') { 'interactive' } else { 'background' }
+        cmake -E env "AURORA_TEST_WINDOW_MODE=$windowMode" "./$Name.exe"
         if ($LASTEXITCODE) {throw "$tag execution"}
         if ($Name -eq 'consumer_upgrade') {
             $product = & ./version_probe.exe

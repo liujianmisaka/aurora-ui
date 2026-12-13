@@ -19,6 +19,12 @@ constexpr DWORD kDarkModeAttribute = 20;
 constexpr DWORD kDarkModeAttributeLegacy = 19;
 constexpr DWORD kSystemBackdropAttribute = 38;
 
+bool backgroundTestWindow() noexcept {
+    wchar_t mode[32]{};
+    const auto length = ::GetEnvironmentVariableW(L"AURORA_TEST_WINDOW_MODE", mode, 32);
+    return length < 32 && std::wstring_view(mode, length) == L"background";
+}
+
 void applySystemBackdrop(HWND hwnd, WindowBackdrop backdrop) {
     if (hwnd == nullptr || backdrop == WindowBackdrop::None) {
         return;
@@ -72,6 +78,12 @@ Window::Window(WindowOptions options) : impl_(std::make_unique<Impl>()) {
         }
     }
 
+    impl_->background = backgroundTestWindow();
+    if (impl_->background) {
+        ex_style &= ~(WS_EX_APPWINDOW | WS_EX_TOPMOST);
+        ex_style |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+    }
+
     const UINT system_dpi = ::GetDpiForSystem();
     const RECT initial_rect =
         detail::windowRectForClient(impl_->options.size, style, ex_style, system_dpi > 0 ? static_cast<int>(system_dpi) : 96);
@@ -85,6 +97,12 @@ Window::Window(WindowOptions options) : impl_(std::make_unique<Impl>()) {
             std::format("aurora::Window: CreateWindowExW failed: {}", win32ErrorMessage(::GetLastError())));
     }
     impl_->hwnd = hwnd;
+    if (impl_->background) {
+        // Keep native visibility, painting and geometry, without displaying any
+        // pixels. Also enforce non-activation and bottom Z order without DWM.
+        const BOOL cloak = TRUE;
+        (void)::DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
+    }
 
     const UINT window_dpi = ::GetDpiForWindow(hwnd);
     impl_->dpi = window_dpi > 0 ? static_cast<int>(window_dpi) : 96;
@@ -377,14 +395,18 @@ void Window::show() {
         return;
     }
     ensureLayout();
-    const int command = impl_->options.startMaximized ? SW_SHOWMAXIMIZED : SW_SHOW;
-    impl_->options.startMaximized = false;
-    ::ShowWindow(impl_->hwnd, command);
+    const bool maximize = std::exchange(impl_->options.startMaximized, false);
+    if (impl_->background) {
+        ::SetWindowPos(impl_->hwnd, HWND_BOTTOM, 0, 0, 0, 0,
+                       SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+    } else {
+        ::ShowWindow(impl_->hwnd, maximize ? SW_SHOWMAXIMIZED : SW_SHOW);
+    }
     ::UpdateWindow(impl_->hwnd);
     if (impl_->opacity < 1.0f) {
         setOpacity(impl_->opacity);
     }
-    if (impl_->options.frame == WindowFrame::Borderless) {
+    if (!impl_->background && impl_->options.frame == WindowFrame::Borderless) {
         ::SetForegroundWindow(impl_->hwnd);
     }
     impl_->shown = true;
@@ -473,7 +495,7 @@ DialogResult Window::showModal(Window* owner) {
     if (owner != nullptr && owner != this && owner->impl_->hwnd != nullptr) {
         owner_hwnd = owner->impl_->hwnd;
     }
-    if (owner_hwnd == nullptr) {
+    if (owner_hwnd == nullptr && !impl_->background) {
         owner_hwnd = ::GetActiveWindow();
     }
     if (owner_hwnd == nullptr) {
@@ -509,7 +531,9 @@ DialogResult Window::showModal(Window* owner) {
         ::EnableWindow(owner_hwnd, FALSE);
     }
     show();
-    ::SetForegroundWindow(impl_->hwnd);
+    if (!impl_->background) {
+        ::SetForegroundWindow(impl_->hwnd);
+    }
 
     application->pump(true, &impl_->modal_running);
     impl_->modal_running = false;
@@ -517,8 +541,10 @@ DialogResult Window::showModal(Window* owner) {
     impl_->force_close = false;
     if (disable_owner && (!owner_lifetime || !owner_lifetime->expired()) && ::IsWindow(owner_hwnd)) {
         ::EnableWindow(owner_hwnd, TRUE);
-        ::SetActiveWindow(owner_hwnd);
-        ::SetForegroundWindow(owner_hwnd);
+        if (!impl_->background) {
+            ::SetActiveWindow(owner_hwnd);
+            ::SetForegroundWindow(owner_hwnd);
+        }
     }
     return impl_->dialog_result;
 }

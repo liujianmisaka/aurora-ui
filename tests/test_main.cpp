@@ -1,3 +1,4 @@
+#include "../tools/test_windows.inc"
 #include <cstdio>
 
 import std;
@@ -14,6 +15,7 @@ import aurora;
 
 
 int main(int argc, char** argv) {
+    aurora_test::backgroundWindows();
     try {
         aurora::Application application("Aurora UI Tests");
         return aurora::test::run(argc, argv);

@@ -1,3 +1,4 @@
+#include "../../tools/test_windows.inc"
 #include <windows.h>
 import std;
 import aurora;
@@ -40,6 +41,7 @@ struct Host {
 };
 
 int main(int argc, char** argv) {
+    aurora_test::backgroundWindows();
     const auto start = bench::Clock::now();
     ui::Application app("Aurora comparison");
     Host host;

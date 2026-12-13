@@ -1,3 +1,4 @@
+#include "../tools/test_windows.inc"
 #include <windows.h>
 #include <objbase.h>
 #pragma warning(push)
@@ -9,6 +10,8 @@
 
 import std;
 import aurora;
+
+#include "../tools/uia_test_focus.inc"
 
 #include "aurora_test.inc"
 
@@ -149,20 +152,27 @@ TEST_CASE("uia.element_tree_has_child_fragment") {
         }
         ::VariantClear(&class_value);
 
-        IUIAutomationElement* focused = nullptr;
-        const HRESULT focused_result = automation->GetFocusedElement(&focused);
-        CHECK(SUCCEEDED(focused_result));
-        CHECK(focused != nullptr);
-        if (SUCCEEDED(focused_result) && focused != nullptr) {
-            BSTR focused_name = nullptr;
-            if (SUCCEEDED(focused->get_CurrentName(&focused_name)) && focused_name != nullptr) {
-                // The focused element may be the native window or the editor,
-                // depending on whether the host window is active; both are
-                // valid UIA focus targets. Only require a non-empty name.
-                CHECK(!std::wstring(focused_name).empty());
-                ::SysFreeString(focused_name);
+        if (aurora_test::backgroundWindows()) {
+            // A desktop-wide query could return another application's editor.
+            CHECK(window.focusWidget() == &editor);
+            CHECK(editor.hasFocus());
+            CHECK(::GetFocus() != window.nativeHandle());
+        } else {
+            IUIAutomationElement* focused = nullptr;
+            const HRESULT focused_result = automation->GetFocusedElement(&focused);
+            CHECK(SUCCEEDED(focused_result));
+            CHECK(focused != nullptr);
+            if (SUCCEEDED(focused_result) && focused != nullptr) {
+                BSTR focused_name = nullptr;
+                if (SUCCEEDED(focused->get_CurrentName(&focused_name)) && focused_name != nullptr) {
+                    // The focused element may be the native window or the editor,
+                    // depending on whether the host window is active; both are
+                    // valid UIA focus targets. Only require a non-empty name.
+                    CHECK(!std::wstring(focused_name).empty());
+                    ::SysFreeString(focused_name);
+                }
+                focused->Release();
             }
-            focused->Release();
         }
 
         IUIAutomationTreeWalker* walker = nullptr;
@@ -1228,7 +1238,7 @@ TEST_CASE("uia.p27.held_rows_and_cells_cannot_focus_replacements") {
                 ++calls;
                 proxy->setSource(replacement);
             };
-            (void)cell->SetFocus();
+            (void)aurora_test::focusElement(cell);
             table.onFocus = {};
             CHECK_EQ(calls, 1);
             CHECK_EQ(table.currentRow(), -1);
@@ -1239,12 +1249,12 @@ TEST_CASE("uia.p27.held_rows_and_cells_cannot_focus_replacements") {
         CHECK(name(row).empty());
         CHECK(FAILED(action->Select()));
         CHECK_EQ(table.currentRow(), -1);
-        (void)cell->SetFocus();
+        (void)aurora_test::focusElement(cell);
         CHECK_EQ(table.currentRow(), -1);
         IUIAutomationElement* fresh = nullptr;
         REQUIRE(SUCCEEDED(grid->GetItem(1, 1, &fresh)) && fresh);
         CHECK(name(fresh) == ((mode == 0 || mode == 1 || mode == 4) ? L"C1" : L"B1"));
-        (void)fresh->SetFocus();
+        CHECK(SUCCEEDED(aurora_test::focusElement(fresh)));
         CHECK_EQ(table.currentRow(), 1);
         fresh->Release();
         cell->Release();

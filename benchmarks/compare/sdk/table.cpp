@@ -1,5 +1,6 @@
 // Identical external consumer for archived and candidate SDKs. Each run uses
 // one fresh process. The grid comparison remains a separate, unchanged test.
+#include "../../../tools/test_windows.inc"
 #include <windows.h>
 #include <psapi.h>
 #include <cstdio>
@@ -115,6 +116,7 @@ unsigned long long memory() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    aurora_test::backgroundWindows();
     if (argc != 3) return 1;
     const int columns = std::atoi(argv[1]);
     if (columns != 8 && columns != 30) return 1;

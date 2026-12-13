@@ -1,3 +1,4 @@
+#include "../../tools/test_windows.inc"
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -337,6 +338,7 @@ void competing() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    aurora_test::backgroundWindows();
     if (argc < 2) return 2;
     const std::string_view mode = argv[1];
     try {

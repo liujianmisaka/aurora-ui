@@ -18,6 +18,7 @@ export namespace aurora {
 struct Window::Impl {
     WindowOptions options;
     HWND hwnd = nullptr;
+    bool background = false;
     bool shown = false;
     bool active = false;
     bool registered = false;

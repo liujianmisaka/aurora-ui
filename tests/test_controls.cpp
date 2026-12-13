@@ -1,3 +1,4 @@
+#include "../tools/test_windows.inc"
 #include <cstdio>
 
 import std;
@@ -1322,7 +1323,9 @@ TEST_CASE("controls.tray_icon") {
     const bool shown = tray.show("Aurora P5");
     if (shown) {
         CHECK(tray.isVisible());
-        (void)tray.showNotification("Aurora", "Tray icon test");
+        if (!aurora_test::backgroundWindows()) {
+            (void)tray.showNotification("Aurora", "Tray icon test");
+        }
     }
     tray.hide();
     CHECK(!tray.isVisible());

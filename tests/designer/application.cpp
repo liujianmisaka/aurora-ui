@@ -1,10 +1,12 @@
 // Run the nested fixture as an ordinary application, without editor code,
 // schema proxies, or preview data. The expected dimensions come from the test.
+#include "../../tools/test_windows.inc"
 #include <cstdio>
 import std;
 import aurora;
 
 int main(int argc, char** argv) {
+    aurora_test::backgroundWindows();
     if (argc != 4)
         return 1;
     aurora::Application app("Layout reference");

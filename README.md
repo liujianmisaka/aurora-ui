@@ -257,6 +257,19 @@ int main() {
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1
 ```
 
+### 后台运行测试
+
+CTest、`aurora_tests.exe`、事件循环和压力测试、性能基准、设计器自动化与 UIA 审计默认在后台运行。
+普通应用和手动启动的设计器仍正常显示。测试入口只设置本进程及子进程的 `AURORA_TEST_WINDOW_MODE`，无需修改系统环境变量。
+
+- 压力测试和文本点击基准使用隐藏窗口。需要真实绘制、弹窗或模态循环的测试保留原生窗口，使用 DWM 隐藏，同时禁止置顶、激活和任务栏按钮。若 DWM 无法隐藏窗口，窗口仍会在底层显示。
+- 模拟输入保留控件焦点与拖动逻辑，不申请系统键盘焦点和鼠标捕获。后台 UIA 遍历检查当前窗口的控件焦点。检查桌面焦点时可用交互模式，读屏器人工检查仍用 `uia_audit.exe --interactive`。
+- 需要看窗口时可单次运行以下命令。`cmake -E env` 只改变这次命令的环境。已经编译好的旧版 SDK 和外部程序不识别此选项。
+
+```powershell
+cmake -E env AURORA_TEST_WINDOW_MODE=interactive ctest --preset msvc -R "^aurora_events_modal$"
+```
+
 ### 在自己的项目中使用
 
 已有交付物时，按[独立工具包说明](templates/README.md)解压同批次的 `aurora-ui-0.8.0-win64.zip` 和 `aurora-tools-0.8.0-win64.zip`。工具包包含最小窗口、监控、设置与共享控件源码。旧项目迁移时，先阅读[版本选择与回退](docs/07-ABI与发布.md)。

@@ -30,10 +30,11 @@ Write-Host "Export scan passed, WebView2 SDK enabled: $enabled"
 $toolchain = "$work/msvc-toolchain.cmake"
 Copy-Item -LiteralPath "$source/cmake/msvc-toolchain.cmake" -Destination $toolchain
 # Use an empty NuGet location without changing any user settings.
-$vars = @("USERPROFILE","NUGET_PACKAGES","WEBVIEW2_BROWSER_EXECUTABLE_FOLDER","WEBVIEW2_USER_DATA_FOLDER")
+$vars = @("AURORA_TEST_WINDOW_MODE","USERPROFILE","NUGET_PACKAGES","WEBVIEW2_BROWSER_EXECUTABLE_FOLDER","WEBVIEW2_USER_DATA_FOLDER")
 $saved = @{}
 foreach ($name in $vars) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 try {
+    if ($env:AURORA_TEST_WINDOW_MODE -cne 'interactive') { $env:AURORA_TEST_WINDOW_MODE = 'background' }
     $env:USERPROFILE = "$work/profile"
     $env:NUGET_PACKAGES = "$work/profile/.nuget/packages"
     New-Item -ItemType Directory -Path $env:NUGET_PACKAGES | Out-Null

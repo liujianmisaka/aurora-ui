@@ -1,3 +1,4 @@
+#include "../../tools/test_windows.inc"
 #include <cstdio>
 #include <cstring>
 
@@ -28,6 +29,7 @@ ui::Size makeSize(float width, float height) {
 }
 
 int run(bool quick) {
+    const bool background = aurora_test::backgroundWindows();
     ui::Application app("Aurora UI stress");
     const int iterations = quick ? 12 : 60;
     for (int iteration = 0; iteration < iterations; ++iteration) {
@@ -69,16 +71,16 @@ int run(bool quick) {
             widget->setGeometry(ui::Rect{x, y, 46.0f, 30.0f});
             widgets.push_back(widget);
         }
-        window.show();
+        if (!background) window.show();
         for (int frame = 0; frame < 4; ++frame) {
             for (ui::Widget* widget : widgets) {
                 widget->setSize({48.0f, 30.0f});
             }
-            (void)window.renderToImage(1.0f);
+            if (window.renderToImage(1.0f).isNull()) return 1;
             window.dispatchMouseMove({32.0f, 32.0f}, ui::Modifier::None);
         }
         window.setSize({720.0f, 540.0f});
-        (void)window.renderToImage(1.5f);
+        if (window.renderToImage(1.5f).isNull()) return 1;
         window.close();
     }
     return 0;
