@@ -1259,3 +1259,55 @@ TEST_CASE("uia.p27.held_rows_and_cells_cannot_focus_replacements") {
     root->Release();
     client->Release();
 }
+
+TEST_CASE("uia.p28.retired_button_invalidates_previous_reference") {
+    IUIAutomation* client = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_CUIAutomation, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&client)))) {
+        SKIP_TEST("UI Automation unavailable");
+    }
+    ui::Window window(makeOptions());
+    auto& button = window.content().emplaceChild<ui::Button>("Retire");
+    button.setName("retiring");
+    button.setGeometry({5, 5, 120, 36});
+    button.setFocus();
+    IUIAutomationElement* root = nullptr;
+    REQUIRE(SUCCEEDED(client->ElementFromHandle(static_cast<HWND>(window.nativeHandle()), &root)) && root);
+    auto* element = findByName(client, root, L"retiring");
+    REQUIRE(element);
+    IUIAutomationInvokePattern* action = nullptr;
+    REQUIRE(SUCCEEDED(element->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&action))) && action);
+    int calls = 0;
+    button.clicked.connect([&] {
+        ++calls;
+        button.deleteLater();
+    });
+    window.dispatchKeyPress(ui::Key::Enter);
+    CHECK_EQ(calls, 1);
+    CHECK_EQ(window.content().childCount(), 1);
+    (void)ui::Application::instance()->processEvents();
+    CHECK(!window.focusWidget());
+    CHECK_EQ(window.content().childCount(), 0);
+    auto& replacement = window.content().emplaceChild<ui::Button>("Retire");
+    replacement.setGeometry({5, 5, 120, 36});
+    replacement.setName("retiring");
+    replacement.clicked.connect([&] { ++calls; });
+    BSTR name = nullptr;
+    const auto result = element->get_CurrentName(&name);
+    ::SysFreeString(name);
+    CHECK(result == UIA_E_ELEMENTNOTAVAILABLE);
+    CHECK(action->Invoke() == UIA_E_ELEMENTNOTAVAILABLE);
+    CHECK_EQ(calls, 1);
+    auto* fresh = findByName(client, root, L"retiring");
+    REQUIRE(fresh);
+    IUIAutomationInvokePattern* renewed = nullptr;
+    REQUIRE(SUCCEEDED(fresh->GetCurrentPatternAs(UIA_InvokePatternId, IID_PPV_ARGS(&renewed))) && renewed);
+    CHECK(SUCCEEDED(renewed->Invoke()));
+    CHECK_EQ(calls, 2);
+    renewed->Release();
+    fresh->Release();
+    action->Release();
+    element->Release();
+    root->Release();
+    client->Release();
+}

@@ -9,7 +9,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     enable_testing()
 endif()
 
-add_executable(aurora_events main.cpp)
+add_executable(aurora_events main.cpp widgets.cpp pump.cpp editors.cpp stress.cpp)
 target_link_libraries(aurora_events PRIVATE Aurora::aurora)
 if(COMMAND aurora_apply_default_flags)
     aurora_apply_default_flags(aurora_events)
@@ -25,7 +25,11 @@ foreach(scenario IN ITEMS
     signal timer native injection key outer-signal
     saturated repost shutdown
     property tree stale-tree stale-property stale-table
+    worker worker-removed
 )
     add_test(NAME aurora_events_${scenario} COMMAND aurora_events ${scenario})
     set_tests_properties(aurora_events_${scenario} PROPERTIES LABELS "events" TIMEOUT 30)
 endforeach()
+
+add_test(NAME aurora_events_stress COMMAND aurora_events stress 2801)
+set_tests_properties(aurora_events_stress PROPERTIES LABELS "events" TIMEOUT 120)
