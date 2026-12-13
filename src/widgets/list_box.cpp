@@ -14,13 +14,29 @@ constexpr float kMinimumThumbLength = 24.0f;
 }  // namespace
 
 ListBox::ListBox() : Widget("ListBox") {
+    currentChanged.connect([this](int index) { currentIndexChanged.emit(index); });
     setFocusPolicy(FocusPolicy::StrongFocus);
     setCursor(CursorShape::Arrow);
 }
 
 ListBox::~ListBox() = default;
 
+int ListBox::indexOfValue(std::string_view value) const noexcept {
+    if (value.empty()) return -1;
+    const auto found = std::ranges::find(values_, value);
+    return found == values_.end() ? -1 : static_cast<int>(found - values_.begin());
+}
+
+std::string ListBox::currentValue() const {
+    return current_index_ < 0 ? std::string{} : values_[current_index_];
+}
+
 void ListBox::addItem(std::string item) {
+    addChoice(item, item);
+}
+
+void ListBox::addChoice(std::string value, std::string item) {
+    values_.push_back(std::move(value));
     items_.push_back(std::move(item));
     invalidateLayout();
     update();
@@ -28,18 +44,20 @@ void ListBox::addItem(std::string item) {
 
 void ListBox::insertItem(int index, std::string item) {
     const int bounded = std::clamp(index, 0, static_cast<int>(items_.size()));
+    values_.insert(values_.begin() + bounded, item);
     items_.insert(items_.begin() + bounded, std::move(item));
-    if (current_index_ >= bounded) {
-        ++current_index_;
-    }
+    const bool moved = current_index_ >= bounded;
+    if (moved) ++current_index_;
     invalidateLayout();
     update();
+    if (moved) currentIndexChanged.emit(current_index_);
 }
 
 bool ListBox::removeItem(int index) {
     if (index < 0 || index >= static_cast<int>(items_.size())) {
         return false;
     }
+    values_.erase(values_.begin() + index);
     items_.erase(items_.begin() + index);
     if (current_index_ == index) {
         current_index_ = -1;
@@ -49,16 +67,17 @@ bool ListBox::removeItem(int index) {
         currentChanged.emit(current_index_);
         return true;
     }
-    if (current_index_ > index) {
-        --current_index_;
-    }
+    const bool moved = current_index_ > index;
+    if (moved) --current_index_;
     clampScrollOffset();
     invalidateLayout();
     update();
+    if (moved) currentIndexChanged.emit(current_index_);
     return true;
 }
 
 void ListBox::clearItems() {
+    values_.clear();
     items_.clear();
     scroll_offset_ = 0.0f;
     hover_index_ = -1;

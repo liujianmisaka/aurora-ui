@@ -29,6 +29,9 @@ public:
     ~ListBox() override;
 
     void addItem(std::string item);
+    void addChoice(std::string value, std::string label);
+    [[nodiscard]] int indexOfValue(std::string_view value) const noexcept;
+    [[nodiscard]] std::string currentValue() const;
     void insertItem(int index, std::string item);
     bool removeItem(int index);
     void clearItems();
@@ -49,6 +52,8 @@ public:
     [[nodiscard]] Rect itemRect(int index) const;
 
     Signal<void(int)> currentChanged;
+    // Also reports index shifts when the same selected item moves.
+    Signal<void(int)> currentIndexChanged;
     // Emitted on a left click that selects a row (single click commit).
     Signal<void(int)> itemClicked;
     Signal<void(int)> itemActivated;
@@ -82,7 +87,7 @@ private:
     void ensureVisible(int index);
     void clampScrollOffset();
 
-    std::vector<std::string> items_;
+    std::vector<std::string> items_, values_;
     int current_index_ = -1;
     int hover_index_ = -1;
     int pressed_row_ = -1;
@@ -154,6 +159,9 @@ public:
     ~ComboBox() override;
 
     void addItem(std::string item);
+    void addChoice(std::string value, std::string label);
+    [[nodiscard]] int indexOfValue(std::string_view value) const noexcept;
+    [[nodiscard]] std::string currentValue() const;
     void clearItems();
     [[nodiscard]] int count() const noexcept;
     [[nodiscard]] int currentIndex() const noexcept { return current_index_; }
@@ -186,7 +194,7 @@ private:
     void moveCurrent(int delta);
     void commitFromPopup(int index);
 
-    std::vector<std::string> items_;
+    std::vector<std::string> items_, values_;
     int current_index_ = -1;
     std::string placeholder_;
     std::unique_ptr<Window> popup_;

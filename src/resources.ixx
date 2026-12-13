@@ -64,6 +64,15 @@ struct UiDiagnostic {
 enum class UiAttributeKind { Text, Number, Boolean, NumberList, Command, Layout, Spacing, Columns, Index, Dock };
 using UiBindings = std::unordered_map<std::string, std::string>;
 
+enum class UiBindingMode { Static, Read, WriteBack, Unknown };
+
+// Each collection has a fixed field order shared by the tools and runtime.
+using UiRows = std::vector<std::vector<std::string>>;
+[[nodiscard]] std::vector<std::string> uiCollectionFields(std::string_view property);
+[[nodiscard]] Result<UiRows> parseUiRows(std::string_view property, std::string_view text);
+[[nodiscard]] std::string serializeUiRows(const UiRows& rows);
+[[nodiscard]] Status validateForm(const UiNode& root);
+
 // A live property supplies a setter and, for editable controls, an observer.
 // Validators must be side-effect free. Setters receive only validated values.
 struct UiPropertyBinding {
@@ -100,6 +109,26 @@ private:
     std::vector<std::shared_ptr<Target>> targets_;
     std::shared_ptr<UndoStack> history_;
     std::unordered_set<std::string> updating_;
+};
+
+// A form owns a private draft. Only a successful writer advances the baseline.
+class FormSession {
+public:
+    using Writer = std::function<Status(const UiBindings&)>;
+    using Rule = std::function<Status(const UiBindings&)>;
+    explicit FormSession(UiBindings initial);
+    [[nodiscard]] const std::shared_ptr<UiBindingContext>& fields() const noexcept { return fields_; }
+    [[nodiscard]] bool dirty() const { return fields_->values() != baseline_; }
+    [[nodiscard]] const std::string& invalidControl() const noexcept { return invalid_; }
+    void addRule(std::string control, Rule rule);
+    Status apply(const UiNode& form, const Writer& save);
+    Status reset();
+private:
+    UiBindings baseline_;
+    std::shared_ptr<UiBindingContext> fields_;
+    std::vector<std::pair<std::string, Rule>> rules_;
+    std::string invalid_;
+    bool applying_ = false;
 };
 
 // Inclusive finite limits for a custom numeric attribute.
@@ -142,6 +171,7 @@ public:
     [[nodiscard]] Result<std::unique_ptr<Widget>> buildLive(
         const UiNode& node, const std::shared_ptr<UiBindingContext>& context) const;
     [[nodiscard]] std::vector<std::string> nodeTypes() const;
+    [[nodiscard]] UiBindingMode bindingMode(std::string_view type, std::string_view key) const;
     [[nodiscard]] Attributes attributes(std::string_view type) const;
     [[nodiscard]] Status validateAttribute(std::string_view type, std::string_view key,
                                             std::string_view value) const;
@@ -159,6 +189,9 @@ private:
         std::map<std::string, EventBinder, std::less<>> events;
     };
     void installControls();
+    static Status configureCollection(Widget& widget, const UiNode& node,
+                                      const std::shared_ptr<CommandRouter>& commands);
+    std::set<std::string, std::less<>> proxies_;
     void installBindings();
     Result<std::unique_ptr<Widget>> buildNode(const UiNode& node, const UiBindings& values,
                                               UiBindingContext* context, const std::shared_ptr<CommandRouter>& commands) const;

@@ -171,6 +171,7 @@ void Window::requestFocusTraversal(bool backwards) {
             chain.push_back(&widget);
         }
     });
+    std::ranges::stable_sort(chain, {}, &Widget::tabIndex);
     if (chain.empty()) {
         return;
     }

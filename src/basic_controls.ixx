@@ -219,7 +219,9 @@ public:
     ~RadioButton() override = default;
 
     [[nodiscard]] bool isChecked() const noexcept { return checked_; }
-    // setChecked(true) unchecks every sibling RadioButton under the same parent;
+    void setGroup(std::string group) { group_ = std::move(group); }
+    [[nodiscard]] const std::string& group() const noexcept { return group_; }
+    // setChecked(true) unchecks siblings in this group;
     // those siblings emit toggled(false).
     void setChecked(bool checked);
 
@@ -239,6 +241,7 @@ protected:
 private:
     void activate();
 
+    std::string group_;
     std::string text_;
     bool checked_ = false;
 };

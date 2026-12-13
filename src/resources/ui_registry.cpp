@@ -5,6 +5,7 @@ import std;
 import :ui_syntax;
 
 namespace aurora {
+void installFormShortcuts(const UiNode&, CommandRouter&);
 namespace {
 
 std::string trim(std::string_view text) {
@@ -41,7 +42,7 @@ const UiRegistry::Attributes& commonAttributes() {
     static const UiRegistry::Attributes attrs{
         {"name", Kind::Text}, {"title", Kind::Text}, {"x", Kind::Number}, {"y", Kind::Number},
         {"width", Kind::Number}, {"height", Kind::Number}, {"visible", Kind::Boolean},
-        {"enabled", Kind::Boolean}, {"stretch", Kind::Index}, {"dock", Kind::Dock}};
+        {"enabled", Kind::Boolean}, {"stretch", Kind::Index}, {"tabIndex", Kind::Index}, {"dock", Kind::Dock}};
     return attrs;
 }
 
@@ -64,7 +65,7 @@ Status validate(Kind kind, std::string_view key, std::string_view value) {
         int n = 0;
         const auto parsed = std::from_chars(value.data(), value.data() + value.size(), n);
         if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() ||
-            n < (kind == Kind::Columns ? 1 : 0) || n > 65535)
+            n < (kind == Kind::Columns ? 1 : key == "current" ? -1 : 0) || n > 65535)
             return std::unexpected(Error::make(ErrorCode::InvalidFormat, "invalid integer: " + std::string(key)));
     }
     if ((kind == Kind::Spacing && (!numeric(value) || std::strtod(std::string(value).c_str(), nullptr) < 0)) ||
@@ -109,10 +110,11 @@ UiRegistry::UiRegistry() {
             const auto text = node.attribute("text");
             return std::make_unique<Label>(text);
         }).value();
-    registerType("button", {{"text", Kind::Text}, {"variant", Kind::Text}},
+    registerType("button", {{"text", Kind::Text}, {"variant", Kind::Text}, {"default", Kind::Boolean}},
         [](const UiNode& node) {
             const auto text = node.attribute("text");
             auto button = std::make_unique<Button>(text);
+            button->setDefault(node.attribute("default") == "true");
             if (node.has("variant")) {
                 const auto variant = node.attribute("variant");
                 button->setVariant(variant == "primary" ? ButtonVariant::Primary
@@ -128,22 +130,33 @@ UiRegistry::UiRegistry() {
             check->setChecked(node.attribute("checked") == "true");
             return check;
         }).value();
-    registerType("textbox", {{"text", Kind::Text}, {"placeholder", Kind::Text}},
+    registerType("textbox", {{"text", Kind::Text}, {"placeholder", Kind::Text},
+        {"readOnly", Kind::Boolean}, {"password", Kind::Boolean}, {"maxLength", Kind::Index},
+        {"required", Kind::Boolean}, {"minLength", Kind::Index}, {"minimum", Kind::Number}, {"maximum", Kind::Number}},
         [](const UiNode& node) {
             const auto text = node.attribute("text");
             auto box = std::make_unique<TextBox>();
             box->setPlaceholder(node.attribute("placeholder"));
+            box->setReadOnly(node.attribute("readOnly") == "true");
+            box->setPassword(node.attribute("password") == "true");
+            box->setMaxLength(std::stoi(node.attribute("maxLength", "0")));
+            if (box->maxLength() && utf8ToWide(text).size() > static_cast<size_t>(box->maxLength()))
+                throw std::invalid_argument("text exceeds maxLength");
             box->setText(text);
             return box;
         }).value();
-    registerType("textarea", {{"text", Kind::Text}},
+    registerType("textarea", {{"text", Kind::Text}, {"placeholder", Kind::Text}, {"readOnly", Kind::Boolean}},
         [](const UiNode& node) {
             const auto text = node.attribute("text");
-            return std::make_unique<TextArea>(text);
+            auto area = std::make_unique<TextArea>(text);
+            area->setReadOnly(node.attribute("readOnly") == "true");
+            area->setPlaceholder(node.attribute("placeholder"));
+            return area;
         }).value();
-    registerType("slider", {{"min", Kind::Number}, {"max", Kind::Number}, {"value", Kind::Number}},
+    registerType("slider", {{"min", Kind::Number}, {"max", Kind::Number}, {"step", Kind::Number}, {"value", Kind::Number}},
         [](const UiNode& node) {
             auto slider = std::make_unique<Slider>();
+            if (node.has("step")) slider->setStep(std::stof(node.attribute("step")));
             if (node.has("min") || node.has("max")) {
                 slider->setRange(std::stof(node.attribute("min", "0")),
                                  std::stof(node.attribute("max", "100")));
@@ -153,9 +166,10 @@ UiRegistry::UiRegistry() {
             }
             return slider;
         }).value();
-    registerType("progress", {{"value", Kind::Number}},
+    registerType("progress", {{"value", Kind::Number}, {"showText", Kind::Boolean}},
         [](const UiNode& node) {
             auto progress = std::make_unique<ProgressBar>();
+            if (node.has("showText")) progress->setShowText(node.attribute("showText") == "true");
             if (node.has("value")) {
                 progress->setValue(std::stof(node.attribute("value")));
             }
@@ -194,6 +208,8 @@ UiRegistry::UiRegistry() {
             label->appendRun(TextRun{.text = text});
             return label;
         }).value();
+    setNumberRange("progress", "value", {0,1}).value();
+    setNumberRange("slider", "step", {0,std::numeric_limits<float>::max()}).value();
     installBindings();
     registerEvent("button", "onClick", [](Widget& widget, auto commands, std::string id) {
         bindCommand(static_cast<Button&>(widget), std::move(commands), std::move(id));
@@ -214,6 +230,8 @@ UiRegistry::UiRegistry() {
     event("scrollbar", &ScrollBar::valueChanged);
     event("combobox", &ComboBox::currentChanged);
     event("listbox", &ListBox::currentChanged);
+    event("tableview", &TableView::rowActivated, "onActivate");
+    event("listbox", &ListBox::itemActivated, "onActivate");
     event("tableview", &TableView::currentChanged);
     event("treeview", &TreeView::currentChanged);
     event("tabview", &TabView::currentChanged);
@@ -258,6 +276,16 @@ Status UiRegistry::setNumberRange(std::string_view type, std::string property, U
         !it->second.ranges.emplace(property, range).second)
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid or duplicate range: " + property));
     return {};
+}
+
+UiBindingMode UiRegistry::bindingMode(std::string_view type, std::string_view key) const {
+    auto it = entries_.find(type);
+    if (it == entries_.end() || !it->second.attributes.contains(key)) return UiBindingMode::Unknown;
+    if (key == "enabled" || key == "visible") return UiBindingMode::Read;
+    auto field = it->second.bindings.find(key);
+    if (field != it->second.bindings.end())
+        return field->second.observe ? UiBindingMode::WriteBack : UiBindingMode::Read;
+    return proxies_.contains(type) ? UiBindingMode::Unknown : UiBindingMode::Static;
 }
 
 UiRegistry::Attributes UiRegistry::attributes(std::string_view type) const {
@@ -309,7 +337,10 @@ Result<std::unique_ptr<Widget>> UiRegistry::build(const UiNode& node, const UiBi
 
 Result<std::unique_ptr<Widget>> UiRegistry::build(
     const UiNode& node, const UiBindings& bindings, std::shared_ptr<CommandRouter> commands) const {
-    return buildNode(node, bindings, nullptr, commands);
+    if (auto valid = validateForm(node); !valid) return std::unexpected(valid.error());
+    auto result = buildNode(node, bindings, nullptr, commands);
+    if (result && commands) installFormShortcuts(node, *commands);
+    return result;
 }
 
 Result<std::unique_ptr<Widget>> UiRegistry::buildLive(
@@ -321,8 +352,11 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildLive(
     const UiNode& node, const std::shared_ptr<UiBindingContext>& context,
     std::shared_ptr<CommandRouter> commands) const {
     if (!context) return std::unexpected(Error::make(ErrorCode::InvalidArgument, "missing binding context"));
+    if (auto valid = validateForm(node); !valid) return std::unexpected(valid.error());
     auto owner = context;
-    return buildNode(node, owner->values(), owner.get(), commands);
+    auto result = buildNode(node, owner->values(), owner.get(), commands);
+    if (result && commands) installFormShortcuts(node, *commands);
+    return result;
 }
 
 Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
@@ -371,39 +405,9 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
     if (!applyGeometry(*widget, resolved, error)) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, std::move(error)));
     }
+    if (resolved.has("tabIndex")) widget->setTabIndex(std::stoi(resolved.attribute("tabIndex")));
     if (resolved.has("stretch")) widget->setLayoutStretch(std::stoi(resolved.attribute("stretch")));
-    if (context) {
-        for (const auto& [name, expression] : node.attributes) {
-            if (!detail::isBinding(expression)) continue;
-            UiPropertyBinding binding;
-            if (const auto prop = entry->second.bindings.find(name); prop != entry->second.bindings.end()) {
-                binding = prop->second;
-                // The context may outlive the registry. Capture limits by value.
-                auto limit = entry->second.ranges.find(name);
-                if (limit != entry->second.ranges.end()) {
-                    binding.validate = [range = limit->second, name, check = std::move(binding.validate)]
-                        (const Widget& w, std::string_view v) -> Status {
-                        if (auto ok = range.validate(name, v); !ok) return ok;
-                        return check(w, v);
-                    };
-                }
-            } else if (name == "enabled" || name == "visible") {
-                binding.write = [name](Widget& w, const std::string& v) {
-                    if (name == "enabled") w.setEnabled(v == "true");
-                    else w.setVisible(v == "true");
-                };
-                binding.validate = [name](const Widget&, std::string_view v) {
-                    return validate(Kind::Boolean, name, v);
-                };
-            } else {
-                return std::unexpected(Error::make(ErrorCode::InvalidArgument,
-                                                   "unsupported live property: " + node.type + "." + name));
-            }
-            if (expression.front() == '$') binding.observe = {};
-            auto ok = context->attach(*widget, expression.substr(2, expression.size() - 3), std::move(binding));
-            if (!ok) return std::unexpected(ok.error());
-        }
-    }
+    if (auto ok = configureCollection(*widget, resolved, commands); !ok) return std::unexpected(ok.error());
     for (const UiNode& child : node.children) {
         Result<std::unique_ptr<Widget>> child_widget = buildNode(child, bindings, context, commands);
         if (!child_widget.has_value()) {
@@ -429,6 +433,47 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
                 : side == "right" ? DockSide::Right : side == "bottom" ? DockSide::Bottom : DockSide::Fill);
         } else {
             widget->addChild(std::move(*child_widget));
+        }
+    }
+    if (node.type == "tabview" && resolved.has("current")) {
+        auto& tabs = static_cast<TabView&>(*widget);
+        const int index = std::stoi(resolved.attribute("current"));
+        if (index >= tabs.tabCount())
+            return std::unexpected(Error::make(ErrorCode::InvalidArgument, "tab index out of range"));
+        tabs.setCurrentIndex(index);
+    }
+    if (context) {
+        for (const auto& [name, expression] : node.attributes) {
+            if (!detail::isBinding(expression)) continue;
+            UiPropertyBinding binding;
+            if (const auto prop = entry->second.bindings.find(name); prop != entry->second.bindings.end()) {
+                binding = prop->second;
+                // The context may outlive the registry. Capture limits by value.
+                auto limit = entry->second.ranges.find(name);
+                if (limit != entry->second.ranges.end()) {
+                    binding.validate = [range = limit->second, name, check = std::move(binding.validate)]
+                        (const Widget& w, std::string_view v) -> Status {
+                        if (auto ok = range.validate(name, v); !ok) return ok;
+                        return check(w, v);
+                    };
+                }
+            } else if (name == "enabled" || name == "visible") {
+                binding.write = [name](Widget& w, const std::string& v) {
+                    if (name == "enabled") w.setEnabled(v == "true");
+                    else w.setVisible(v == "true");
+                };
+                binding.validate = [name](const Widget&, std::string_view v) {
+                    return validate(Kind::Boolean, name, v);
+                };
+            } else if (proxies_.contains(node.type)) {
+                continue; // Metadata-only preview. No real factory or observer.
+            } else {
+                return std::unexpected(Error::make(ErrorCode::InvalidArgument,
+                                                   "unsupported live property: " + node.type + "." + name));
+            }
+            if (expression.front() == '$') binding.observe = {};
+            auto ok = context->attach(*widget, expression.substr(2, expression.size() - 3), std::move(binding));
+            if (!ok) return std::unexpected(ok.error());
         }
     }
     if (commands) {

@@ -10,6 +10,7 @@ namespace {
 
 #include "surface.inc"
 #include "canvas.inc"
+#include "collection_editor.inc"
 
 class PaletteButton final : public aurora::Button {
 public:
@@ -141,7 +142,7 @@ int runSelfTest() {
 
 int run(int argc, char** argv) {
     auto registry = std::make_shared<aurora::UiRegistry>(aurora::desktopRegistry());
-    bool check = false, verify = false;
+    bool check = false, verify = false, verifyForms = false;
     std::filesystem::path roundtrip, exercise, inspect, fileExercise;
     Size workspace{1040, 760};
     std::filesystem::path form_path = "designer-form.aurora.ui";
@@ -159,6 +160,8 @@ int run(int argc, char** argv) {
             workspace = {std::stof(size), std::stof(size.substr(size.find('x') + 1))};
         } else if (argument == "--exercise-documents" && index + 1 < argc) {
             fileExercise = argv[++index];
+        } else if (argument == "--exercise-forms") {
+            verifyForms = true;
         } else if (argument == "--verify-interactions") {
             verify = true;
         } else if (argument == "--check") {
@@ -172,7 +175,7 @@ int run(int argc, char** argv) {
         }
     }
 
-    if (check || !roundtrip.empty() || !exercise.empty() || !inspect.empty() || !fileExercise.empty()) {
+    if (verifyForms || check || !roundtrip.empty() || !exercise.empty() || !inspect.empty() || !fileExercise.empty()) {
         aurora_test::backgroundWindows();
     }
     if (check && !std::filesystem::is_regular_file(form_path))
@@ -205,6 +208,9 @@ int run(int argc, char** argv) {
 #include "outline.inc"
 #include "file_actions.inc"
 #include "commands.inc"
+    if (verifyForms) {
+#include "exercise_forms.inc"
+    }
 
     if (!fileExercise.empty()) {
 #include "exercise_documents.inc"

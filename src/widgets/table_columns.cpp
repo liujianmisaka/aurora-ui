@@ -5,6 +5,39 @@ import std;
 
 namespace aurora {
 
+Status TableView::setColumnSpecs(std::vector<TableColumnSpec> columns) {
+    std::set<std::string> unique;
+    for (auto& spec : columns)
+        if (spec.key.empty() || !unique.insert(spec.key).second || !std::isfinite(spec.width) || spec.width <= 0)
+            return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid or duplicate column: " + spec.key));
+    if (model_) return std::unexpected(Error::make(ErrorCode::InvalidArgument, "define columns before the model"));
+    specs_ = std::move(columns);
+    return {};
+}
+
+Status TableView::setMappedModel(std::shared_ptr<TableModel> model, std::span<const std::string> keys) {
+    if (!model || !std::cmp_equal(model->columnCount(), keys.size()) || keys.size() != specs_.size())
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "column count mismatch"));
+    std::vector<TableColumnSpec> mapped(keys.size());
+    std::vector<int> order;
+    std::vector<float> widths(keys.size());
+    for (const auto& spec : specs_) {
+        const auto pos = std::ranges::find(keys, spec.key);
+        if (pos == keys.end())
+            return std::unexpected(Error::make(ErrorCode::NotFound, "missing field: " + spec.key));
+        const int index = static_cast<int>(pos - keys.begin());
+        mapped[index] = spec;
+        widths[index] = spec.width;
+        order.push_back(index);
+    }
+    mapped_ = std::move(mapped);
+    column_order_ = std::move(order);
+    column_widths_ = std::move(widths);
+    bindModels(model, asItemModel(model));
+    columnsChanged();
+    return {};
+}
+
 float TableView::columnWidthFor(int column) const {
     const Rect area = rect();
     const int columns = model_ != nullptr ? std::max(1, model_->columnCount()) : 1;

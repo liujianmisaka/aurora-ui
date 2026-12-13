@@ -39,7 +39,7 @@ void RadioButton::setChecked(bool checked) {
         std::vector<RadioButton*> siblings;
         siblings.reserve(parent()->childCount());
         for (Widget* sibling : parent()->children()) {
-            if (auto* other = dynamic_cast<RadioButton*>(sibling); other != nullptr && other != this) {
+            if (auto* other = dynamic_cast<RadioButton*>(sibling); other != nullptr && other != this && other->group_ == group_) {
                 siblings.push_back(other);
             }
         }

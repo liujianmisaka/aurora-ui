@@ -65,16 +65,27 @@ std::vector<UiDiagnostic> UiRegistry::diagnostics(std::string_view source) const
                 result.push_back({line_number, static_cast<int>(indent) + 1, "warning",
                                   "unknown attribute: " + std::string(key)});
             }
+            // Local extensions can support snapshot substitution before a live observer is registered.
+            if (detail::isBinding(value) && defaults().entries_.contains(type)) {
+                const auto mode = bindingMode(type, key);
+                if (mode == UiBindingMode::Static || (mode == UiBindingMode::Read && value.front() == '@')) {
+                    result.push_back({line_number, static_cast<int>(indent) + 1, "warning",
+                        (mode == UiBindingMode::Static ? "no live binding: " : "no write-back: ") +
+                        std::string(type) + "." + std::string(key)});
+                }
+            }
             if (auto valid = validateAttribute(type, key, value); !valid) {
                 result.push_back({line_number, static_cast<int>(indent) + 1, "error", valid.error().message});
             }
         }
         previous_depth = depth;
     }
-    if (result.empty()) {
+    if (std::ranges::none_of(result, [](const auto& item) { return item.severity == "error"; })) {
         const Result<UiResource> parsed = UiResource::parse(source);
         if (!parsed) {
             result.push_back({1, 1, "error", parsed.error().message});
+        } else if (auto ok = validateForm(parsed->root()); !ok) {
+            result.push_back({1, 1, "error", ok.error().message});
         }
     }
     return result;

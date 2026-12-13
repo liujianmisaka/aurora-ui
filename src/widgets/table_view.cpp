@@ -19,10 +19,26 @@ TableView::TableView() : Widget("TableView") {
 TableView::~TableView() = default;
 
 void TableView::setModel(std::shared_ptr<TableModel> model) {
+    if (!specs_.empty()) {
+        std::vector<std::string> keys;
+        for (const auto& spec : specs_) keys.push_back(spec.key);
+        if (model && model->columnCount() == static_cast<int>(keys.size())) {
+            (void)setMappedModel(std::move(model), keys);
+            return;
+        }
+        mapped_.clear();
+        column_widths_.clear();
+        column_order_.clear();
+    }
     bindModels(model, asItemModel(model));
 }
 
 void TableView::setModel(std::shared_ptr<ItemModel> model) {
+    if (!specs_.empty()) {
+        mapped_.clear();
+        column_widths_.clear();
+        column_order_.clear();
+    }
     bindModels(asTableModel(model), model);
 }
 
@@ -305,13 +321,15 @@ void TableView::paintEvent(PaintEvent& event) {
                 painter.save();
                 painter.clipRect(slot.band);
             }
-            std::string title = model_->headerText(column);
+            std::string title = std::cmp_less(column, mapped_.size()) ? mapped_[column].title : model_->headerText(column);
             if (sorting_enabled_ && sort_column_ == column) {
                 title += sort_ascending_ ? "  ↑" : "  ↓";
             }
             painter.drawText(cell.deflated(Insets::all(kCellPadding)), title,
                              current_theme.fonts.bodyStrong, current_theme.palette.textSecondary,
-                             TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
+                             TextAlignment{std::cmp_less(column, mapped_.size()) ? mapped_[column].alignment
+                                                                                    : TextHAlign::Left,
+                                                   TextVAlign::Middle}, false, true);
             if (visual_index + 1 < visible_columns.size()) {
                 painter.drawLine({cell.right() - 0.5f, area.y + 6.0f},
                                  {cell.right() - 0.5f, header.bottom() - 6.0f},
@@ -365,7 +383,9 @@ void TableView::paintEvent(PaintEvent& event) {
                     const Color color = table_style.text.value_or(current_theme.palette.text);
                     painter.drawText(cell_content, cell_text,
                                      table_style.font.value_or(current_theme.fonts.body), color,
-                                     TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
+                                     TextAlignment{std::cmp_less(column, mapped_.size()) ? mapped_[column].alignment
+                                                                                    : TextHAlign::Left,
+                                                   TextVAlign::Middle}, false, true);
                 }
                 if (frozen_columns_ > 0) painter.restore();
             }
@@ -394,6 +414,7 @@ void TableView::mousePressEvent(MouseEvent& event) {
             return;
         }
         const int column = modelColumnForVisual(visual);
+        if (std::cmp_less(column, mapped_.size()) && !mapped_[column].sortable) return;
         if (column == sort_column_) {
             sort_ascending_ = !sort_ascending_;
         } else {

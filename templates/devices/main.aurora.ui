@@ -1,0 +1,8 @@
+panel name=directory title="Device directory" width=820 height=520
+  menubar name=menu width=820 height=32 menus="Device;New;device.new;Ctrl+N|Device;Edit;device.edit;F2|Device;-;;|Device;Delete;device.delete;Delete|File;Save;device.save;Ctrl+S"
+  toolbar name=tools y=34 width=820 height=46 actions="New;device.new;Ctrl+N;+;New device|Edit;device.edit;F2;✎;Edit selected|Delete;device.delete;Delete;−;Remove selected|-;;;;|Save;device.save;Ctrl+S;✓;Save now"
+  label text=Type x=18 y=96 width=46 height=32
+  combobox name=type x=70 y=96 width=190 height=32 choices="all;All devices|plc;PLC|hmi;HMI|robot;Robot" value=@{type} onChange=filter tabIndex=1
+  textbox name=search x=280 y=96 width=516 height=32 text=@{search} placeholder="Find by name or address" onChange=filter tabIndex=2
+  tableview name=devices x=18 y=148 width=780 height=316 tabIndex=3 sampleRows="Device-001;plc;192.168.1.10;502;true|Device-002;hmi;192.168.1.11;80;false" sorting=true onActivate=device.edit onChange=selection columnsSpec="name;Device;202;left;false;true|type;Type;110;center;false;true|address;Address;238;left;false;true|port;Port;100;right;false;true|enabled;Enabled;110;center;false;false"
+  statusbar name=state y=480 width=820 height=40 text=${summary} rightText=${message}

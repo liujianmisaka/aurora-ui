@@ -33,8 +33,8 @@ int run(int argc, char** argv) {
         return 1;
     }
     const auto data = previewData(form_path);
-    aurora::Result<std::unique_ptr<aurora::Widget>> root =
-        registry.build(resource->root(), data);
+    PreviewSession session(registry, resource->root(), data);
+    auto root = registry.buildLive(resource->root(), session.fields, session.router);
     if (!root) {
         std::fprintf(stderr, "cannot build form resource: %s\n", root.error().message.c_str());
         return 1;
@@ -49,6 +49,7 @@ int run(int argc, char** argv) {
         .centered = true,
     };
     aurora::Window window(options);
+    window.setCommandRouter(session.router);
     window.setContent(std::move(*root));
 
     if (inspect) {

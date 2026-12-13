@@ -274,6 +274,8 @@ public:
     [[nodiscard]] FocusPolicy focusPolicy() const noexcept { return focus_policy_; }
 
     void setFocusPolicy(FocusPolicy policy);
+    void setTabIndex(int value) noexcept { tab_index_ = value; }
+    [[nodiscard]] int tabIndex() const noexcept { return tab_index_; }
 
     [[nodiscard]] bool hasFocus() const noexcept { return has_focus_; }
 
@@ -553,6 +555,7 @@ private:
 
 
 
+    int tab_index_ = std::numeric_limits<int>::max();
     FocusPolicy focus_policy_ = FocusPolicy::None;
 
     CursorShape cursor_ = CursorShape::Arrow;

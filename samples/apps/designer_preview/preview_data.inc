@@ -31,3 +31,54 @@ static aurora::Size formSize(const aurora::UiNode& root, const aurora::UiBinding
     };
     return {dimension("width", 640), dimension("height", 420)};
 }
+
+// A preview owns its fields and routes only to local trace callbacks.
+struct PreviewSession {
+    std::shared_ptr<aurora::UiBindingContext> fields;
+    std::shared_ptr<aurora::CommandRouter> router = std::make_shared<aurora::CommandRouter>();
+    std::vector<std::string> log;
+    std::function<void(const std::string&)> output;
+    void note(std::string text) {
+        if (log.size() == 80) log.erase(log.begin());
+        log.push_back(text);
+        if (output) output(text);
+    }
+    PreviewSession(const aurora::UiRegistry& registry, const aurora::UiNode& form, aurora::UiBindings values) {
+        fields = std::make_shared<aurora::UiBindingContext>(std::move(values));
+        auto target = std::make_shared<aurora::CommandTarget>();
+        auto bind = [&](std::string id) {
+            target->add(id, [this,id] { note("Event " + id); return true; });
+        };
+        auto scan = [&](auto&& self,const aurora::UiNode& n) -> void {
+            for (auto& [key,kind] : registry.attributes(n.type)) {
+                if (!n.has(key)) continue;
+                if (kind == aurora::UiAttributeKind::Command) bind(n.attribute(key));
+                if (key == "menus" || key == "actions") {
+                    auto rows = aurora::parseUiRows(key,n.attribute(key));
+                    if (rows) for (auto& row : *rows) bind(row[key=="menus" ? 2 : 1]);
+                }
+                const auto mode = registry.bindingMode(n.type,key);
+                const auto value = n.attribute(key);
+                if (value.starts_with("@{") || value.starts_with("${")) {
+                    const std::string direction = mode == aurora::UiBindingMode::Unknown ? "proxy, unverified" :
+                        mode == aurora::UiBindingMode::WriteBack && value.starts_with("@") ? "two-way" :
+                        mode == aurora::UiBindingMode::Static ? "static" : "read";
+                    note(n.attribute("name",n.type)+"."+key+" "+value+" ("+direction+")");
+                }
+            }
+            for (auto& child : n.children) self(self,child);
+        };
+        scan(scan, form);
+        router->setApplication(target);
+        changed = fields->changed.connect([this](const auto& key,const auto& value){ note(key+" = "+value); });
+        rejected = fields->validationFailed.connect([this](const auto& key,const auto& why){ note(key+": "+why); });
+    }
+    aurora::ScopedConnection changed, rejected;
+    std::string report() const {
+        std::string result = "Fields\n";
+        for (auto& [key,value] : fields->values()) result += key+" = "+value+"\n";
+        result += "\nBindings and events\n";
+        for (auto& entry : log) result += entry+"\n";
+        return result;
+    }
+};

@@ -15,11 +15,19 @@ auto diagnose = [&] {
     auto walk = [&](auto&& self, const aurora::UiNode& n, NodePath path) -> void {
         const auto attrs = registry->attributes(n.type);
         for (const auto& [key, value] : n.attributes) {
+            if (key == "menus" || key == "actions") {
+                if (auto rows = aurora::parseUiRows(key,value))
+                    for (auto& row : *rows)
+                        if (!row[key=="menus"?2:1].empty()) commands.insert(row[key=="menus"?2:1]);
+            }
             if (attrs.contains(key) && attrs.at(key) == Kind::Command)
                 commands.insert(value);
             if (value.size() > 3 && (value.starts_with("${") || value.starts_with("@{")) &&
                 value.back() == '}') {
                 const auto field = value.substr(2, value.size() - 3);
+                auto mode = registry->bindingMode(n.type,key);
+                if (mode == aurora::UiBindingMode::Unknown)
+                    problems.push_back({path,key,"Proxy only, binding not verified: "+key});
                 if (!bindings.contains(field))
                     problems.push_back({path, key, "No example for " + field});
                 else if (auto ok = registry->validateAttribute(n.type, key, bindings.at(field)); !ok)
@@ -27,6 +35,8 @@ auto diagnose = [&] {
             }
         }
         aurora::UiNode single{n.type, n.attributes, {}};
+        // The whole-form check below validates the selected tab against the actual page count.
+        if (n.type == "tabview") single.children.resize(n.children.size(), aurora::UiNode{"panel", {}, {}});
         for (const auto& diag : registry->diagnostics(aurora::UiResource::serialize(single))) {
             auto pos = diag.message.find_last_of(' ');
             problems.push_back({path, diag.message.substr(pos + 1), diag.message});
@@ -38,6 +48,8 @@ auto diagnose = [&] {
         }
     };
     walk(walk, designer.resource().root(), {});
+    if (auto ok = aurora::validateForm(designer.resource().root()); !ok)
+        problems.push_back({{}, "", ok.error().message});
     issue.setText("Issues " + std::to_string(problems.size()));
 };
 auto propertyKey = [&] {
@@ -61,12 +73,21 @@ auto selectProperty = [&] {
         for (const auto& command : commands)
             suggestions.addItem(command);
     } else {
-        suggestions.setPlaceholder("Read ${field} / edit @{field}");
+        using Mode = aurora::UiBindingMode;
+        const auto mode = registry->bindingMode(n->type,key);
+        suggestions.setPlaceholder(mode == Mode::Static ? "Literal only" :
+                                   mode == Mode::Unknown ? "Unverified proxy" :
+                                   mode == Mode::Read ? "Read only" : "Read / edit");
         for (const auto& [name, value] : bindings) {
-            suggestions.addItem("${" + name + "}");
-            suggestions.addItem("@{" + name + "}");
+            if (mode == Mode::Read || mode == Mode::WriteBack)
+                suggestions.addItem("${" + name + "}");
+            if (mode == Mode::WriteBack) suggestions.addItem("@{" + name + "}");
         }
     }
+    const auto label = n->type=="tableview" ? "Columns" : n->type=="menubar" ? "Menus" :
+        n->type=="toolbar" ? "Actions" : n->type=="combobox" || n->type=="listbox" ? "Options" : "";
+    collection.setEnabled(canvas.isRunMode() || *label);
+    collection.setText(canvas.isRunMode() ? "Data..." : *label ? label : "Items...");
     suggestions.setCurrentIndex(0);
 };
 auto validateEdit = [&](const std::string& key, std::string_view value) -> aurora::Status {

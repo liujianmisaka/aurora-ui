@@ -79,6 +79,10 @@ Status UiRegistry::discoverSchemas(const std::filesystem::path& directory) {
     auto candidate = *this;
     for (const auto& file : files)
         if (auto ok = readSchema(candidate, file); !ok) return ok;
+    auto proxies = proxies_;
+    for (const auto& [type, entry] : candidate.entries_)
+        if (!entries_.contains(type)) proxies.insert(type);
+    proxies_.swap(proxies);
     entries_.swap(candidate.entries_);
     return {};
 }

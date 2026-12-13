@@ -1,0 +1,9 @@
+{
+  "target": "devices",
+  "assets": ["resources/main.aurora.ui", "resources/edit.aurora.ui"],
+  "dlls": [],
+  "smokeArgs": ["--self-test"],
+  "saveArgs": ["--save-test"],
+  "restartArgs": ["--inspect"],
+  "expectedAfterSave": "Device-085"
+}

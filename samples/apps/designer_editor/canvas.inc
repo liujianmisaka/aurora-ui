@@ -63,25 +63,11 @@ public:
         if (!surface_.error.empty())
             return false;
         const auto& root = model_.resource().root();
-        auto trace = std::make_shared<aurora::CommandTarget>();
-        const auto observe = [&](auto&& self, const aurora::UiNode& n) -> void {
-            for (const auto& [key, kind] : model_.registry().attributes(n.type)) {
-                if (kind != aurora::UiAttributeKind::Command || !n.has(key))
-                    continue;
-                auto id = n.attribute(key);
-                trace->add(id, [this, id] {
-                    commandTriggered.emit(id);
-                    return true;
-                });
-            }
-            for (const auto& child : n.children)
-                self(self, child);
-        };
-        observe(observe, root);
-        auto router = std::make_shared<aurora::CommandRouter>();
-        router->setApplication(trace);
-        auto made = model_.registry().build(root, bindings_, router);
+        session = std::make_unique<PreviewSession>(model_.registry(), root, bindings_);
+        session->output = [this](auto& text) { message.emit(text); };
+        auto made = model_.registry().buildLive(root, session->fields, session->router);
         if (!made) {
+            session.reset();
             message.emit(made.error().message);
             return false;
         }
@@ -93,9 +79,11 @@ public:
     }
     void leaveRunMode() {
         if (live_) {
+            session->fields->unbind(*live_);
             live_->hide();
             removeChild(*live_);
             live_ = nullptr;
+            session.reset();
             viewport_.invalidateLayout();
             update();
         }
@@ -216,7 +204,8 @@ public:
         });
     }
     SelectionHistory history;
-    aurora::Signal<void(const std::string&)> message, commandTriggered;
+    std::unique_ptr<PreviewSession> session;
+    aurora::Signal<void(const std::string&)> message;
     aurora::Signal<void()> selectionChanged, documentChanged, saveRequested;
 
     // The index is a gap in the original destination list, before removing the source.
@@ -403,8 +392,10 @@ protected:
     }
 
     void keyPressEvent(aurora::KeyEvent& e) override {
-        if (live_)
+        if (live_) {
+            if (session && session->router->dispatch(e.key(),e.modifiers())) e.accept();
             return;
+        }
         using K = aurora::Key;
         const auto k = e.key();
         const bool ctrl = (e.modifiers() & aurora::Modifier::Control) != aurora::Modifier::None;

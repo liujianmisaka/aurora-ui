@@ -37,6 +37,13 @@ public:
                        const Theme& theme) const;
 };
 
+struct TableColumnSpec {
+    std::string key, title;
+    float width = 100;
+    TextHAlign alignment = TextHAlign::Left;
+    bool editable = false, sortable = false;
+};
+
 class TableView : public Widget {
 
 public:
@@ -53,6 +60,10 @@ public:
 
 
     void setModel(std::shared_ptr<TableModel> model);
+    // Keys follow model order, specifications follow visual order.
+    Status setMappedModel(std::shared_ptr<TableModel> model, std::span<const std::string> keys);
+    Status setColumnSpecs(std::vector<TableColumnSpec> columns);
+    [[nodiscard]] const std::vector<TableColumnSpec>& columnSpecs() const noexcept { return specs_; }
 
     // P7 generic item model adapter.
     void setModel(std::shared_ptr<ItemModel> model);
@@ -257,6 +268,7 @@ private:
 
 
 
+    std::vector<TableColumnSpec> specs_, mapped_;
     std::shared_ptr<TableModel> model_;
 
     // A coordinate captured across a user callback is only valid for this revision.

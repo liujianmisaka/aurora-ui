@@ -79,7 +79,7 @@ run_toggle.clicked.connect([&] {
     if (canvas.isRunMode())
         canvas.leaveRunMode();
     else if (!canvas.enterRunMode()) {
-        status.setText(canvas.surface().error);
+        if (!canvas.surface().error.empty()) status.setText(canvas.surface().error);
         return;
     }
     run_toggle.setText(canvas.isRunMode() ? "Design View" : "Run View");
@@ -92,13 +92,25 @@ application.themeChanged.connect([&] {
     canvas.refresh();
     refreshProperties();
 });
+std::unique_ptr<PreviewSession> preview_session;
 std::unique_ptr<aurora::Window> preview_window;
 preview.clicked.connect([&] {
     if (!canvas.surface().error.empty()) {
-        status.setText(canvas.surface().error);
+        if (!canvas.surface().error.empty()) status.setText(canvas.surface().error);
         return;
     }
-    auto built = registry->build(designer.resource().root(), bindings);
+    preview_window.reset();
+    const auto& form = designer.resource().root();
+    preview_session = std::make_unique<PreviewSession>(*registry, form, bindings);
+    preview_session->output = [&](auto& text) { status.setText(text); };
+    if (form.attribute("dialog") == "true") {
+        auto modal = aurora::Dialog::fromForm(*registry, form, preview_session->fields, preview_session->router,
+            [&] { status.setText("Preview submit only"); return true; });
+        if (!modal) status.setText(modal.error().message);
+        else (void)(*modal)->exec(&window);
+        return;
+    }
+    auto built = registry->buildLive(form, preview_session->fields, preview_session->router);
     if (!built) {
         status.setText(built.error().message);
         return;
@@ -109,6 +121,7 @@ preview.clicked.connect([&] {
                               .minimumSize = {1, 1},
                               .resizable = true,
                               .centered = true});
+    preview_window->setCommandRouter(preview_session->router);
     preview_window->setContent(std::move(*built));
     preview_window->show();
 });
@@ -116,3 +129,58 @@ diagnose();
 rebuildTree();
 refreshProperties();
 updateTitle();
+
+collection.clicked.connect([&] {
+    if (canvas.session) {
+        aurora::Dialog data("Preview data and events", {580,390});
+        auto log = std::make_unique<aurora::TextArea>(canvas.session->report());
+        log->setReadOnly(true);
+        data.setBodyWidget(std::move(log));
+        data.addButton("Reset preview",aurora::DialogResult::Accepted);
+        data.addButton("Close",aurora::DialogResult::Rejected);
+        if (data.exec(&window)==aurora::DialogResult::Accepted) canvas.refresh();
+        return;
+    }
+    const auto path = canvas.selection();
+    auto* node = designer.nodeAt(path);
+    if (!node) return;
+    std::string key = node->type == "tableview" ? "columnsSpec" : node->type == "menubar" ? "menus" :
+                      node->type == "toolbar" ? "actions" : "choices";
+    auto rows = aurora::parseUiRows(key,node->attribute(key));
+    if (!rows) {status.setText(rows.error().message); return;}
+    const auto legacy = node->attribute("items");
+    if (key=="choices" && !legacy.empty()) {
+        for (auto part : legacy | std::views::split('|')) {
+            std::string item(part.begin(),part.end());
+            rows->push_back({item,item});
+        }
+    }
+    const auto original = *rows;
+    editCollection(window,key,*rows,commands,[&](const aurora::UiRows& next)->aurora::Status {
+        if (next==original) return {};
+        aurora::Status result;
+        auto change = [&](aurora::UiDesigner& draft)->aurora::Status {
+            auto* n=draft.nodeAt(path);
+            if (key=="choices" && n->has("items"))
+                if (auto ok=draft.removeAttribute(path,"items"); !ok) return ok;
+            if (key=="columnsSpec" && n->has("sampleRows")) {
+                auto samples = aurora::parseUiRows("sampleRows",n->attribute("sampleRows"));
+                if (!samples) return std::unexpected(samples.error());
+                for (auto& row : *samples) {
+                    std::vector<std::string> cells;
+                    for (auto& col : next) {
+                        auto it=std::ranges::find_if(original,[&](auto& r){return col[0]==r[0];});
+                        const auto i=it-original.begin();
+                        cells.push_back(it!=original.end() && std::cmp_less(i,row.size()) ? row[i] : "");
+                    }
+                    row=std::move(cells);
+                }
+                if (auto ok=draft.setAttribute(path,"sampleRows",aurora::serializeUiRows(*samples)); !ok) return ok;
+            }
+            if (auto ok=draft.setAttribute(path,key,aurora::serializeUiRows(next)); !ok) return ok;
+            return aurora::validateForm(draft.resource().root());
+        };
+        canvas.edit(path,[&](auto& draft){result=change(draft); return result;});
+        return result;
+    });
+});

@@ -150,6 +150,33 @@ Dialog::Dialog(std::string title, Size size)
     });
 }
 
+Result<std::unique_ptr<Dialog>> Dialog::fromForm(
+    const UiRegistry& registry, const UiNode& root, std::shared_ptr<UiBindingContext> fields,
+    std::shared_ptr<CommandRouter> commands, std::function<bool()> submit) {
+    if (root.type != "panel" || root.attribute("dialog") != "true" || !submit)
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "expected dialog panel and submit callback"));
+    auto body = registry.buildLive(root, fields, commands);
+    if (!body) return std::unexpected(body.error());
+    const auto size = (*body)->size();
+    auto dialog = std::make_unique<Dialog>(root.attribute("title"), Size{size.width + 32, size.height + 84});
+    dialog->setMinimumSize({std::stof(root.attribute("minWidth","260")),std::stof(root.attribute("minHeight","140"))});
+    dialog->setCommandRouter(std::move(commands));
+    dialog->setBodyWidget(std::move(*body));
+    auto accept = std::make_unique<Button>(root.attribute("acceptText","OK"));
+    accept->setDefault(true);
+    accept->setVariant(ButtonVariant::Primary);
+    accept->clicked.connect([d=dialog.get(), fields, submit] { if (submit()) d->accept(); });
+    dialog->root_->addButton(std::move(accept));
+    dialog->bodyWidget()->forEachPreorder([host=dialog.get()](Widget& w) {
+        if (auto* box=dynamic_cast<TextBox*>(&w))
+            box->submitted.connect([host] { host->activateDefaultButton(); });
+    });
+    if (root.has("applyText"))
+        dialog->addActionButton(root.attribute("applyText")).clicked.connect([submit] { (void)submit(); });
+    dialog->addButton(root.attribute("cancelText","Cancel"),DialogResult::Rejected);
+    return dialog;
+}
+
 Dialog::~Dialog() = default;
 
 void Dialog::setBodyWidget(std::unique_ptr<Widget> body) {

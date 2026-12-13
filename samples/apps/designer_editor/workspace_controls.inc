@@ -86,6 +86,7 @@ auto& key_edit = input("Property");
 auto& value_edit = input("Literal or binding");
 auto& set_attribute = button("Apply");
 auto& suggestions = combo({});
+auto& collection = button("Items...");
 auto& use_suggestion = button("Use");
 auto& bindings_edit = input("key=value");
 auto& zoom = combo({"100%", "Fit", "50%", "150%", "200%"});
@@ -146,13 +147,13 @@ root.arrange = [&](Size size) {
     row(right, 125 + tree, side, {{&property_filter, 160.0f}, {&reset_property, 69.0f}, {&issue, 76.0f}});
     property_scroll.setGeometry({right, 160 + tree, side, h - 264 - tree});
     row(right, h - 100, side, {{&key_edit, 97.0f}, {&value_edit, 150.0f}, {&set_attribute, 67.0f}});
-    row(right, h - 64, side, {{&suggestions, 235.0f}, {&use_suggestion, 79.0f}});
+    row(right, h - 64, side, {{&suggestions, 177.0f}, {&use_suggestion, 52.0f}, {&collection, 85.0f}});
     status.setGeometry({10, h - 31, w, 28});
     viewport.invalidateLayout();
 };
 root.arrange(workspace);
 canvas.message.connect([&](const std::string& msg) { status.setText(msg); });
-canvas.commandTriggered.connect([&](const std::string& id) { status.setText("Event " + id); });
+
 auto bindings = previewData(form_path);
 canvas.setBindings(bindings);
 bool syncing = false, switching = false;

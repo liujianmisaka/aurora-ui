@@ -29,7 +29,22 @@ ComboBox::~ComboBox() {
     }
 }
 
+int ComboBox::indexOfValue(std::string_view value) const noexcept {
+    if (value.empty()) return -1;
+    const auto found = std::ranges::find(values_, value);
+    return found == values_.end() ? -1 : static_cast<int>(found - values_.begin());
+}
+
+std::string ComboBox::currentValue() const {
+    return current_index_ < 0 ? std::string{} : values_[current_index_];
+}
+
 void ComboBox::addItem(std::string item) {
+    addChoice(item, item);
+}
+
+void ComboBox::addChoice(std::string value, std::string item) {
+    values_.push_back(std::move(value));
     items_.push_back(std::move(item));
     if (popup_list_ != nullptr) {
         popup_list_->addItem(items_.back());
@@ -41,6 +56,7 @@ void ComboBox::clearItems() {
     if (popup_ != nullptr) {
         requestClosePopup();
     }
+    values_.clear();
     items_.clear();
     const bool had_selection = current_index_ != -1;
     current_index_ = -1;

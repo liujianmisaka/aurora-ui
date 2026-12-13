@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory,Position=0)][ValidateSet('doctor','new','build','run','publish')][string]$Action,
-    [string]$Project, [string]$Sdk, [ValidateSet('desktop')][string]$Template='desktop',
+    [string]$Project, [string]$Sdk, [ValidateSet('desktop','devices')][string]$Template='desktop',
     [ValidateSet('Debug','Release')][string]$Config='Release',
     [switch]$SelfTest
 )
@@ -84,7 +84,8 @@ if ($Action -eq 'new') {
         throw "Refusing to overwrite $Project. Choose an empty directory."
     }
     [IO.Directory]::CreateDirectory($Project) | Out-Null
-    Get-ChildItem -Force -LiteralPath "$kit/templates/settings" | Copy-Item -Recurse -Destination $Project
+    $source = if ($Template -eq "devices") { "devices" } else { "settings" }
+    Get-ChildItem -Force -LiteralPath "$kit/templates/$source" | Copy-Item -Recurse -Destination $Project
     Copy-Item -Recurse -LiteralPath "$kit/templates/controls" -Destination $Project
     @{sdk=$Sdk} | ConvertTo-Json | Set-Content -LiteralPath $local -Encoding utf8
     [IO.Directory]::CreateDirectory("$Project/.vscode") | Out-Null

@@ -10,6 +10,7 @@ import :widget;
 import :basic_controls;
 import :printing;
 import :app;
+import :resources;
 
 export {
 // ===== widgets/file_dialog.hpp =====
@@ -100,6 +101,10 @@ public:
 
     // Appends a button that does not close the dialog (page navigation etc.).
     Button& addActionButton(std::string text);
+    // Host an ordinary panel as a dialog. A rejected submission keeps it open.
+    [[nodiscard]] static Result<std::unique_ptr<Dialog>> fromForm(
+        const UiRegistry& registry, const UiNode& root, std::shared_ptr<UiBindingContext> fields,
+        std::shared_ptr<CommandRouter> commands, std::function<bool()> submit);
 
 
 

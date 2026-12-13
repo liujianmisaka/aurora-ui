@@ -65,3 +65,17 @@ try { ./settings.exe --self-test } finally { Pop-Location }
 | 工具启动失败 | 核对工具目录下四个 exe 和随附的运行库，查阅 Aurora UI 输出窗口 |
 
 安装脚本需要上述编译工具和可交互的 Windows 会话。使用可信的同批清单，先核对交付方提供的完整提交号与哈希。`scripts/aurora-pkg.ps1 install <ZIP> <新前缀> -Manifest <清单> -ExpectedCommit <提交>` 会在目标卷编译试运行。`list`、`rollback`、`recover`、`remove` 后面只需前缀。每次升级保留上一份不同的 SDK。旧 JSON 记录缺少源路径时加 `-LegacyZip <原始ZIP>`。如缺少原包和可信清单，请保留旧目录并选新前缀。恢复后检查提示中的诊断备份，确认无须保留再自行清理。
+
+## 设备目录与表单编辑
+
+在工具包根目录使用与上文相同的 `$prefix`，另选空项目目录。
+
+```powershell
+$devices = Join-Path (Split-Path $PWD -Parent) '我的应用/设备目录'
+./aurora.ps1 new -Template devices -Sdk $prefix -Project $devices
+./aurora.ps1 build -Project $devices -Config Debug
+./aurora.ps1 run -Project $devices -Config Debug -SelfTest
+./aurora.ps1 publish -Project $devices
+```
+
+主界面和编辑框分别在 `main.aurora.ui`、`edit.aurora.ui`。用设计器选中列表、表格、菜单或工具栏，打开 Options、Columns、Menus 或 Actions。Run View 下点 Data 查看示例字段与命令。真实数据由应用处理，交互运行请去掉 `-SelfTest`。应用在 `%LOCALAPPDATA%/AuroraDevices/devices.txt` 保存数据，可用 `AURORA_SETTINGS_DIR` 更改位置。应用或删除记录会直接保存。便携包在 `dist/devices-win64.zip`。
