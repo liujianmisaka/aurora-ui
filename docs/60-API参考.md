@@ -244,3 +244,9 @@ int readStatus(aurora::HttpRequest request) {
 ```
 
 可运行[独立网络消费者](../tests/consumer_network/main.cpp)、[时序与取消回归](../tests/refresh/main.cpp)和[设备刷新示例](67-P20-数据与应用架构.md#p29-刷新设备负载)。
+
+## P30 多页面取消与退出
+
+[设备示例的两个读取入口](67-P20-数据与应用架构.md#p30-设备告警与共享请求)在原有结果接口上协调容量。已启动任务取消后仍占用名额，取得 `result()` 才回收。结果可读、投递线程退出、通知执行与最后一个句柄释放是四个独立观察点。页面关闭会撤销提交资格。应用关闭时原调度器可能丢弃通知，后台操作可继续结束。应用没有等待网络的义务。
+
+`ReadQueue`、`ReadChannel` 和 `AlertPane` 属于示例，不随 `Aurora::network` 提供。单独链接网络模块仍可使用上节的无界面写法。

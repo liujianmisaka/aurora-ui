@@ -1,0 +1,13 @@
+mode,stage,count,bytes,threads,handles,gdi,user
+async,started,720,2985984,11,362,0,1
+async,finished,720,2998272,10,370,0,1
+dual,started,720,56778752,22,558,5,9
+dual,finished,720,56754176,21,564,5,9
+manual,started,720,54542336,16,311,5,9
+manual,finished,720,54542336,16,311,5,9
+manual-dual,started,720,55033856,16,317,5,9
+manual-dual,finished,720,55033856,16,317,5,9
+single,started,720,54652928,21,557,5,9
+single,finished,720,54624256,20,558,5,9
+sync,started,720,2908160,9,361,0,1
+sync,finished,720,2908160,9,363,0,1
