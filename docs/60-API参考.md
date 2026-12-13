@@ -245,6 +245,14 @@ int readStatus(aurora::HttpRequest request) {
 
 可运行[独立网络消费者](../tests/consumer_network/main.cpp)、[时序与取消回归](../tests/refresh/main.cpp)和[设备刷新示例](67-P20-数据与应用架构.md#p29-刷新设备负载)。
 
+## P31 自定义控件与表单编辑
+
+应用在 `registerType` 之后调用 `registry.setNumberRange("gauge", "percent", {0, 100})`，向类型的自定义 Number 属性注册一次闭区间。缺失属性、非数值属性、重复范围、非有限或反向端点返回错误。`UiNumberRange::validate(key, value)` 可独立验证实际值。`validateAttribute` 接受绑定表达式，实际值在构建和绑定更新时验证。已建立的绑定保留连接时的约束。
+
+`registry.exportSchema("gauge", 2)` 包含范围。`discoverSchemas` 批量读取 v1 和 v2，遇到错误不提交本批注册。运行时仍用真实工厂，见[独立控件模块](../templates/controls/device.controls.ixx)。
+
+`designer.reparent(path, parent)` 接受从根开始的零基下标路径，将节点追加到 Panel 或 GroupBox，返回移除旧位置后的新路径。同父节点操作不改变顺序，需排序时使用 `reorderNode`。移动根、移入自身或子孙、目标类型不符和路径失效均失败。一次成功移动记录一次撤销。见[回归用例](../tests/test_design_tools.cpp)。
+
 ## P30 多页面取消与退出
 
 [设备示例的两个读取入口](67-P20-数据与应用架构.md#p30-设备告警与共享请求)在原有结果接口上协调容量。已启动任务取消后仍占用名额，取得 `result()` 才回收。结果可读、投递线程退出、通知执行与最后一个句柄释放是四个独立观察点。页面关闭会撤销提交资格。应用关闭时原调度器可能丢弃通知，后台操作可继续结束。应用没有等待网络的义务。
