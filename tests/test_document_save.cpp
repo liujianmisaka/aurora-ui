@@ -75,3 +75,32 @@ TEST_CASE("document.p18.write_close_and_replace_errors") {
                                std::filesystem::directory_iterator{}), 1);
     }
 }
+
+TEST_CASE("designer.p32.locked_form_preserves_file_draft_and_undo") {
+    Scratch scratch;
+    const auto path = scratch.directory / "existing.txt";
+    const std::string original = "panel name=root vendor=kept\n  button name=ok onClick=apply text=@{field}\n";
+    std::ofstream(path, std::ios::binary) << original;
+    auto parsed = aurora::UiResource::load(path);
+    REQUIRE(parsed.has_value());
+    aurora::UiDesigner model(std::move(*parsed));
+    REQUIRE(model.setAttribute({}, "title", "Edited").has_value());
+    HANDLE hold = ::CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(hold != INVALID_HANDLE_VALUE);
+    const auto saved = model.save(path);
+    ::CloseHandle(hold);
+    CHECK(!saved.has_value());
+    aurora::Document file;
+    REQUIRE(file.loadFrom(path).has_value());
+    CHECK_EQ(file.content(), original);
+    CHECK(model.resource().root().attribute("title") == "Edited");
+    REQUIRE(model.undo());
+    REQUIRE(model.redo());
+    REQUIRE(model.save(path).has_value());
+    auto reopened = aurora::UiResource::load(path);
+    REQUIRE(reopened.has_value());
+    CHECK_EQ(aurora::UiResource::serialize(reopened->root()), aurora::UiResource::serialize(model.resource().root()));
+    CHECK_EQ(std::distance(std::filesystem::directory_iterator(scratch.directory),
+                           std::filesystem::directory_iterator{}), 1);
+}

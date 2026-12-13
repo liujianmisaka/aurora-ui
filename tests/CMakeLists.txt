@@ -44,6 +44,13 @@ if(TARGET designer_editor)
 endif()
 
 if(TARGET designer_editor AND TARGET designer_preview)
+    aurora_add_console_example(aurora_designer_reference designer/application.cpp)
+    find_program(AURORA_DESIGNER_PYTHON NAMES python python3 REQUIRED)
+    add_test(NAME aurora_designer_layout COMMAND "${AURORA_DESIGNER_PYTHON}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/designer_layout.py" "$<TARGET_FILE:designer_editor>"
+        "$<TARGET_FILE:designer_preview>" "${CMAKE_BINARY_DIR}/designer"
+        "$<TARGET_FILE:aurora_designer_reference>")
+    set_tests_properties(aurora_designer_layout PROPERTIES LABELS "tool" TIMEOUT 180)
     set(_schemas "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/designer")
     add_test(NAME aurora_designer_roundtrip COMMAND $<TARGET_FILE:designer_editor>
         --schema-dir "${_schemas}" --form "${_schemas}/device.aurora.ui"

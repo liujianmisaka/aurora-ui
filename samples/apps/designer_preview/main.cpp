@@ -32,8 +32,9 @@ int run(int argc, char** argv) {
                      resource.error().message.c_str());
         return 1;
     }
+    const auto data = previewData(form_path);
     aurora::Result<std::unique_ptr<aurora::Widget>> root =
-        registry.build(resource->root(), previewData(form_path));
+        registry.build(resource->root(), data);
     if (!root) {
         std::fprintf(stderr, "cannot build form resource: %s\n", root.error().message.c_str());
         return 1;
@@ -42,9 +43,8 @@ int run(int argc, char** argv) {
     aurora::Application application("Aurora UI Designer Preview");
     aurora::WindowOptions options{
         .title = resource->root().attribute("title", "Designer Preview"),
-        .size = {std::stof(resource->root().attribute("width", "640")),
-                 std::stof(resource->root().attribute("height", "420"))},
-        .minimumSize = {320.0f, 240.0f},
+        .size = formSize(resource->root(), data),
+        .minimumSize = {1, 1},
         .resizable = true,
         .centered = true,
     };

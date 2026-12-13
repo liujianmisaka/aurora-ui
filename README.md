@@ -11,7 +11,7 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 - **DIP 坐标系**：所有公共几何 API 使用 DIP（1/96 英寸，`float`）；启动即设置 per-monitor DPI awareness v2，窗口跨显示器自动响应 `WM_DPICHANGED`。
 - **可验证**：窗口可离屏渲染为 PNG；支持程序化注入鼠标/键盘事件；测试跑 CTest。
 
-> **当前版本 `v0.8.0`（本地候选）**。用[工具包快速创建应用](templates/README.md)，在[设计器中调整表单](templates/settings/README.md)，再用 `aurora.ps1 publish` 生成便携 ZIP。P25 至 P31 均为 0.8.0，请核对提交和 SHA-256，在空目录重编 C++ 应用及插件。参见[P31 验收报告](docs/87-P31-验收报告.md)、[设备管理器示例](docs/67-P20-数据与应用架构.md#p30-设备告警与共享请求)、[兼容策略](docs/55-API稳定性与兼容策略.md)和[支持矩阵](docs/56-P17-支持矩阵.md)。
+> **当前版本 `v0.8.0`（本地候选）**。用[工具包快速创建应用](templates/README.md)，在[设计器中调整表单](templates/settings/README.md)，再用 `aurora.ps1 publish` 生成便携 ZIP。P25 至 P32 均为 0.8.0，请核对提交和 SHA-256，在空目录重编 C++ 应用及插件。参见[设计器操作指南](docs/89-P32-可视化设计器操作指南.md)、[P31 验收报告](docs/87-P31-验收报告.md)、[设备管理器示例](docs/67-P20-数据与应用架构.md#p30-设备告警与共享请求)、[兼容策略](docs/55-API稳定性与兼容策略.md)和[支持矩阵](docs/56-P17-支持矩阵.md)。
 
 前序设计见 [P20–P24 路线](docs/66-P20-P24-实施路线.md)与 [P20 数据、绑定和命令](docs/67-P20-数据与应用架构.md)、[P21 桌面控件与工作区](docs/68-P21-桌面控件与工作区.md)、[P22 文本与国际化](docs/69-P22-文本与国际化.md)、[P23 设计与工具](docs/70-P23-设计器与开发工具.md)、[P24 渲染与实测](docs/71-P24-渲染与性能.md)。
 

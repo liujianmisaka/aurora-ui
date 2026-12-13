@@ -467,15 +467,13 @@ Status UiDesigner::save(const std::filesystem::path& path) const {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat,
                                            "serialized designer resource does not parse"));
     }
-    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
-    if (!stream) {
-        return std::unexpected(Error::make(ErrorCode::Io, "cannot write designer resource"));
+    if (UiResource::serialize(roundtrip->root()) != text) {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat,
+                                           "serialized designer resource changed on reload"));
     }
-    stream.write(text.data(), static_cast<std::streamsize>(text.size()));
-    if (!stream) {
-        return std::unexpected(Error::make(ErrorCode::Io, "cannot write designer resource"));
-    }
-    return {};
+    Document document;
+    document.setContent(text);
+    return document.saveAs(path);
 }
 
 }  // namespace aurora

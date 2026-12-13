@@ -1,0 +1,18 @@
+panel name=page width=480 height=740 layout=vertical spacing=12
+  groupbox title="设备与通知" name=settings layout=vertical spacing=6 stretch=2
+    label text="运行状态与设备告警设置（中文长标题）"
+    panel name=grid layout=grid columns=2 spacing=8 stretch=1
+      label name=first text="设备编号"
+      button name=hidden visible=false text="隐藏"
+      textbox name=field text="A012"
+      label name=second text="设备名称"
+      button name=locked text="只读" enabled=false
+    panel name=actions layout=flow spacing=8 stretch=1
+      button name=start text="Start test" onClick=test.start
+      button name=stop text="Stop test"
+      button name=details text="Show details"
+      button name=reset text="Reset defaults"
+  panel name=footer stretch=1
+    label name=hint x=4 y=10 width=240 height=26 text="右侧区域被裁剪"
+    button name=last x=32 y=100 width=180 height=34 text=Apply onClick=apply
+    button name=clipped x=444 y=40 width=130 height=28 text=More

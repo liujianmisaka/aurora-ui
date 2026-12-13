@@ -7,6 +7,12 @@ target_compile_definitions(gallery PRIVATE AURORA_GALLERY_VERSION="${AURORA_VERS
 aurora_add_gui_example(sticky_notes apps/sticky_notes/main.cpp)
 aurora_add_console_example(designer_preview apps/designer_preview/main.cpp)
 aurora_add_console_example(designer_editor apps/designer_editor/main.cpp)
+# Localized MSVC /showIncludes output is not recognized by all Ninja versions.
+file(GLOB designer_parts CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/apps/designer_editor/*.inc")
+set(preview_data "${CMAKE_CURRENT_SOURCE_DIR}/apps/designer_preview/preview_data.inc")
+set_property(SOURCE apps/designer_editor/main.cpp APPEND PROPERTY OBJECT_DEPENDS
+    "${designer_parts};${preview_data}")
+set_property(SOURCE apps/designer_preview/main.cpp APPEND PROPERTY OBJECT_DEPENDS "${preview_data}")
 aurora_add_console_example(d2d_compositor experimental/d2d_compositor/main.cpp)
 
 # P8 plugin SDK sample: a DLL with only the stable C entry point.
