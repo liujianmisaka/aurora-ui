@@ -1,5 +1,5 @@
 panel title="Device monitor" width=440 height=220
   label text="Current load" x=24 y=22 width=320 height=28
-  gauge name=reading percent=64 x=24 y=62 width=380 height=34
+  gauge name=reading percent=${percent} x=24 y=62 width=380 height=34
   button name=action text="Sample now" onClick=device.sample x=24 y=126 width=160 height=36
 end

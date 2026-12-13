@@ -14,28 +14,49 @@ Status readSchema(UiRegistry& candidate, const std::filesystem::path& path) {
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, "invalid schema: " + path.string()));
     };
     std::string header, version, type;
-    if (!(input >> header >> version >> type) || header != "AuroraSchema" || version != "1") return invalid();
+    if (!(input >> header >> version >> type) || header != "AuroraSchema" || (version != "1" && version != "2")) return invalid();
+    std::vector<std::pair<std::string, UiNumberRange>> limits;
     UiRegistry::Attributes attrs;
     for (std::string key, token; input >> key;) {
         if (!(input >> token)) return invalid();
+        if (version == "2" && key == "@range") {
+            UiNumberRange range{};
+            if (!(input >> range.minimum >> range.maximum)) return invalid();
+            limits.emplace_back(token, range);
+            continue;
+        }
         const auto kind = std::ranges::find(kinds, token);
         if (kind == kinds.end() || !attrs.emplace(key, static_cast<Kind>(kind - kinds.begin())).second)
             return invalid();
     }
     if (!input.eof()) return invalid();
-    return candidate.registerType(type, std::move(attrs), [type](const UiNode& n) {
+    auto registered = candidate.registerType(type, std::move(attrs), [type](const UiNode& n) {
         return std::make_unique<Label>("[" + type + "] " + n.attribute("text", n.attribute("name")));
     });
+    if (!registered) return registered;
+    for (const auto& [key, range] : limits)
+        if (!candidate.setNumberRange(type, key, range)) return invalid();
+    return {};
 }
 }  // namespace
 
 Result<std::string> UiRegistry::exportSchema(std::string_view type) const {
+    return exportSchema(type, 1);
+}
+
+Result<std::string> UiRegistry::exportSchema(std::string_view type, int version) const {
+    if (version != 1 && version != 2)
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "unsupported schema version"));
     if (!entries_.contains(type))
         return std::unexpected(Error::make(ErrorCode::NotFound, "unknown node: " + std::string(type)));
-    std::string schema = "AuroraSchema 1 " + std::string(type) + "\n";
+    std::string schema = std::format("AuroraSchema {} {}", version, type) + "\n";
     const auto common = attributes({});
     for (const auto& [key, kind] : attributes(type)) {
         if (!common.contains(key)) schema += std::format("{} {}\n", key, kinds.at(static_cast<std::size_t>(kind)));
+    }
+    if (version == 2) {
+        for (const auto& [key, range] : entries_.find(type)->second.ranges)
+            schema += std::format("@range {} {} {}\n", key, range.minimum, range.maximum);
     }
     return schema;
 }

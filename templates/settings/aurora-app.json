@@ -1,0 +1,9 @@
+{
+  "target": "settings",
+  "assets": ["resources/form.aurora.ui"],
+  "dlls": [],
+  "smokeArgs": ["--self-test"],
+  "restartArgs": ["--inspect"],
+  "saveArgs": ["--save-test"],
+  "expectedAfterSave": "value=85 gauge=85"
+}

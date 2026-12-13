@@ -26,6 +26,8 @@ function frame(method, params, id) {
 }
 function check(phase, text, valid) {
     fs.writeFileSync(path.join(cwd, input), text);
+    fs.copyFileSync(path.join(templates, phase === 'settings' ? 'settings' : 'monitor', input + '.preview'),
+        path.join(cwd, input + '.preview'));
     const output = phase + ".auroraui";
     run("resource_compiler", ["--validate",input,...args], valid);
     run("resource_compiler", [input,output,...args], valid);
@@ -54,7 +56,9 @@ check("missing",form,false);
 fs.copyFileSync(schema,single);
 check("monitor",form,true);
 check("settings",read("settings"),true);
-check("invalid",form.replace("percent=64","percent=oops"),false);
+for (const value of ["0","64","100","oops","-1","125","nan","inf"]) {
+    check("range-" + value, form.replace(/percent=\S+/, "percent="+value), ["0","64","100"].includes(value));
+}
 fs.copyFileSync(schema,copy);
 check("duplicate",form,false);
 fs.unlinkSync(copy);

@@ -26,31 +26,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 Set-Location $root
 
-function Find-Dumpbin {
-    $known = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -match "Hostx64\\x64" } |
-        Select-Object -First 1 -ExpandProperty FullName
-    if ($known) { return $known }
-    $cmd = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-    throw "dumpbin.exe not found; install Visual Studio C++ tools"
-}
-
-function Find-VCRuntimeDir {
-    $roots = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Directory -ErrorAction SilentlyContinue |
-        ForEach-Object { Join-Path $_.FullName "*\VC\Redist\MSVC" }
-    $versions = @()
-    foreach ($pattern in $roots) {
-        $versions += Get-ChildItem $pattern -Directory -ErrorAction SilentlyContinue
-    }
-    if (-not $versions) { throw "MSVC redistributable directory not found" }
-    $latest = $versions | Sort-Object Name -Descending | Select-Object -First 1
-    $crt = Get-ChildItem $latest.FullName -Directory -Recurse -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -match "\\x64\\Microsoft\.VC.*\.CRT$" } |
-        Select-Object -First 1
-    if (-not $crt) { throw "x64 MSVC CRT directory not found under $($latest.FullName)" }
-    return $crt.FullName
-}
+. "$PSScriptRoot/app-runtime.ps1"
 
 $toolchain = (Resolve-Path "cmake/msvc-toolchain.cmake").Path
 if (-not $SkipBuild) {
@@ -89,14 +65,7 @@ foreach ($asset in $Assets) {
 }
 
 $dumpbin = Find-Dumpbin
-$deps = & $dumpbin /dependents $exe.FullName 2>$null |
-    ForEach-Object { $_.Trim() } |
-    Where-Object { $_ -match "\.dll$" } |
-    ForEach-Object { ($_ -split "\s+")[-1] } |
-    Sort-Object -Unique
-
-$systemPattern = "^(kernel32|user32|gdi32|gdiplus|dwmapi|imm32|icu|dwrite|d2d1|d3d11|dxgi|uiautomationcore|msimg32|ole32|oleaut32|shell32|comdlg32|comctl32|uxtheme|windowscodecs|winhttp|ws2_32|winspool|winmm|vfw32|dbghelp|advapi32|rpcrt4|shlwapi|version|ntdll|api-ms-win-.*|ucrtbase|msvcrt)\.dll$"
-$vcRuntimePattern = "^(msvcp140.*|vcruntime140.*|concrt140)\.dll$"
+$deps = Get-AuroraImports $dumpbin $exe.FullName
 
 $vcDir = $null
 $copied = @()

@@ -15,7 +15,14 @@ Copy-Item "$root/editors/vscode" -Destination $kit -Recurse
 Copy-Item "$root/LICENSE","$root/templates/README.md" -Destination $kit
 Copy-Item "$root/templates" -Destination $kit -Recurse
 New-Item -ItemType Directory "$kit/scripts","$kit/tests" | Out-Null
-foreach ($script in 'install','uninstall','install-probe','install-state','aurora-pkg','check-release','release-artifacts','release-version') {
+Copy-Item "$PSScriptRoot/aurora.ps1" -Destination $kit
+# Pair stripped SDK archives with the modules and libraries this tool build consumed.
+$pair = [ordered]@{version=$v; commit=(git -C $root rev-parse HEAD)
+    ui=(Get-FileHash "$BuildDir/lib/aurora_ui.lib").Hash
+    core=(Get-FileHash "$BuildDir/lib/aurora_core.lib").Hash
+    resources=(Get-FileHash "$root/src/resources.ixx").Hash}
+$pair | ConvertTo-Json | Set-Content "$kit/sdk-identity.json" -Encoding utf8
+foreach ($script in 'app-runtime','publish-app','install','uninstall','install-probe','install-state','aurora-pkg','check-release','release-artifacts','release-version') {
     Copy-Item "$PSScriptRoot/$script.ps1" -Destination "$kit/scripts"
 }
 Copy-Item "$root/tests/consumer_upgrade" -Destination "$kit/tests" -Recurse

@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
     };
     page.target->add("device.sample", readSensor);
     ui::Window window({.title = "Device monitor", .size = {440, 220}});
-    auto form = page.open("form.aurora.ui");
+    auto form = page.open();
     if (!form) {
         std::fprintf(stderr, "%s\n", form.error().message.c_str());
         return 2;
@@ -32,7 +32,13 @@ int main(int argc, char** argv) {
         if (page.router->execute("device.sample") || page.fields->set("percent", "bad")) return 5;
         page.router->setActive(page.target);
         if (!page.router->execute("device.sample") || gauge->percent() != 78) return 6;
-        return page.saveAndReopen(window) ? 0 : 7;
+        window.setContent(std::make_unique<ui::Panel>());
+        if (page.fields->bindingCount() != 0) return 7;
+        auto again = page.open();
+        if (!again) return 8;
+        window.setContent(std::move(*again));
+        auto* restored = dynamic_cast<device::Gauge*>(window.content().findByName("reading"));
+        return restored && restored->percent() == 78 && !window.renderToImage().isNull() ? 0 : 9;
     }
     ui::Timer timer;
     ui::ScopedConnection sampling = timer.timeout.connect([&] { page.router->execute("device.sample"); });

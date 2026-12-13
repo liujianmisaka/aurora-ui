@@ -120,6 +120,7 @@ Status Settings::sync() {
     for (const auto& [key, value] : values_) {
         stream << key << '=' << value << '\n';
     }
+    stream.close();
     if (!stream) {
         return std::unexpected(Error::make(ErrorCode::Io, "settings: write failed"));
     }

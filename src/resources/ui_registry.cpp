@@ -235,7 +235,28 @@ Status UiRegistry::registerType(std::string name, Attributes attrs, Factory fact
         }
     }
     attrs.insert(commonAttributes().begin(), commonAttributes().end());
-    entries_.emplace(std::move(name), Entry{std::move(attrs), std::move(factory), {}, {}});
+    entries_.emplace(std::move(name), Entry{std::move(attrs), std::move(factory), {}, {}, {}});
+    return {};
+}
+
+Status UiNumberRange::validate(std::string_view key, std::string_view value) const {
+    double number{};
+    const auto end = value.data() + value.size();
+    auto parsed = std::from_chars(value.data(), end, number);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || !std::isfinite(number) ||
+        !(minimum <= number && number <= maximum))
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument,
+            std::format("{} requires a number in [{}, {}]", key, minimum, maximum)));
+    return {};
+}
+
+Status UiRegistry::setNumberRange(std::string_view type, std::string property, UiNumberRange range) {
+    auto it = entries_.find(type);
+    if (it == entries_.end() || !it->second.attributes.contains(property) ||
+        it->second.attributes.at(property) != Kind::Number || commonAttributes().contains(property) ||
+        !std::isfinite(range.minimum) || !std::isfinite(range.maximum) || range.minimum > range.maximum ||
+        !it->second.ranges.emplace(property, range).second)
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid or duplicate range: " + property));
     return {};
 }
 
@@ -250,7 +271,12 @@ Status UiRegistry::validateAttribute(std::string_view type, std::string_view key
     const auto& schema = entry == entries_.end() ? commonAttributes() : entry->second.attributes;
     const auto found = schema.find(key);
     if (found == schema.end() || detail::isBinding(value)) return {};
-    return validate(found->second, key, value);
+    if (auto ok = validate(found->second, key, value); !ok) return ok;
+    if (entry != entries_.end()) {
+        auto limit = entry->second.ranges.find(key);
+        if (limit != entry->second.ranges.end()) return limit->second.validate(key, value);
+    }
+    return {};
 }
 
 Status UiRegistry::registerEvent(std::string_view type, std::string name, EventBinder binder) {
@@ -317,6 +343,10 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
         }
         if (const auto attr = schema.find(key); attr != schema.end()) {
             if (auto ok = validate(attr->second, key, value); !ok) return std::unexpected(ok.error());
+            auto limit = entry->second.ranges.find(key);
+            if (limit != entry->second.ranges.end()) {
+                if (auto ok = limit->second.validate(key, value); !ok) return std::unexpected(ok.error());
+            }
         }
     }
     std::unique_ptr<Widget> widget;
@@ -348,6 +378,15 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
             UiPropertyBinding binding;
             if (const auto prop = entry->second.bindings.find(name); prop != entry->second.bindings.end()) {
                 binding = prop->second;
+                // The context may outlive the registry. Capture limits by value.
+                auto limit = entry->second.ranges.find(name);
+                if (limit != entry->second.ranges.end()) {
+                    binding.validate = [range = limit->second, name, check = std::move(binding.validate)]
+                        (const Widget& w, std::string_view v) -> Status {
+                        if (auto ok = range.validate(name, v); !ok) return ok;
+                        return check(w, v);
+                    };
+                }
             } else if (name == "enabled" || name == "visible") {
                 binding.write = [name](Widget& w, const std::string& v) {
                     if (name == "enabled") w.setEnabled(v == "true");

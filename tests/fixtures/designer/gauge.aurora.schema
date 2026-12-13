@@ -1,2 +1,3 @@
-AuroraSchema 1 gauge
+AuroraSchema 2 gauge
 percent number
+@range percent 0 100

@@ -31,13 +31,16 @@ exports.run = async () => {
             };
             const errors = () => vscode.languages.getDiagnostics(doc.uri).filter(d => d.source === "aurora");
             await waitFor(complete,"missing percent= in " + name);
-            const index = doc.getText().indexOf("percent=64") + 8;
+            const index = doc.getText().indexOf("percent=") + 8;
+            const expression = doc.getText().slice(index).match(/^\S+/)[0];
             const replace = async (old, value) => {
                 const range = new vscode.Range(doc.positionAt(index),doc.positionAt(index + old.length));
                 assert(await editor.edit(builder => builder.replace(range,value)));
                 assert(await doc.save());
             };
-            await replace("64","oops");
+            await replace(expression,"125");
+            await waitFor(() => errors().some(d => d.message.includes("[0, 100]")), "range diagnostic");
+            await replace("125","oops");
             await waitFor(() => errors().some(d => d.message.includes("numeric")), "numeric diagnostic");
             assert.equal(await command("aurora.validateForm"),false);
             assert.equal(await command("aurora.compile"),false);

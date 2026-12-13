@@ -39,7 +39,9 @@ void appendEscaped(std::string& output, std::string_view value) {
 void appendNode(std::string& output, const UiNode& node, int depth) {
     output.append(static_cast<std::size_t>(depth) * 2U, ' ');
     output += node.type;
-    for (const auto& [key, value] : node.attributes) {
+    // Undo snapshots copy unordered maps. Attribute order must not mark a form dirty.
+    std::map<std::string_view, std::string_view> sorted(node.attributes.begin(), node.attributes.end());
+    for (const auto& [key, value] : sorted) {
         output.push_back(' ');
         output += key;
         output.push_back('=');
@@ -177,6 +179,15 @@ Status UiDesigner::setAttribute(std::span<const int> path, std::string key, std:
     if (node == nullptr) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
     }
+    if (key == "name" && !value.empty()) {
+        const auto conflict = [&](auto&& self, const UiNode& item) -> bool {
+            if (&item != node && item.attribute("name") == value) return true;
+            for (const auto& child : item.children) if (self(self,child)) return true;
+            return false;
+        };
+        if (conflict(conflict,resource_.root_))
+            return std::unexpected(Error::make(ErrorCode::InvalidArgument, "duplicate name: " + value));
+    }
     // Keep unknown attributes for forward-compatible round trips.
     if (auto valid = registry().validateAttribute(node->type, key, value); !valid) {
         return valid;
@@ -235,6 +246,59 @@ Status UiDesigner::resizeNode(std::span<const int> path, float width, float heig
     return {};
 }
 
+namespace {
+// Preserve all names that are free, including children of a pasted subtree.
+void avoidNameCollisions(const UiNode& root, UiNode& copy) {
+    std::unordered_set<std::string> used;
+    const auto scan = [&](auto&& self, const UiNode& node) -> void {
+        if (node.has("name")) used.insert(node.attribute("name"));
+        for (const auto& c : node.children) self(self,c);
+    };
+    scan(scan, root);
+    const auto rename = [&](auto&& self, UiNode& node) -> void {
+        auto name = node.attribute("name");
+        if (!name.empty() && !used.insert(name).second) {
+            int i = 2;
+            std::string candidate;
+            do { candidate = std::format("{}_{}", name, i++); } while (!used.insert(candidate).second);
+            node.attributes["name"] = std::move(candidate);
+        }
+        for (auto& c : node.children) self(self,c);
+    };
+    rename(rename, copy);
+}
+}  // namespace
+
+Result<std::vector<int>> UiDesigner::reparent(std::span<const int> path, std::span<const int> parent) {
+    auto* source = nodeAt(path);
+    auto* dest = nodeAt(parent);
+    if (!source || !dest || path.empty() || (dest->type != "panel" && dest->type != "groupbox") ||
+        std::ranges::starts_with(parent, path))
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "choose a separate panel"));
+    auto old = path.first(path.size() - 1);
+    if (std::ranges::equal(old, parent)) return std::vector<int>(path.begin(), path.end());
+    UiNode copy = *source;
+    if (dest->attribute("layout","absolute") == "absolute") {
+        const auto offset = [&](std::span<const int> indices, auto get) {
+            float total = 0;
+            for (std::size_t i = 1; i <= indices.size(); ++i) total += get(*nodeAt(indices.first(i)));
+            return total;
+        };
+        copy.attributes["x"] = std::format("{}",offset(path,nodeX) - offset(parent,nodeX));
+        copy.attributes["y"] = std::format("{}",offset(path,nodeY) - offset(parent,nodeY));
+    }
+    // Erasing a preceding sibling shifts the destination's path.
+    std::vector<int> result(parent.begin(),parent.end());
+    if (std::ranges::starts_with(parent,old) && result.size() > old.size() && result[old.size()] > path.back())
+        --result[old.size()];
+    result.push_back(static_cast<int>(dest->children.size()));
+    dest->children.push_back(std::move(copy));
+    auto& siblings = nodeAt(old)->children;
+    siblings.erase(siblings.begin() + path.back());
+    record();
+    return result;
+}
+
 Status UiDesigner::duplicateNode(std::span<const int> path) {
     if (path.empty()) {
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "cannot duplicate root"));
@@ -244,6 +308,7 @@ Status UiDesigner::duplicateNode(std::span<const int> path) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer node not found"));
     }
     UiNode copy = *source;
+    avoidNameCollisions(resource_.root_, copy);
     copy.attributes["x"] = std::format("{:.0f}", nodeX(copy) + 16.0f);
     copy.attributes["y"] = std::format("{:.0f}", nodeY(copy) + 16.0f);
     const std::span<const int> parent_path = path.first(path.size() - 1);
@@ -291,6 +356,7 @@ Status UiDesigner::addChild(std::span<const int> parent_path, UiNode child) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer parent not found"));
     }
     UiNode* parent = nodeAt(parent_path);
+    avoidNameCollisions(resource_.root_, child);
     parent->children.push_back(std::move(child));
     record();
     return {};

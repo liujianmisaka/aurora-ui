@@ -9,13 +9,18 @@ import aurora;
 
 namespace {
 
+std::string displayPath(const std::filesystem::path& path) {
+    auto text = path.u8string();
+    return {text.begin(),text.end()};
+}
+
 int compileFile(const std::filesystem::path& input, const std::filesystem::path& output) {
     const aurora::Status result = aurora::UiResource::compileFile(input, output);
     if (!result) {
         std::fprintf(stderr, "resource compile failed: %s\n", result.error().message.c_str());
         return 1;
     }
-    std::printf("compiled %s -> %s\n", input.string().c_str(), output.string().c_str());
+    std::printf("compiled %s -> %s\n", displayPath(input).c_str(), displayPath(output).c_str());
     return 0;
 }
 
@@ -32,10 +37,10 @@ int validateFile(const std::filesystem::path& input, const std::filesystem::path
     std::ifstream stream(input, std::ios::binary);
     const std::string source{std::istreambuf_iterator<char>(stream), {}};
     for (const auto& diag : registry.diagnostics(source)) {
-        std::fprintf(stderr, "%d: %s\n", diag.line, diag.message.c_str());
+        std::fprintf(stderr, "%s:%d: %s\n", displayPath(input).c_str(), diag.line, diag.message.c_str());
         if (diag.severity == "error") return 1;
     }
-    std::printf("valid: %s (%s, %zu children)\n", input.string().c_str(),
+    std::printf("valid: %s (%s, %zu children)\n", displayPath(input).c_str(),
                 resource->root().type.c_str(), resource->root().children.size());
     return 0;
 }

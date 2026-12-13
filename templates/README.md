@@ -8,7 +8,28 @@
 ./scripts/check-release.ps1 -Manifest "$batch/release-manifest.json" -PackageDir $batch -ExpectedKind release -ExpectedCommit $commit -ExpectedWebView ON
 ```
 
-编译并启动示例。
+## 从空目录创建桌面应用
+
+在工具包根目录执行。窗口打开后可修改阈值，保存后退出，再执行最后一条命令。`publish` 仅生成本机文件。
+
+```powershell
+$prefix = (Resolve-Path ../aurora-ui-0.8.0-win64).Path
+$project = Join-Path (Split-Path $PWD -Parent) '我的应用/Device Settings'
+./aurora.ps1 doctor -Sdk $prefix
+./aurora.ps1 new -Project $project -Template desktop -Sdk $prefix
+./aurora.ps1 build -Project $project
+./bin/designer_editor.exe --form "$project/form.aurora.ui" --schema-dir "$project/out/Release/schema"
+./aurora.ps1 run -Project $project
+./aurora.ps1 publish -Project $project
+```
+
+首次构建生成 `out/Release/schema`。请先构建，再用设计器或扩展打开表单。`new` 只写入空目录，创建的工程包含控件源码和中文操作说明。把 `dist/settings-win64.zip` 交给使用者，完整解压后启动 `settings.exe`。可用 `Get-FileHash` 核对同目录的 `.sha256`。压缩包不包含用户设置。
+
+- 加 `-Config Debug` 调试应用时，脚本用 RelWithDebInfo、`/Zi /Od` 和发布 SDK 对应的 `/MD`，输出在 `out/Debug`。框架源码的 Debug 构建单独测试。发布只接受 Release。
+- 本机 SDK 路径在 `.aurora.local.json`，可以用 `-Sdk` 单次覆盖。搬家后核对该文件与 `.vscode/settings.json`。工具包会核对核心、UI 库与资源接口的摘要，完整性仍以已核验的交付清单为准。缺少 dumpbin 或可分发运行库时可以构建，发布前须安装匹配的 MSVC x64 组件。
+- 工程以 `aurora-app.json` 指定 CMake 可执行目标、资源、额外 DLL 和无交互自测参数。要求构建根目录输出同名 EXE。资源路径相对该目录，保留子目录，DLL 放在 EXE 旁。脚本扫描导入依赖，动态加载的文件需显式声明。其他工程可去掉设置页特有的保存重启参数，保留自己的 `smokeArgs`。构建、依赖或解压自测失败时保留上次成功的发布结果。请勿在 `dist` 生成目录存放个人文件。
+
+## 手动构建已有示例
 
 ```powershell
 $prefix = (Resolve-Path ../aurora-ui-0.8.0-win64).Path
@@ -25,7 +46,7 @@ Push-Location out/settings
 try { ./settings.exe --self-test } finally { Pop-Location }
 ```
 
-交互运行时去掉 `--self-test`。监控程序每秒模拟一次采样，设置程序支持输入 0 至 100 的阈值和 Ctrl+Z 撤销。两者均从当前目录读取 `form.aurora.ui`。编辑模板表单后重新构建。把 `controls` 与两个应用目录保持为同级。`device.controls.ixx` 中的注册信息同时服务真实控件和构建后导出的 `schema/gauge.aurora.schema`。
+交互运行时去掉 `--self-test`。监控程序每秒模拟一次采样，设置程序支持输入 0 至 100 的阈值和 Ctrl+Z 撤销。两者均从 EXE 旁的 `resources/form.aurora.ui` 读取表单。编辑源码表单后重新构建。手动构建时把 `controls` 与两个应用目录保持为同级。`device.controls.ixx` 中的注册信息同时服务真实控件和构建后导出的 `schema/gauge.aurora.schema`。
 
 在 VS Code 选择“开发人员: 从位置安装扩展”并选择工具包中的 `vscode` 目录，或用 `code --extensionDevelopmentPath="$PWD/vscode" "$PWD"` 打开开发宿主。不要同时启用旧轻量版。在以工具包为根的受信工作区设置 `aurora.toolsDirectory` 为 `bin`，`aurora.schemaDirectory` 为 `out/monitor/schema`，两个工程共用这一份描述。更改描述文件后执行 `Aurora: Restart Language Server`。设计器显示元数据占位控件。工具不加载应用 DLL。
 

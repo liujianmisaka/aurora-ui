@@ -5,6 +5,7 @@
 
 import std;
 import aurora;
+#include "../designer_preview/preview_data.inc"
 
 namespace {
 
@@ -181,13 +182,24 @@ public:
         }
     }
 
+    std::vector<int> insertionParent() const {
+        auto path = selected_;
+        const auto* node = designer_.nodeAt(path);
+        if (!node) return {};
+        if (!path.empty() && node->type != "panel" && node->type != "groupbox") path.pop_back();
+        return path;
+    }
+
     void pasteClipboard() {
         if (!clipboard_.has_value()) {
             return;
         }
-        const int index = static_cast<int>(designer_.resource().root().children.size());
-        if (designer_.addChild({}, *clipboard_).has_value()) {
-            selected_ = {index};
+        auto parent = insertionParent();
+        const int index = static_cast<int>(designer_.nodeAt(parent)->children.size());
+        if (designer_.addChild(parent, *clipboard_).has_value()) {
+            parent.push_back(index);
+            selected_ = std::move(parent);
+            extra_selected_.clear();
             update();
             selectionChanged.emit();
             documentChanged.emit();
@@ -235,7 +247,7 @@ public:
                 painter.fillRect({rect().x, rect().y + y, rect().width, 1.0f}, grid_color);
             }
         }
-        drawNode(painter, designer_.resource().root(), {0.0f, 0.0f}, {});
+        drawNode(painter, designer_.resource().root(), {});
         drawSelectionHandles(painter);
         if (guide_x_.has_value()) {
             painter.fillRect({rect().x + *guide_x_, rect().y, 1.0f, rect().height},
@@ -257,6 +269,11 @@ protected:
         }
         setFocus();
         const aurora::Point position = event.position();
+        if (!placement_type_.empty()) {
+            placeNode({position.x - rect().x, position.y - rect().y}, placement_type_);
+            event.accept();
+            return;
+        }
         if (!selected_.empty()) {
             const ResizeHandle handle = handleAt(position);
             if (handle != ResizeHandle::None) {
@@ -276,7 +293,7 @@ protected:
             }
         }
         std::vector<int> path;
-        if (hitTest(designer_.resource().root(), position, {}, {}, path)) {
+        if (hitTest(designer_.resource().root(), position, {}, path)) {
             const bool control =
                 (event.modifiers() & aurora::Modifier::Control) != aurora::Modifier::None;
             if (control) {
@@ -327,8 +344,6 @@ protected:
             gesture_active_ = true;
             update();
             selectionChanged.emit();
-        } else if (!placement_type_.empty()) {
-            placeNode({position.x - rect().x, position.y - rect().y}, placement_type_);
         } else {
             clearSelection();
         }
@@ -477,18 +492,14 @@ protected:
     }
 
 private:
-    void drawNode(aurora::Painter& painter, const aurora::UiNode& node, aurora::Point offset,
-                  const std::vector<int>& path) {
-        const float x = offset.x + numberAttribute(node, "x", 0.0f);
-        const float y = offset.y + numberAttribute(node, "y", 0.0f);
-        const float width = numberAttribute(node, "width", 120.0f);
-        const float height = numberAttribute(node, "height", 28.0f);
-        const aurora::Rect area{rect().x + x, rect().y + y, width, height};
+    void drawNode(aurora::Painter& painter, const aurora::UiNode& node, const std::vector<int>& path) {
+        const auto bounds = boundsForPath(path);
+        const aurora::Rect area{rect().x + bounds.x, rect().y + bounds.y, bounds.width, bounds.height};
         const bool selected = isSelected(path);
         painter.fillRoundedRect(area, 4.0f, theme().palette.surface);
         painter.drawRoundedRect(area, 4.0f,
                                 selected ? theme().palette.accent : theme().palette.border);
-        const std::string text = node.attribute("text", node.type);
+        const std::string text = node.children.empty() ? node.attribute("text", node.type) : "";
         painter.drawText(area.deflated(aurora::Insets::all(6.0f)), text, theme().fonts.body,
                          theme().palette.text,
                          aurora::TextAlignment{aurora::TextHAlign::Left,
@@ -497,24 +508,20 @@ private:
         for (std::size_t index = 0; index < node.children.size(); ++index) {
             std::vector<int> child_path = path;
             child_path.push_back(static_cast<int>(index));
-            drawNode(painter, node.children[index], {x, y}, child_path);
+            drawNode(painter, node.children[index], child_path);
         }
     }
 
-    bool hitTest(const aurora::UiNode& node, aurora::Point position, aurora::Point offset,
+    bool hitTest(const aurora::UiNode& node, aurora::Point position,
                  const std::vector<int>& path, std::vector<int>& result) {
-        const float x = offset.x + numberAttribute(node, "x", 0.0f);
-        const float y = offset.y + numberAttribute(node, "y", 0.0f);
-        const float width = numberAttribute(node, "width", 120.0f);
-        const float height = numberAttribute(node, "height", 28.0f);
-        const aurora::Rect area{x, y, width, height};
+        const auto area = boundsForPath(path);
         if (!area.contains({position.x - rect().x, position.y - rect().y})) {
             return false;
         }
         for (std::size_t index = node.children.size(); index > 0; --index) {
             std::vector<int> child_path = path;
             child_path.push_back(static_cast<int>(index - 1));
-            if (hitTest(node.children[index - 1], position, {x, y}, child_path, result)) {
+            if (hitTest(node.children[index - 1], position, child_path, result)) {
                 return true;
             }
         }
@@ -549,17 +556,37 @@ private:
 
     aurora::Rect boundsForPath(const std::vector<int>& path) const {
         const aurora::UiNode* node = &designer_.resource().root();
-        aurora::Point offset{0.0f, 0.0f};
+        aurora::Rect box{0,0,numberAttribute(*node,"width",120),numberAttribute(*node,"height",28)};
         for (int index : path) {
-            if (index < 0 || index >= static_cast<int>(node->children.size())) {
-                return {};
+            if (index < 0 || index >= static_cast<int>(node->children.size())) return {};
+            const auto& child = node->children[static_cast<std::size_t>(index)];
+            auto layout = node->attribute("layout");
+            if (layout == "vertical" || layout == "horizontal") {
+                // Use the same outline order for drawing, selection, and hit testing.
+                const bool vertical = layout == "vertical";
+                const float gap = numberAttribute(*node,"spacing",8);
+                const auto extent = [&](const aurora::UiNode& item) {
+                    return vertical ? numberAttribute(item,"height",28) : numberAttribute(item,"width",120);
+                };
+                float total = 0;
+                float preceding = 0;
+                for (const auto& item : node->children) {
+                    if (&item == &child) preceding = total;
+                    total += extent(item);
+                }
+                float size = (vertical ? box.height : box.width) - gap * static_cast<float>(node->children.size() - 1);
+                float factor = total > 0 ? std::clamp(size / total,0.0f,1.0f) : 1.0f;
+                (vertical ? box.y : box.x) += preceding * factor + static_cast<float>(index) * gap;
+                (vertical ? box.height : box.width) = extent(child) * factor;
+            } else {
+                box.x += numberAttribute(child,"x",0);
+                box.y += numberAttribute(child,"y",0);
+                box.width = numberAttribute(child,"width",120);
+                box.height = numberAttribute(child,"height",28);
             }
-            node = &node->children[static_cast<std::size_t>(index)];
-            offset.x += numberAttribute(*node, "x", 0.0f);
-            offset.y += numberAttribute(*node, "y", 0.0f);
+            node = &child;
         }
-        return {offset.x, offset.y, numberAttribute(*node, "width", 120.0f),
-                numberAttribute(*node, "height", 28.0f)};
+        return box;
     }
 
     std::pair<float, float> snapMove(const aurora::Rect& selected, float dx, float dy) {
@@ -628,13 +655,19 @@ private:
         node.type = type;
         if (designer_.registry().attributes(type).contains("text"))
             node.attributes["text"] = defaultTextFor(type);
+        auto parent = insertionParent();
+        const auto origin = boundsForPath(parent);
+        local.x -= origin.x;
+        local.y -= origin.y;
         node.attributes["x"] = std::format("{:.0f}", local.x);
         node.attributes["y"] = std::format("{:.0f}", local.y);
         node.attributes["width"] = type == "panel" ? "180" : "140";
         node.attributes["height"] = type == "panel" ? "100" : "32";
-        const int child_index = static_cast<int>(designer_.resource().root().children.size());
-        if (designer_.addChild({}, std::move(node)).has_value()) {
-            selected_ = {child_index};
+        const int child_index = static_cast<int>(designer_.nodeAt(parent)->children.size());
+        if (designer_.addChild(parent, std::move(node)).has_value()) {
+            parent.push_back(child_index);
+            selected_ = std::move(parent);
+            extra_selected_.clear();
             placement_type_.clear();
             update();
             selectionChanged.emit();
@@ -817,7 +850,7 @@ int runSelfTest() {
 int run(int argc, char** argv) {
     auto registry = std::make_shared<aurora::UiRegistry>(aurora::desktopRegistry());
     bool check = false;
-    std::filesystem::path roundtrip;
+    std::filesystem::path roundtrip, exercise;
     std::filesystem::path form_path = "designer-form.aurora.ui";
     for (int index = 1; index < argc; ++index) {
         const std::string_view argument = argv[index];
@@ -827,6 +860,8 @@ int run(int argc, char** argv) {
             if (auto ok = registry->discoverSchemas(argv[++index]); !ok) throw std::runtime_error(ok.error().message);
         } else if (argument == "--check") {
             check = true;
+        } else if (argument == "--exercise-settings" && index + 1 < argc) {
+            exercise = argv[++index];
         } else if (argument == "--smoke-design" && index + 1 < argc) {
             roundtrip = argv[++index];
         } else if (argument == "--self-test") {
@@ -837,11 +872,15 @@ int run(int argc, char** argv) {
     if (check && !std::filesystem::is_regular_file(form_path)) return 1;
     aurora::UiResource resource = loadOrCreate(form_path);
     if (check) {
-        for (const auto& diag : registry->diagnostics(aurora::UiResource::serialize(resource.root()))) {
-            std::fprintf(stderr, "%d: %s\n", diag.line, diag.message.c_str());
+        std::ifstream input(form_path, std::ios::binary);
+        std::string source{std::istreambuf_iterator<char>(input), {}};
+        for (const auto& diag : registry->diagnostics(source)) {
+            std::fprintf(stderr, "%s:%d: %s\n", form_path.string().c_str(), diag.line, diag.message.c_str());
             if (diag.severity == "error") return 1;
         }
-        return registry->build(resource.root()) ? 0 : 1;
+        auto checked = registry->build(resource.root(), previewData(form_path));
+        if (!checked) std::fprintf(stderr,"%s: %s\n",form_path.string().c_str(),checked.error().message.c_str());
+        return checked ? 0 : 1;
     }
     std::vector<aurora::UiDesigner> documents;
     std::vector<std::filesystem::path> document_paths;
@@ -931,6 +970,10 @@ int run(int argc, char** argv) {
     auto& run_toggle = root.emplaceChild<aurora::Button>("Run View");
     run_toggle.setGeometry({640.0f, 16.0f, 100.0f, 32.0f});
 
+    auto& move_into = root.emplaceChild<aurora::Button>("Move into...");
+    move_into.setGeometry({780,16,140,32});
+    std::optional<std::vector<int>> moving;
+    std::string moving_snapshot;
     auto& outline = root.emplaceChild<aurora::ListBox>();
     outline.setGeometry({780.0f, 60.0f, 240.0f, 170.0f});
     auto& property_scroll = root.emplaceChild<aurora::ScrollView>();
@@ -1084,6 +1127,8 @@ int run(int argc, char** argv) {
         documents_combo.setCurrentIndex(current_document);
         switching_document = false;
     };
+    auto bindings = std::make_shared<aurora::UiBuilder::Bindings>(previewData(form_path));
+    canvas.setBindings(*bindings);
     const auto switch_document = [&](int index) {
         if (index < 0 || index >= static_cast<int>(documents.size()) || index == current_document) {
             return;
@@ -1091,6 +1136,12 @@ int run(int argc, char** argv) {
         documents[static_cast<std::size_t>(current_document)] = std::move(designer);
         designer = std::move(documents[static_cast<std::size_t>(index)]);
         current_document = index;
+        moving.reset();
+        if (canvas.isRunMode()) canvas.leaveRunMode();
+        run_toggle.setText("Run View");
+        bindings_edit.setText("");
+        *bindings = previewData(document_paths[static_cast<std::size_t>(index)]);
+        canvas.setBindings(*bindings);
         canvas.clearSelection();
         canvas.update();
         rebuild_outline();
@@ -1236,6 +1287,16 @@ int run(int argc, char** argv) {
             canvas.update();
             update_title();
         }
+        if (changed && key == "text") {
+            syncing = true;
+            text_edit.setText(value);
+            syncing = false;
+        }
+        if (changed && key == "name") {
+            rebuild_outline();
+            sync_outline_selection();
+        }
+        if (!changed) refreshProperties();
         status.setText(changed ? "Updated " + key : changed.error().message);
     });
     apply_layout.clicked.connect([&] {
@@ -1265,8 +1326,37 @@ int run(int argc, char** argv) {
         canvas.refreshRunMode();
         update_title();
     });
+    move_into.clicked.connect([&] {
+        if (moving || canvas.selection().empty() || canvas.isRunMode()) {
+            moving.reset();
+            status.setText("Select a child first");
+            return;
+        }
+        moving = canvas.selection();
+        moving_snapshot = current_text();
+        status.setText("Pick a panel in the tree");
+    });
     outline.currentChanged.connect([&](int index) {
         if (syncing_outline || index < 0 || index >= static_cast<int>(outline_paths.size())) {
+            return;
+        }
+        if (moving) {
+            const auto path = *moving;
+            moving.reset();
+            if (moving_snapshot != current_text() || canvas.isRunMode()) {
+                status.setText("Form changed. Select again");
+                sync_outline_selection();
+                return;
+            }
+            auto result = designer.reparent(path, outline_paths[static_cast<std::size_t>(index)]);
+            if (!result) {
+                sync_outline_selection();
+                status.setText(result.error().message);
+                return;
+            }
+            canvas.selectPath(*result);
+            canvas.documentChanged.emit();
+            status.setText("Moved into panel");
             return;
         }
         canvas.selectPath(outline_paths[static_cast<std::size_t>(index)]);
@@ -1296,9 +1386,8 @@ int run(int argc, char** argv) {
     add_check.clicked.connect([&] { place_node("checkbox"); });
     add_panel.clicked.connect([&] { place_node("panel"); });
 
-    auto bindings = std::make_shared<aurora::UiBuilder::Bindings>();
     const auto parse_bindings = [&] {
-        bindings->clear();
+        *bindings = previewData(document_paths[static_cast<std::size_t>(current_document)]);
         std::string_view text = bindings_edit.text();
         while (!text.empty()) {
             const std::size_t separator = text.find(';');
@@ -1464,14 +1553,12 @@ int run(int argc, char** argv) {
     undo.clicked.connect([&] {
         status.setText(designer.undo() ? "Undo" : "Nothing to undo");
         canvas.clearSelection();
-        canvas.update();
-        rebuild_outline();
+        canvas.documentChanged.emit();
     });
     redo.clicked.connect([&] {
         status.setText(designer.redo() ? "Redo" : "Nothing to redo");
         canvas.clearSelection();
-        canvas.update();
-        rebuild_outline();
+        canvas.documentChanged.emit();
     });
     remove.clicked.connect([&] {
         if (canvas.selection().empty()) {
@@ -1520,6 +1607,9 @@ int run(int argc, char** argv) {
     });
 
     refreshProperties();
+    if (!exercise.empty()) {
+#include "exercise_settings.inc"
+    }
     if (!roundtrip.empty()) {
         // Drive the same controls used interactively. The fixture includes an extension.
         if (!registry->attributes("gauge").contains("percent")) return 3;

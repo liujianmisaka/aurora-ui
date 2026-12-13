@@ -120,4 +120,75 @@ TEST_CASE("tools.p23.schema_discovery_is_atomic_and_metadata_only") {
     CHECK_EQ(dynamic_cast<ui::ProgressBar&>(**live).value(), 0.23f);
     std::filesystem::remove_all(dir);
 }
+TEST_CASE("tools.p31.shared_range_and_transactional_import") {
+    auto registry = std::make_shared<ui::UiRegistry>();
+    REQUIRE(registry->registerType("thermo", {{"degrees",ui::UiAttributeKind::Number}},
+        [](const ui::UiNode&) -> ui::Result<std::unique_ptr<ui::Widget>> {
+            return std::make_unique<ui::Label>();
+        }).has_value());
+    REQUIRE(registry->registerBinding("thermo","degrees",{
+        .write = [](ui::Widget& w, const std::string& v) { dynamic_cast<ui::Label&>(w).setText(v); }
+    }).has_value());
+    CHECK(!registry->setNumberRange("thermo","degrees",{5, -3}));
+    REQUIRE(registry->setNumberRange("thermo","degrees",{-3, 5}).has_value());
+    CHECK(!registry->setNumberRange("thermo","degrees",{-1, 9}));
+    CHECK(!registry->setNumberRange("thermo","name",{0,1}));
+    auto dir = std::filesystem::current_path() / std::format("p31_{}", std::chrono::steady_clock::now().time_since_epoch().count());
+    std::filesystem::create_directories(dir);
+    auto schema = registry->exportSchema("thermo",2);
+    REQUIRE(schema.has_value());
+    CHECK_EQ(*registry->exportSchema("thermo"),std::string("AuroraSchema 1 thermo\ndegrees number\n"));
+    auto file = dir / "test.aurora.schema";
+    ui::UiRegistry tools;
+    for (auto bad : {"5 -3", "nan 2", "1 inf", "1", "1 2\n@range degrees 1 3"}) {
+        std::ofstream(file) << "AuroraSchema 2 thermo\ndegrees number\n@range degrees " << bad;
+        CHECK(!tools.discoverSchemas(dir));
+        CHECK(!tools.diagnostics("thermo degrees=1").empty());
+    }
+    std::ofstream(file) << *schema;
+    REQUIRE(tools.discoverSchemas(dir).has_value());
+    for (auto ok : {"-3", "0.1", "5"}) CHECK(tools.validateAttribute("thermo","degrees",ok).has_value());
+    for (auto bad : {"-4", "5.01", "inf", "bad"}) {
+        CHECK(!tools.validateAttribute("thermo","degrees",bad));
+        CHECK(!registry->build(ui::UiResource::parse(std::format("thermo degrees={}",bad))->root()));
+    }
+    auto doc = ui::UiResource::parse("thermo degrees=${value}");
+    REQUIRE(doc.has_value());
+    ui::UiDesigner editor(*doc,registry);
+    CHECK(!editor.setAttribute({}, "degrees","8"));
+    auto fields = std::make_shared<ui::UiBindingContext>();
+    CHECK(!registry->buildLive(doc->root(),fields));
+    REQUIRE(fields->set("value","1").has_value());
+    auto widget = registry->buildLive(doc->root(),fields);
+    REQUIRE(widget.has_value());
+    CHECK(!fields->set("value","-4"));
+    CHECK_EQ(fields->value("value"),std::string("1"));
+    CHECK_EQ(dynamic_cast<ui::Label&>(**widget).text(),std::string("1"));
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("tools.p31.move_into_nested_container_preserves_geometry_and_history") {
+    auto doc = ui::UiResource::parse("panel\n  textbox name=edit text=@{p} x=84 y=91\n  panel x=10 y=20\n    panel x=4 y=1\n");
+    REQUIRE(doc.has_value());
+    ui::UiDesigner d(*doc);
+    const auto before = ui::UiResource::serialize(d.resource().root());
+    CHECK(!d.setAttribute(std::array{1}, "name","edit"));
+    CHECK(!d.reparent(std::array{1},std::array{1,0}));
+    CHECK(!d.reparent(std::array{1},std::array{0}));
+    CHECK(!d.reparent(std::array{0},std::array{0}));
+    CHECK(!d.undo());
+    auto path = d.reparent(std::array{0},std::array{1,0});
+    REQUIRE(path.has_value());
+    CHECK((*path == std::vector<int>{0,0,0}));
+    CHECK_EQ(d.nodeAt(*path)->attribute("x"),std::string("70"));
+    CHECK_EQ(d.nodeAt(*path)->attribute("y"),std::string("70"));
+    CHECK_EQ(d.nodeAt(*path)->attribute("text"),std::string("@{p}"));
+    const auto after = ui::UiResource::serialize(d.resource().root());
+    REQUIRE(d.undo());
+    CHECK_EQ(before,ui::UiResource::serialize(d.resource().root()));
+    REQUIRE(d.redo());
+    CHECK_EQ(after,ui::UiResource::serialize(d.resource().root()));
+    REQUIRE(d.duplicateNode(*path).has_value());
+    CHECK(d.nodeAt(std::array{0,0,1})->attribute("name") != "edit");
+}
 }  // namespace

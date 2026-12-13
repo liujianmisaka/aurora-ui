@@ -4,6 +4,7 @@
 
 import std;
 import aurora;
+#include "preview_data.inc"
 
 namespace {
 
@@ -32,7 +33,7 @@ int run(int argc, char** argv) {
         return 1;
     }
     aurora::Result<std::unique_ptr<aurora::Widget>> root =
-        registry.build(resource->root());
+        registry.build(resource->root(), previewData(form_path));
     if (!root) {
         std::fprintf(stderr, "cannot build form resource: %s\n", root.error().message.c_str());
         return 1;

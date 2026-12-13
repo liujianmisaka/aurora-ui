@@ -9,4 +9,4 @@ cmake --build build/hello
 .\build\hello\hello.exe
 ```
 
-要求：Windows 10/11 x64、MSVC 19.4x、CMake 3.28+、Ninja；消费端同样使用 C++23 modules 与 `import std`。
+要求：Windows 10/11 x64、MSVC 19.4x、CMake 4.2+、Ninja；消费端同样使用 C++23 modules 与 `import std`。

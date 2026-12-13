@@ -12,7 +12,10 @@ New-Item -ItemType Directory "$work/.vscode","$work/control metadata","$dir/user
     'extensions.autoUpdate'=$false;'workbench.startupEditor'='none';'git.enabled'=$false} |
     ConvertTo-Json | Set-Content "$dir/user/User/settings.json"
 Copy-Item -LiteralPath $Schema -Destination "$work/control metadata/gauge.aurora.schema"
-foreach ($name in 'monitor','settings') {Copy-Item "$Templates/$name/form.aurora.ui" "$work/$name.aurora.ui"}
+foreach ($name in 'monitor','settings') {
+    Copy-Item "$Templates/$name/form.aurora.ui" "$work/$name.aurora.ui"
+    Copy-Item "$Templates/$name/form.aurora.ui.preview" "$work/$name.aurora.ui.preview"
+}
 $dev = (Resolve-Path $Extension).Path
 $test = (Resolve-Path "$PSScriptRoot/../tests/vscode/run.js").Path
 Write-Host "Extension host $dir"

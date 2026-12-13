@@ -102,6 +102,12 @@ private:
     std::unordered_set<std::string> updating_;
 };
 
+// Inclusive finite limits for a custom numeric attribute.
+struct UiNumberRange {
+    double minimum, maximum;
+    [[nodiscard]] Status validate(std::string_view key, std::string_view value) const;
+};
+
 // Local to an application or designer. The built-in registry is immutable.
 // A factory receives resolved attributes for one node. The builder owns
 // common properties, geometry and the recursive construction of children.
@@ -123,6 +129,8 @@ public:
     using EventBinder = std::function<void(Widget&, std::shared_ptr<CommandRouter>, std::string)>;
     Status registerEvent(std::string_view type, std::string name, EventBinder binder);
     [[nodiscard]] Result<std::string> exportSchema(std::string_view type) const;
+    [[nodiscard]] Result<std::string> exportSchema(std::string_view type, int version) const;
+    Status setNumberRange(std::string_view type, std::string property, UiNumberRange range);
     // Tooling proxies only. No plugin DLLs or scripts are executed.
     Status discoverSchemas(const std::filesystem::path& directory);
     [[nodiscard]] Result<std::unique_ptr<Widget>> build(
@@ -146,6 +154,7 @@ private:
     struct Entry {
         Attributes attributes;
         Factory factory;
+        std::map<std::string, UiNumberRange, std::less<>> ranges;
         std::map<std::string, UiPropertyBinding, std::less<>> bindings;
         std::map<std::string, EventBinder, std::less<>> events;
     };
@@ -178,6 +187,8 @@ public:
     Status removeAttribute(std::span<const int> path, std::string_view key);
     Status moveNode(std::span<const int> path, float dx, float dy);
     Status resizeNode(std::span<const int> path, float width, float height);
+    // Append to a panel and return the path after removal of the old sibling.
+    Result<std::vector<int>> reparent(std::span<const int> path, std::span<const int> parent);
     Status duplicateNode(std::span<const int> path);
     Status reorderNode(std::span<const int> path, int new_index);
     Status addChild(std::span<const int> parent_path, UiNode child);
