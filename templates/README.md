@@ -79,3 +79,21 @@ $devices = Join-Path (Split-Path $PWD -Parent) '我的应用/设备目录'
 ```
 
 主界面和编辑框分别在 `main.aurora.ui`、`edit.aurora.ui`。用设计器选中列表、表格、菜单或工具栏，打开 Options、Columns、Menus 或 Actions。Run View 下点 Data 查看示例字段与命令。真实数据由应用处理，交互运行请去掉 `-SelfTest`。应用在 `%LOCALAPPDATA%/AuroraDevices/devices.txt` 保存数据，可用 `AURORA_SETTINGS_DIR` 更改位置。应用或删除记录会直接保存。便携包在 `dist/devices-win64.zip`。
+
+## 开发和复用控件库
+
+在工具包根目录，沿用上面的 `$prefix` 和已创建的 `$devices`。手动复制模板时保留与应用同级的 `controls` 和 `support`，用 `new` 则会自动复制到应用内。
+
+```powershell
+$library = Join-Path (Split-Path $PWD -Parent) '我的应用/设备控件'
+./aurora.ps1 new -Template controls -Project $library -Sdk $prefix
+./aurora.ps1 pack -Project $library
+./aurora.ps1 run -Project $library -SelfTest
+./bin/designer_editor.exe --form "$library/examples/pair.aurora.ui" --schema-dir "$library/out/Release/schema" --controls-source "$library/forms" --preview-host "$library/out/Release/control_preview.exe"
+./aurora.ps1 add-controls -Project $devices -Package "$library/dist/DeviceControls-1.0.0.zip"
+./aurora.ps1 publish -Project $devices
+./aurora.ps1 remove-controls -Project $devices -Package DeviceControls
+./aurora.ps1 build -Project $devices
+```
+
+`desktop`、`devices` 和 `monitor` 已接入 DeviceControls。添加同名新版本再构建即可升级，移除后重建会使用项目自带的源码。控件 ZIP 包含源码、描述、表单和 CMake 脚本。只使用可信来源并核验摘要。预览会执行同一用户权限下的程序，省略 `--preview-host` 可只使用静态描述。工具箱中的 Render 显示快照，Live preview 打开交互窗口。

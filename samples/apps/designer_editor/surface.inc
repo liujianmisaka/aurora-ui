@@ -10,8 +10,8 @@ NodePath parentOf(NodePath path) {
     return path;
 }
 
-bool container(const aurora::UiNode* n) {
-    return n && (n->type == "panel" || n->type == "groupbox");
+bool container(const aurora::UiRegistry& registry, const aurora::UiNode* n) {
+    return n && registry.isContainer(n->type);
 }
 
 struct ArrangedNode {
@@ -27,13 +27,13 @@ struct Surface {
     std::string inspection, error;
     float dpi = 1;
 
-    void collect(const aurora::UiNode& node, const aurora::Widget& widget, NodePath path, Rect clip) {
+    void collect(const aurora::UiRegistry& registry, const aurora::UiNode& node, const aurora::Widget& widget, NodePath path, Rect clip) {
         const Rect bounds = widget.boundsInWindow();
         clip = widget.isVisible() ? clip.intersected(bounds) : Rect{};
         nodes.emplace(path, ArrangedNode{bounds, clip, widget.geometry()});
-        // Panel and GroupBox append the authored children after factory-owned widgets.
+        // Container factories append the authored children after factory-owned widgets.
         // Special hosts can wrap their children. Treat those hosts as one selection.
-        if (!container(&node))
+        if (!container(registry, &node))
             return;
         const auto& children = widget.children();
         if (children.size() < node.children.size())
@@ -41,7 +41,7 @@ struct Surface {
         const auto offset = children.size() - node.children.size();
         for (std::size_t i = 0; i < node.children.size(); ++i) {
             path.push_back(static_cast<int>(i));
-            collect(node.children[i], *children[offset + i], path, clip);
+            collect(registry, node.children[i], *children[offset + i], path, clip);
             path.pop_back();
         }
     }
@@ -65,7 +65,7 @@ struct Surface {
             image = window.renderToImage(scale);
             if (image.isNull())
                 throw std::runtime_error("Preview rendering failed");
-            collect(root, window.content(), {}, {Point{}, size});
+            collect(model.registry(), root, window.content(), {}, {Point{}, size});
             inspection = aurora::inspectWidgetTree(window.content());
         } catch (const std::exception& ex) {
             nodes.clear();

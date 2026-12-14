@@ -13,7 +13,7 @@ window.keyPressed.connect([&](aurora::Key k, aurora::Modifier mods) {
         save.clicked.emit();
 });
 apply_layout.clicked.connect([&] {
-    if (!container(designer.nodeAt(canvas.selection()))) {
+    if (!container(*registry, designer.nodeAt(canvas.selection()))) {
         status.setText("Select a panel or group");
         return;
     }

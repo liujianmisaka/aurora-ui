@@ -22,7 +22,7 @@ $pair = [ordered]@{version=$v; commit=(git -C $root rev-parse HEAD)
     core=(Get-FileHash "$BuildDir/lib/aurora_core.lib").Hash
     resources=(Get-FileHash "$root/src/resources.ixx").Hash}
 $pair | ConvertTo-Json | Set-Content "$kit/sdk-identity.json" -Encoding utf8
-foreach ($script in 'app-runtime','publish-app','install','uninstall','install-probe','install-state','aurora-pkg','check-release','release-artifacts','release-version') {
+foreach ($script in 'control-package','app-runtime','publish-app','install','uninstall','install-probe','install-state','aurora-pkg','check-release','release-artifacts','release-version') {
     Copy-Item "$PSScriptRoot/$script.ps1" -Destination "$kit/scripts"
 }
 Copy-Item "$root/tests/consumer_upgrade" -Destination "$kit/tests" -Recurse

@@ -1,13 +1,14 @@
 #requires -Version 7.0
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory,Position=0)][ValidateSet('doctor','new','build','run','publish')][string]$Action,
-    [string]$Project, [string]$Sdk, [ValidateSet('desktop','devices')][string]$Template='desktop',
+    [Parameter(Mandatory,Position=0)][ValidateSet('doctor','new','build','run','publish','pack','add-controls','remove-controls')][string]$Action,
+    [string]$Project, [string]$Sdk, [ValidateSet('desktop','devices','controls','monitor')][string]$Template='desktop',
     [ValidateSet('Debug','Release')][string]$Config='Release',
-    [switch]$SelfTest
+    [string]$Package, [switch]$SelfTest
 )
 $ErrorActionPreference='Stop'
 $kit = $PSScriptRoot
+. "$kit/scripts/control-package.ps1"
 . "$kit/scripts/app-runtime.ps1"
 . "$kit/scripts/publish-app.ps1"
 
@@ -84,17 +85,25 @@ if ($Action -eq 'new') {
         throw "Refusing to overwrite $Project. Choose an empty directory."
     }
     [IO.Directory]::CreateDirectory($Project) | Out-Null
-    $source = if ($Template -eq "devices") { "devices" } else { "settings" }
+    $source = if ($Template -eq "desktop") { "settings" } else { $Template }
     Get-ChildItem -Force -LiteralPath "$kit/templates/$source" | Copy-Item -Recurse -Destination $Project
-    Copy-Item -Recurse -LiteralPath "$kit/templates/controls" -Destination $Project
+    if ($Template -ne 'controls') {
+        Copy-Item -Recurse -LiteralPath "$kit/templates/controls","$kit/templates/support" -Destination $Project
+    }
     @{sdk=$Sdk} | ConvertTo-Json | Set-Content -LiteralPath $local -Encoding utf8
     [IO.Directory]::CreateDirectory("$Project/.vscode") | Out-Null
-    @{'aurora.toolsDirectory'="$kit/bin";'aurora.schemaDirectory'="out/$Config/schema"} |
+    @{'aurora.toolsDirectory'="$kit/bin"} |
         ConvertTo-Json | Set-Content -LiteralPath "$Project/.vscode/settings.json"
     "out/","dist/",".vscode/",".aurora.local.json" | Set-Content -LiteralPath "$Project/.gitignore"
     Write-Host "Created $Template project $Project. Build $Config once before opening the designer."
     return
 }
+if ($Action -in 'add-controls','remove-controls') {
+    if (!$Package -or !(Test-Path -LiteralPath "$Project/aurora-app.json")) {throw 'Specify -Package and an application project'}
+    Set-ControlPackage $Project $Package ($Action -eq 'remove-controls')
+    return
+}
+if ($Action -eq 'pack' -and !(Test-Path -LiteralPath "$Project/controls.json")) {throw 'Expected controls project'}
 if ($Action -eq 'publish' -and $Config -ne 'Release') {throw 'Publish requires Release.'}
 $app = Get-Content -LiteralPath "$Project/aurora-app.json" -Raw | ConvertFrom-Json
 if ($app.target -notmatch '^[a-zA-Z][a-zA-Z0-9_-]*$') {throw 'Invalid application target.'}
@@ -112,6 +121,22 @@ if ($Config -eq 'Debug') {
     $opts += '-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=/Zi /Od /Ob0'
 }
 $identity = "$Project|$Sdk|$kit|$((Get-FileHash "$Sdk/lib/aurora_ui.lib").Hash)"
+$attached=@{}
+$lock="$Project/.aurora/controls.lock.json"
+if (Test-Path -LiteralPath $lock) {
+    $active=Get-Content -LiteralPath $lock -Raw | ConvertFrom-Json -AsHashtable
+    $identity+="|$((Get-FileHash $lock).Hash)"
+    foreach ($name in $active.Keys) {
+        $record=$active[$name]
+        if ($record.folder -cnotmatch '^[a-f0-9]{32}$') {throw 'Invalid controls lock'}
+        $path="$Project/.aurora/$($record.folder)"
+        if ($record.manifest -cne (Get-FileHash "$path/manifest.json").Hash) {throw 'Modified control manifest'}
+        $definition=Test-ControlInstall $path
+        if ($definition.name -cne $name) {throw 'Wrong control package'}
+        $attached[$path]=$definition
+        $opts+="-D${name}_DIR=$path/cmake"
+    }
+}
 if (Test-Path -LiteralPath "$build/CMakeCache.txt") {
     if (!(Test-Path -LiteralPath "$build/aurora-build.txt")) {throw "Unexpected build directory $build. Move it aside first."}
     if ((Get-Content -LiteralPath "$build/aurora-build.txt" -Raw).Trim() -cne $identity) { $opts += '--fresh' }
@@ -138,6 +163,39 @@ if ($graph.type -cne 'EXECUTABLE' -or $graph.artifacts[0].path -cne "$target.exe
 $identity | Set-Content -LiteralPath "$build/aurora-build.txt"
 & cmake --build $build --parallel 6
 if ($LASTEXITCODE) {throw "Build or form validation failed for $target"}
+foreach ($path in $attached.Keys) {
+    foreach ($type in $attached[$path].types) {
+        $rel="schema/$type.aurora.schema"
+        if (!(Test-Path -LiteralPath "$build/$rel") -or
+            (Get-FileHash -LiteralPath "$path/$rel").Hash -cne (Get-FileHash -LiteralPath "$build/$rel").Hash) {
+            throw "Runtime and installed control metadata differ for $type"
+        }
+    }
+    foreach ($resource in $attached[$path].resources) {
+        $rel="resources/$([IO.Path]::GetFileName($resource))"
+        if (!(Test-Path -LiteralPath "$build/$rel") -or
+            (Get-FileHash -LiteralPath "$path/$resource").Hash -cne (Get-FileHash -LiteralPath "$build/$rel").Hash) {
+            throw "Missing or stale control resource $resource"
+        }
+        if ($rel -notin $app.assets) {$app.assets+=@($rel)}
+    }
+}
+# Do not replace user-managed workspace settings. Follow the last successful build.
+$settings="$Project/.vscode/settings.json"
+if (Test-Path -LiteralPath $settings) {
+    try {
+        $pref=Get-Content -LiteralPath $settings -Raw | ConvertFrom-Json -AsHashtable
+        if ($pref.ContainsKey('aurora.toolsDirectory') -and
+            (!$pref['aurora.schemaDirectory'] -or $pref['aurora.schemaDirectory'] -match '^out/(Debug|Release)/schema$')) {
+            $pref['aurora.toolsDirectory']="$kit/bin"
+            if (Get-ChildItem -LiteralPath "$build/schema" -Filter '*.aurora.schema' -File -ErrorAction SilentlyContinue) {
+                $pref['aurora.schemaDirectory']="out/$Config/schema"
+            } else {$pref.Remove('aurora.schemaDirectory')}
+            $pref | ConvertTo-Json -Depth 64 | Set-Content -LiteralPath $settings
+        }
+    } catch {Write-Warning "Check $settings manually: $_"}
+}
+if ($Action -eq 'pack') {New-ControlArchive $Project $build; return}
 $exe = "$build/$target.exe"
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {throw "Expected target output at $exe"}
 if ($Action -eq 'run') {

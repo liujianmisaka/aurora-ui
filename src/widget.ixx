@@ -76,6 +76,7 @@ public:
     [[nodiscard]] std::string_view name() const noexcept;
 
     void setName(std::string name);
+    void setNameScope(bool scoped) noexcept { name_scope_ = scoped; }
 
     // e.g. "Button[name=ok] pos=(10,20) size=(80,36)".
 
@@ -521,6 +522,7 @@ private:
 
     std::string type_name_;
 
+    bool name_scope_ = false;
     std::string name_;
 
     Widget* parent_ = nullptr;

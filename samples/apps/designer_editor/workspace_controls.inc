@@ -67,7 +67,9 @@ const auto types = registry->nodeTypes();
 auto initial = std::ranges::find(types, "groupbox");
 if (initial != types.end())
     catalog.setCurrentIndex(static_cast<int>(initial - types.begin()));
-auto& place = button("Place");
+auto& browse = button("Tools...");
+auto& place = root.emplaceChild<PaletteButton>("Place", "");
+place.dropped = [&](std::string, Point pos) { canvas.placeAtWindow(pos, catalog.currentText()); };
 auto& layouts = combo({"absolute", "horizontal", "vertical", "flow", "grid"});
 auto& apply_layout = button("Set layout");
 auto& duplicate = button("Copy +");
@@ -126,9 +128,10 @@ root.arrange = [&](Size size) {
          {&add_text, 56.0f},
          {&add_check, 62.0f},
          {&add_panel, 60.0f},
-         {&catalog, 151.0f},
+         {&catalog, 110.0f},
+         {&browse, 70.0f},
          {&place, 58.0f},
-         {&layouts, 142.0f},
+         {&layouts, 113.0f},
          {&apply_layout, 91.0f},
          {&dimensions, 105.0f}});
     viewport.setGeometry({10, 84, main, h - 192});

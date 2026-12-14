@@ -1,6 +1,6 @@
 {
   "target": "devices",
-  "assets": ["resources/main.aurora.ui", "resources/edit.aurora.ui"],
+  "assets": ["resources/main.aurora.ui", "resources/edit.aurora.ui", "resources/endpointeditor.aurora.ui"],
   "dlls": [],
   "smokeArgs": ["--self-test"],
   "saveArgs": ["--save-test"],

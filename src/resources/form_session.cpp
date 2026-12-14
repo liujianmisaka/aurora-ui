@@ -10,7 +10,7 @@ void FormSession::addRule(std::string control, Rule rule) {
     if (rule) rules_.emplace_back(std::move(control), std::move(rule));
 }
 
-Status FormSession::apply(const UiNode& form, const Writer& save) {
+Status FormSession::apply(const UiNode& form, const Writer& save, Widget* root) {
     if (applying_ || !save)
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid or recursive submit"));
     struct Guard {
@@ -54,6 +54,17 @@ Status FormSession::apply(const UiNode& form, const Writer& save) {
     };
     try {
         if (auto ok = check(check, form); !ok) return ok;
+        if (root) {
+            Status result;
+            root->forEachPreorder([&](Widget& widget) {
+                if (!result) return;
+                if (auto* field = dynamic_cast<UiFormField*>(&widget)) {
+                    result = field->validateInput();
+                    if (!result) invalid_ = widget.name();
+                }
+            });
+            if (!result) return result;
+        }
         for (const auto& [control, rule] : rules_) {
             if (auto ok = rule(snapshot); !ok) {
                 invalid_ = control;

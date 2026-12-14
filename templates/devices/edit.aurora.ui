@@ -1,11 +1,8 @@
-panel name=details title="Device details" dialog=true width=450 height=304 minWidth=460 minHeight=360 acceptText=OK applyText=Apply cancelText=Cancel
+panel name=details title="Device details" dialog=true width=450 height=354 minWidth=460 minHeight=420 acceptText=OK applyText=Apply cancelText=Cancel
   label text=Name x=12 y=8 width=106 height=32
   textbox name=editor x=124 y=8 width=310 height=32 text=@{name} required=true maxLength=64 tabIndex=1
   label text=Type x=12 y=54 width=106 height=32
   combobox name=kind x=124 y=54 width=310 height=32 choices="plc;PLC|hmi;HMI|robot;Robot" value=@{kind} tabIndex=2
-  label text=Address x=12 y=100 width=106 height=32
-  textbox name=host x=124 y=100 width=310 height=32 text=@{address} required=true maxLength=120 tabIndex=3
-  label text=Port x=12 y=146 width=106 height=32
-  textbox name=port x=124 y=146 width=310 height=32 text=@{port} required=true minimum=1 maximum=65535 tabIndex=4
-  checkbox name=enabled text=Enabled checked=@{enabled} x=124 y=192 width=190 height=32 tabIndex=5
-  label name=feedback text=${error} x=12 y=240 width=428 height=50
+  endpointeditor name=endpoint x=12 y=100 width=424 height=132 address=@{address} port=@{port} protocol=@{protocol} onTest=checkEndpoint
+  checkbox name=enabled text=Enabled checked=@{enabled} x=124 y=240 width=190 height=32 tabIndex=7
+  label name=feedback text=${error} x=12 y=284 width=428 height=50

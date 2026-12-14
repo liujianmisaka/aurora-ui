@@ -1,5 +1,6 @@
 // Aurora UI visual designer. The form canvas and Run View share the application layout engine.
 #include "../../../tools/test_windows.inc"
+#include <windows.h>
 #include <cstdio>
 
 import std;
@@ -8,6 +9,7 @@ import aurora;
 
 namespace {
 
+#include "host_preview.inc"
 #include "surface.inc"
 #include "canvas.inc"
 #include "collection_editor.inc"
@@ -142,6 +144,7 @@ int runSelfTest() {
 
 int run(int argc, char** argv) {
     auto registry = std::make_shared<aurora::UiRegistry>(aurora::desktopRegistry());
+    std::filesystem::path host, schemas, sources, probe;
     bool check = false, verify = false, verifyForms = false;
     std::filesystem::path roundtrip, exercise, inspect, fileExercise;
     Size workspace{1040, 760};
@@ -151,8 +154,15 @@ int run(int argc, char** argv) {
         if (argument == "--form" && index + 1 < argc) {
             form_path = argv[++index];
         } else if (argument == "--schema-dir" && index + 1 < argc) {
-            if (auto ok = registry->discoverSchemas(argv[++index]); !ok)
+            schemas = argv[++index];
+            if (auto ok = registry->discoverSchemas(schemas); !ok)
                 throw std::runtime_error(ok.error().message);
+        } else if (argument == "--preview-host" && index + 1 < argc) {
+            host = std::filesystem::absolute(argv[++index]);
+        } else if (argument == "--controls-source" && index + 1 < argc) {
+            sources = argv[++index];
+        } else if (argument == "--probe-host" && index + 1 < argc) {
+            probe = argv[++index];
         } else if (argument == "--inspect-layout" && index + 1 < argc) {
             inspect = argv[++index];
         } else if (argument == "--workspace" && index + 1 < argc) {
@@ -175,7 +185,7 @@ int run(int argc, char** argv) {
         }
     }
 
-    if (verifyForms || check || !roundtrip.empty() || !exercise.empty() || !inspect.empty() || !fileExercise.empty()) {
+    if (!probe.empty() || verifyForms || check || !roundtrip.empty() || !exercise.empty() || !inspect.empty() || !fileExercise.empty()) {
         aurora_test::backgroundWindows();
     }
     if (check && !std::filesystem::is_regular_file(form_path))
@@ -208,6 +218,7 @@ int run(int argc, char** argv) {
 #include "outline.inc"
 #include "file_actions.inc"
 #include "commands.inc"
+#include "toolbox.inc"
     if (verifyForms) {
 #include "exercise_forms.inc"
     }

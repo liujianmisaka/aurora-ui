@@ -111,6 +111,12 @@ private:
     std::unordered_set<std::string> updating_;
 };
 
+// Private editors can validate their own fields and focus the first invalid child.
+struct UiFormField {
+    virtual ~UiFormField() = default;
+    virtual Status validateInput() = 0;
+};
+
 // A form owns a private draft. Only a successful writer advances the baseline.
 class FormSession {
 public:
@@ -121,7 +127,7 @@ public:
     [[nodiscard]] bool dirty() const { return fields_->values() != baseline_; }
     [[nodiscard]] const std::string& invalidControl() const noexcept { return invalid_; }
     void addRule(std::string control, Rule rule);
-    Status apply(const UiNode& form, const Writer& save);
+    Status apply(const UiNode& form, const Writer& save, Widget* root = nullptr);
     Status reset();
 private:
     UiBindings baseline_;
@@ -135,6 +141,23 @@ private:
 struct UiNumberRange {
     double minimum, maximum;
     [[nodiscard]] Status validate(std::string_view key, std::string_view value) const;
+};
+
+// V3 descriptors contain data only. Execution stays in the application registry.
+enum class UiControlRole { Leaf, Composite, Container };
+struct UiPropertyInfo {
+    UiAttributeKind kind = UiAttributeKind::Text;
+    std::optional<std::string> initial;
+    std::vector<std::string> choices;
+    std::optional<UiNumberRange> range;
+    std::string category, description;
+    UiBindingMode mode = UiBindingMode::Static;
+};
+struct UiControlInfo {
+    std::string type, title, category, description;
+    Size size{140, 32};
+    UiControlRole role = UiControlRole::Leaf;
+    std::map<std::string, UiPropertyInfo, std::less<>> properties;
 };
 
 // Local to an application or designer. The built-in registry is immutable.
@@ -156,6 +179,16 @@ public:
     }
 
     using EventBinder = std::function<void(Widget&, std::shared_ptr<CommandRouter>, std::string)>;
+    struct Control {
+        UiControlInfo info;
+        Factory factory;
+        std::map<std::string, UiPropertyBinding, std::less<>> bindings;
+        std::map<std::string, EventBinder, std::less<>> events;
+    };
+    Status registerControls(std::vector<Control> controls);
+    [[nodiscard]] const UiControlInfo* describe(std::string_view type) const;
+    [[nodiscard]] bool isContainer(std::string_view type) const;
+    [[nodiscard]] bool isProxy(std::string_view type) const { return proxies_.contains(type); }
     Status registerEvent(std::string_view type, std::string name, EventBinder binder);
     [[nodiscard]] Result<std::string> exportSchema(std::string_view type) const;
     [[nodiscard]] Result<std::string> exportSchema(std::string_view type, int version) const;
@@ -188,6 +221,8 @@ private:
         std::map<std::string, UiPropertyBinding, std::less<>> bindings;
         std::map<std::string, EventBinder, std::less<>> events;
     };
+    std::map<std::string, UiControlInfo, std::less<>> descriptions_;
+    Status installControl(Control control, bool proxy);
     void installControls();
     static Status configureCollection(Widget& widget, const UiNode& node,
                                       const std::shared_ptr<CommandRouter>& commands);

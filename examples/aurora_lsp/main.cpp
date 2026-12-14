@@ -291,7 +291,17 @@ std::string attributeCompletionItems(const aurora::UiRegistry& registry, std::st
             result += ',';
         }
         first = false;
-        result += "{\"label\":\"" + jsonEscape(attribute) + "\",\"kind\":14}";
+        result += "{\"label\":\"" + jsonEscape(attribute) + "\",\"kind\":14";
+        if (auto* meta = registry.describe(type); meta && meta->properties.contains(entry.first)) {
+            const auto& property = meta->properties.at(entry.first);
+            std::string detail = property.category;
+            if (property.mode == aurora::UiBindingMode::Read) detail += " (read)";
+            if (property.mode == aurora::UiBindingMode::WriteBack) detail += " (two-way)";
+            for (auto& option : property.choices) detail += " " + option;
+            result += ",\"detail\":\"" + jsonEscape(detail) + "\",\"documentation\":\"" +
+                      jsonEscape(property.description) + "\"";
+        }
+        result += "}";
     }
     result += "]";
     return result;

@@ -1,0 +1,8 @@
+panel name=endpoint width=424 height=132
+  label text=Address x=0 y=0 width=104 height=32
+  textbox name=host x=112 y=0 width=310 height=32 maxLength=120 tabIndex=3
+  label text=Port x=0 y=44 width=104 height=32
+  textbox name=port x=112 y=44 width=310 height=32 maxLength=5 tabIndex=4
+  label text=Protocol x=0 y=88 width=104 height=32
+  combobox name=protocol x=112 y=88 width=168 height=32 choices="tcp;TCP|udp;UDP" tabIndex=5
+  button name=test text="Test" x=292 y=88 width=130 height=32 tabIndex=6

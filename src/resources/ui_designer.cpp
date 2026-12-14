@@ -272,9 +272,9 @@ void avoidNameCollisions(const UiNode& root, UiNode& copy) {
 Result<std::vector<int>> UiDesigner::reparent(std::span<const int> path, std::span<const int> parent) {
     auto* source = nodeAt(path);
     auto* dest = nodeAt(parent);
-    if (!source || !dest || path.empty() || (dest->type != "panel" && dest->type != "groupbox") ||
+    if (!source || !dest || path.empty() || !registry().isContainer(dest->type) ||
         std::ranges::starts_with(parent, path))
-        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "choose a separate panel"));
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "choose a separate container"));
     auto old = path.first(path.size() - 1);
     if (std::ranges::equal(old, parent)) return std::vector<int>(path.begin(), path.end());
     UiNode copy = *source;
@@ -356,6 +356,8 @@ Status UiDesigner::addChild(std::span<const int> parent_path, UiNode child) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer parent not found"));
     }
     UiNode* parent = nodeAt(parent_path);
+    if (registry().describe(parent->type) && !registry().isContainer(parent->type))
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "control does not accept children"));
     avoidNameCollisions(resource_.root_, child);
     parent->children.push_back(std::move(child));
     record();

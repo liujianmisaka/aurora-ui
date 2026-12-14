@@ -3,7 +3,7 @@
 import std;
 import aurora.core;
 import aurora.ui;
-import device.controls;
+import device.app;
 
 namespace ui = aurora;
 namespace fs = std::filesystem;
@@ -78,6 +78,11 @@ struct Directory : ui::TableModel {
                 r["port"].find_first_not_of("0123456789") != std::string::npos || std::stoi(r["port"]) < 1 ||
                 std::stoi(r["port"]) > 65535)
                 throw std::runtime_error("Invalid device record");
+            fields >> std::ws;
+            if (fields.eof())
+                r["protocol"] = "tcp"; // P33 files
+            else if (!(fields >> std::quoted(r["protocol"])) || (r["protocol"] != "tcp" && r["protocol"] != "udp"))
+                throw std::runtime_error("Invalid device protocol");
             rows.push_back(std::move(r));
         }
         if (!in.eof()) throw std::runtime_error("Cannot read device file");
@@ -93,7 +98,7 @@ ui::Status save(const fs::path& file, const Records& rows) {
         out << std::quoted(row.at("id"));
         for (auto& k : keys)
             out << ' ' << std::quoted(row.at(k));
-        out << '\n';
+        out << ' ' << std::quoted(row.contains("protocol") ? row.at("protocol") : std::string("tcp")) << '\n';
     }
     ui::Document doc;
     doc.setContent(out.str());
@@ -130,7 +135,8 @@ int run(std::string_view mode) {
     auto router = std::make_shared<ui::CommandRouter>();
     auto target = std::make_shared<ui::CommandTarget>();
     router->setApplication(target);
-    const auto& registry = ui::UiRegistry::defaults();
+    ui::UiRegistry registry;
+    device::registerLibrary(registry, resources).value();
     ui::Window window({.title = mainForm.root().attribute("title"), .size = {820, 520}, .minimumSize = {820, 520}});
     auto tree = registry.buildLive(mainForm.root(), fields, router);
     if (!tree) throw std::runtime_error(tree.error().message);
@@ -138,10 +144,15 @@ int run(std::string_view mode) {
     window.setCommandRouter(router);
     auto& table = get<ui::TableView>(window.content(), "devices");
     table.setMappedModel(model, keys).value();
+    auto& indicator = window.content().emplaceChild<device::StatusIndicator>("offline");
+    indicator.setGeometry({628, 38, 170, 34});
     auto selected = [&] { return model->rowKey(table.currentRow()); };
     auto update = [&] {
         fields->set("summary", std::format("{} devices   /   {} selected", model->rowCount(), selected() ? 1 : 0))
             .value();
+        indicator.setState(selected() && model->rows.at(model->visible.at(table.currentRow())).at("enabled") == "true"
+                               ? "online"
+                               : "offline");
         target->invalidate();
         return true;
     };
@@ -174,14 +185,10 @@ int run(std::string_view mode) {
         Row row = create ? Row{{"name", ""},    {"address", ""},     {"type", "plc"},
                                {"port", "502"}, {"enabled", "true"}, {"id", id}}
                          : model->rows.at(model->visible.at(table.currentRow()));
+        row.try_emplace("protocol", "tcp");
         row["kind"] = row.at("type");
         row["error"] = "";
         ui::FormSession draft(row);
-        draft.addRule("port", [](const Row& data) -> ui::Status {
-            if (data.at("port").find_first_not_of("0123456789") != std::string::npos || data.at("port").size() > 5)
-                return std::unexpected(ui::Error::make(ui::ErrorCode::InvalidArgument, "Enter a whole port number"));
-            return {};
-        });
         draft.addRule("host", [&](const Row& data) -> ui::Status {
             for (auto& existing : model->rows)
                 if (existing.at("id") != id && existing.at("address") == data.at("address") &&
@@ -194,43 +201,57 @@ int run(std::string_view mode) {
         ui::Dialog* active = nullptr;
         auto submit = [&] {
             draft.fields()->set("error", "").value();
-            auto ok = draft.apply(editForm.root(), [&](const Row& data) {
-                auto next = model->rows;
-                auto it = std::ranges::find_if(next, [&](auto& r) { return r.at("id") == id; });
-                auto record = data;
-                record["type"] = record.at("kind");
-                if (it == next.end())
-                    next.push_back(record);
-                else
-                    *it = record;
-                auto saved = persist(std::move(next));
-                if (saved) refresh(id);
-                return saved;
-            });
+            auto ok = draft.apply(
+                editForm.root(),
+                [&](const Row& data) {
+                    auto next = model->rows;
+                    auto it = std::ranges::find_if(next, [&](auto& r) { return r.at("id") == id; });
+                    auto record = data;
+                    record["type"] = record.at("kind");
+                    if (it == next.end())
+                        next.push_back(record);
+                    else
+                        *it = record;
+                    auto saved = persist(std::move(next));
+                    if (saved) refresh(id);
+                    return saved;
+                },
+                active->bodyWidget());
             if (!ok) {
                 draft.fields()->set("error", ok.error().message).value();
-                if (auto* bad = active->bodyWidget()->findByName(draft.invalidControl())) bad->setFocus();
+                if (draft.invalidControl() == "host")
+                    get<device::EndpointEditor>(*active->bodyWidget(), "endpoint").address().setFocus();
+                else if (draft.invalidControl() != "endpoint")
+                    if (auto* bad = active->bodyWidget()->findByName(draft.invalidControl())) bad->setFocus();
             }
             return ok.has_value();
         };
-        auto dialog = ui::Dialog::fromForm(registry, editForm.root(), draft.fields(), {}, submit);
+        auto localRouter = std::make_shared<ui::CommandRouter>();
+        auto localTarget = std::make_shared<ui::CommandTarget>();
+        localRouter->setApplication(localTarget);
+        localTarget->add("checkEndpoint", [&] {
+            auto check = get<device::EndpointEditor>(*active->bodyWidget(), "endpoint").validateInput();
+            draft.fields()->set("error", check ? "Valid endpoint (offline check)" : check.error().message).value();
+            return true;
+        });
+        auto dialog = ui::Dialog::fromForm(registry, editForm.root(), draft.fields(), localRouter, submit);
         if (!dialog) throw std::runtime_error(dialog.error().message);
         active = dialog->get();
         auto& editor = get<ui::TextBox>(*active->bodyWidget(), "editor");
-        auto& port = get<ui::TextBox>(*active->bodyWidget(), "port");
+        auto& endpoint = get<device::EndpointEditor>(*active->bodyWidget(), "endpoint");
+        auto& port = endpoint.port();
         editor.setFocus();
         ui::Timer timer;
         if (!mode.empty()) {
             timer.setSingleShot(true);
             timer.timeout.connect([&] {
                 if (create) {
-                    auto& address = get<ui::TextBox>(*active->bodyWidget(), "host");
+                    auto& address = endpoint.address();
                     editor.setText("Transient device");
                     address.setText("192.168.1.10");
                     port.setFocus();
                     active->dispatchKeyPress(ui::Key::Enter);
-                    if (active->isModal() && draft.invalidControl() == "host" && model->rows.size() == 2)
-                        ++modalChecks;
+                    if (active->isModal() && draft.invalidControl() == "host" && model->rows.size() == 2) ++modalChecks;
                     address.setText("192.168.1.99");
                     active->dispatchKeyPress(ui::Key::Enter);
                     if (model->rows.size() != 3) active->reject();
@@ -239,7 +260,7 @@ int run(std::string_view mode) {
                 port.setText("70000");
                 port.setFocus();
                 active->dispatchKeyPress(ui::Key::Enter);
-                if (active->isModal() && draft.invalidControl() == "port") ++modalChecks;
+                if (active->isModal() && draft.invalidControl() == "endpoint" && port.hasFocus()) ++modalChecks;
                 port.setText("502");
                 editor.setText("Device-085");
                 active->content().forEachPreorder([&](ui::Widget& w) {
@@ -302,6 +323,11 @@ int run(std::string_view mode) {
 int main(int argc, char** argv) {
     try {
         const std::string_view mode = argc > 1 ? argv[1] : "";
+        if (mode == "--export-schema") {
+            ui::UiRegistry registry;
+            device::registerLibrary(registry, device::appDirectory() / "resources").value();
+            return device::exportSchema(registry) ? 0 : 1;
+        }
         if (!mode.empty()) {
             if (mode != "--self-test" && mode != "--inspect" && mode != "--save-test") return 2;
             if (mode == "--save-test" && device::environmentPath(L"AURORA_SETTINGS_DIR").empty()) return 3;

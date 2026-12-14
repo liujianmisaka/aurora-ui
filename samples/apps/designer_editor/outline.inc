@@ -47,7 +47,7 @@ outline.itemActivated.connect([&](int i) {
 });
 outline.drop = [&](int src, int dest, int side) {
     auto source = outline_paths.at(src), target = outline_paths.at(dest);
-    if (!side && container(designer.nodeAt(target)))
+    if (!side && container(*registry, designer.nodeAt(target)))
         canvas.move(source, target, -1);
     else if (!target.empty())
         canvas.move(source, parentOf(target), target.back() + (side > 0));

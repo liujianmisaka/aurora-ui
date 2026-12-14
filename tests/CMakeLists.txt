@@ -48,6 +48,12 @@ endif()
 if(TARGET designer_editor AND TARGET designer_preview)
     aurora_add_console_example(aurora_designer_reference designer/application.cpp)
     find_program(AURORA_DESIGNER_PYTHON NAMES python python3 REQUIRED)
+    add_executable(aurora_preview_fault designer/preview_fault.cpp)
+    target_compile_features(aurora_preview_fault PRIVATE cxx_std_17)
+    add_test(NAME aurora_preview_recovery COMMAND "${AURORA_DESIGNER_PYTHON}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/designer/preview_recovery.py" "$<TARGET_FILE:designer_editor>"
+        "$<TARGET_FILE:aurora_preview_fault>" "${CMAKE_SOURCE_DIR}/templates/devices/main.aurora.ui")
+    set_tests_properties(aurora_preview_recovery PROPERTIES LABELS "tool" TIMEOUT 30)
     add_test(NAME aurora_designer_forms COMMAND $<TARGET_FILE:designer_editor>
         --form "${CMAKE_SOURCE_DIR}/templates/devices/main.aurora.ui" --exercise-forms)
     set_tests_properties(aurora_designer_forms PROPERTIES LABELS "tool" TIMEOUT 45)

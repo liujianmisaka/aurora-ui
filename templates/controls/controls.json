@@ -1,0 +1,5 @@
+{
+  "name":"DeviceControls", "version":"1.0.0", "sdk":"0.8.0",
+  "modules":["core","ui"], "types":["gauge","endpointeditor","statusindicator"],
+  "resources":["forms/endpointeditor.aurora.ui"]
+}

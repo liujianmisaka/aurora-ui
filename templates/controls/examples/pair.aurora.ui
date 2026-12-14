@@ -1,0 +1,5 @@
+panel width=908 height=236
+  endpointeditor name=first x=16 y=12 address=@{left} port=@{p} protocol=@{protocol} onTest=test
+  endpointeditor name=second x=466 y=12 address=@{right} port=@{q} protocol=udp
+  gauge name=reading x=16 y=168 width=424 height=32 percent=73 maximum=200 warning=125 unit=kPa
+  statusindicator name=indicator x=466 y=168 state=online

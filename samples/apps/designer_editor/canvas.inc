@@ -211,7 +211,7 @@ public:
     // The index is a gap in the original destination list, before removing the source.
     bool move(const NodePath& source, NodePath dest, int gap, std::optional<Point> drop = {}) {
         const auto* target = model_.nodeAt(dest);
-        if (source.empty() || !model_.nodeAt(source) || !container(target) ||
+        if (source.empty() || !model_.nodeAt(source) || !container(model_.registry(), target) ||
             std::ranges::starts_with(dest, source) || !surface_.error.empty()) {
             message.emit("Choose a separate panel or group");
             return false;
@@ -454,11 +454,11 @@ private:
         return draft.setAttribute(path, "y", std::format("{:.2f}", p.y));
     }
     NodePath insertionParent() const {
-        return container(model_.nodeAt(selected_)) ? selected_ : parentOf(selected_);
+        return container(model_.registry(), model_.nodeAt(selected_)) ? selected_ : parentOf(selected_);
     }
     void insert(aurora::UiNode node, NodePath parent) {
         auto* target = model_.nodeAt(parent);
-        if (!container(target)) {
+        if (!container(model_.registry(), target)) {
             message.emit("Select a container");
             return;
         }
@@ -472,20 +472,25 @@ private:
         auto parent = insertionParent();
         if (!surface_.at(parent).clip.contains(p)) {
             parent = surface_.hit(p);
-            while (!parent.empty() && !container(model_.nodeAt(parent)))
+            while (!parent.empty() && !container(model_.registry(), model_.nodeAt(parent)))
                 parent.pop_back();
         }
         aurora::UiNode node;
         node.type = type;
-        if (model_.registry().attributes(type).contains("text"))
+        const auto* info = model_.registry().describe(type);
+        if (!info && model_.registry().attributes(type).contains("text"))
             node.attributes["text"] = type;
         if (!automatic(parent)) {
             const auto local = p - surface_.at(parent).bounds.position();
             node.attributes["x"] = std::format("{:.0f}", local.x);
             node.attributes["y"] = std::format("{:.0f}", local.y);
         }
-        node.attributes["width"] = container(&node) ? "180" : "140";
-        node.attributes["height"] = container(&node) ? "100" : "32";
+        node.attributes["width"] = container(model_.registry(), &node) ? "180" : "140";
+        node.attributes["height"] = container(model_.registry(), &node) ? "100" : "32";
+        if (info) {
+            node.attributes["width"] = std::format("{}", info->size.width);
+            node.attributes["height"] = std::format("{}", info->size.height);
+        }
         insert(std::move(node), parent);
     }
     void previewDrop(Point pt, aurora::Modifier mods) {
@@ -522,7 +527,7 @@ private:
         }
         if ((mods & aurora::Modifier::Shift) != aurora::Modifier::None) {
             g.parent = surface_.hit(pt);
-            while (!g.parent.empty() && !container(model_.nodeAt(g.parent)))
+            while (!g.parent.empty() && !container(model_.registry(), model_.nodeAt(g.parent)))
                 g.parent.pop_back();
             if (std::ranges::starts_with(g.parent, selected_))
                 return;

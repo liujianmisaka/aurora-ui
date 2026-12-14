@@ -165,13 +165,14 @@ bool Widget::isAncestorOf(const Widget& other) const noexcept {
 }
 
 Widget* Widget::findByName(std::string_view target_name) {
-    Widget* found = nullptr;
-    forEachPreorder([&](Widget& widget) {
-        if (found == nullptr && widget.name() == target_name) {
-            found = &widget;
+    if (name() == target_name) return this;
+    for (auto* child : children()) {
+        if (child->name() == target_name) return child;
+        if (!child->name_scope_) {
+            if (auto* found = child->findByName(target_name)) return found;
         }
-    });
-    return found;
+    }
+    return nullptr;
 }
 
 void Widget::setPosition(Point position) {

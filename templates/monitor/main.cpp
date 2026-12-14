@@ -1,12 +1,14 @@
 #include <cstdio>
+#include <cstdlib>
 import std;
 import aurora.core;
 import aurora.ui;
-import device.controls;
+import device.app;
 
 namespace ui = aurora;
 
 int main(int argc, char** argv) {
+    if (argc > 1) ::_putenv_s("AURORA_TEST_WINDOW_MODE","background");
     device::Page page;
     const auto mode = argc > 1 ? std::string_view(argv[1]) : "";
     if (mode == "--export-schema") return device::exportSchema(page.registry) ? 0 : 1;
@@ -22,6 +24,9 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "%s\n", form.error().message.c_str());
         return 2;
     }
+    auto state = std::make_unique<device::StatusIndicator>("online");
+    state->setGeometry({210, 126, 190, 36});
+    (*form)->addChild(std::move(state));
     window.setContent(std::move(*form));
     window.setCommandRouter(page.router);
     auto* gauge = dynamic_cast<device::Gauge*>(window.content().findByName("reading"));

@@ -270,7 +270,7 @@ Status UiNumberRange::validate(std::string_view key, std::string_view value) con
 
 Status UiRegistry::setNumberRange(std::string_view type, std::string property, UiNumberRange range) {
     auto it = entries_.find(type);
-    if (it == entries_.end() || !it->second.attributes.contains(property) ||
+    if (it == entries_.end() || !it->second.attributes.contains(property) || descriptions_.contains(type) ||
         it->second.attributes.at(property) != Kind::Number || commonAttributes().contains(property) ||
         !std::isfinite(range.minimum) || !std::isfinite(range.maximum) || range.minimum > range.maximum ||
         !it->second.ranges.emplace(property, range).second)
@@ -282,6 +282,8 @@ UiBindingMode UiRegistry::bindingMode(std::string_view type, std::string_view ke
     auto it = entries_.find(type);
     if (it == entries_.end() || !it->second.attributes.contains(key)) return UiBindingMode::Unknown;
     if (key == "enabled" || key == "visible") return UiBindingMode::Read;
+    if (auto* info = describe(type); info && info->properties.contains(key))
+        return info->properties.find(key)->second.mode;
     auto field = it->second.bindings.find(key);
     if (field != it->second.bindings.end())
         return field->second.observe ? UiBindingMode::WriteBack : UiBindingMode::Read;
@@ -301,6 +303,11 @@ Status UiRegistry::validateAttribute(std::string_view type, std::string_view key
     if (found == schema.end() || detail::isBinding(value)) return {};
     if (auto ok = validate(found->second, key, value); !ok) return ok;
     if (entry != entries_.end()) {
+        if (auto* info = describe(type); info && info->properties.contains(key)) {
+            const auto& options = info->properties.find(key)->second.choices;
+            if (!options.empty() && std::ranges::find(options, value) == options.end())
+                return std::unexpected(Error::make(ErrorCode::InvalidFormat, "invalid choice: " + std::string(key)));
+        }
         auto limit = entry->second.ranges.find(key);
         if (limit != entry->second.ranges.end()) return limit->second.validate(key, value);
     }
@@ -309,7 +316,7 @@ Status UiRegistry::validateAttribute(std::string_view type, std::string_view key
 
 Status UiRegistry::registerEvent(std::string_view type, std::string name, EventBinder binder) {
     auto it = entries_.find(type);
-    if (!identifier(name) || !binder || it == entries_.end() || it->second.attributes.contains(name))
+    if (!identifier(name) || !binder || descriptions_.contains(type) || it == entries_.end() || it->second.attributes.contains(name))
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid event: " + name));
     it->second.attributes.emplace(name, Kind::Command);
     it->second.events.emplace(std::move(name), std::move(binder));
@@ -318,7 +325,7 @@ Status UiRegistry::registerEvent(std::string_view type, std::string name, EventB
 
 Status UiRegistry::registerBinding(std::string_view type, std::string property, UiPropertyBinding binding) {
     auto it = entries_.find(type);
-    if (!binding.write || it == entries_.end() || !it->second.attributes.contains(property) ||
+    if (!binding.write || descriptions_.contains(type) || it == entries_.end() || !it->second.attributes.contains(property) ||
         it->second.bindings.contains(property))
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid binding: " + property));
     const auto kind = it->second.attributes.at(property);
@@ -367,6 +374,15 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
         return std::unexpected(Error::make(ErrorCode::InvalidFormat, "unsupported UI node type: " + node.type));
     }
     UiNode resolved{node.type, node.attributes, {}};
+    const auto* info = describe(node.type);
+    if (info) {
+        if (!node.children.empty() && !isContainer(node.type))
+            return std::unexpected(Error::make(ErrorCode::InvalidFormat, node.type + " cannot contain children"));
+        for (const auto& [key, prop] : info->properties)
+            if (prop.initial) resolved.attributes.try_emplace(key, *prop.initial);
+        resolved.attributes.try_emplace("width", std::format("{}", info->size.width));
+        resolved.attributes.try_emplace("height", std::format("{}", info->size.height));
+    }
     const auto& schema = entry->second.attributes;
     for (auto& [key, value] : resolved.attributes) {
         if (detail::isBinding(value)) {
@@ -375,16 +391,24 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
             else if (context)
                 return std::unexpected(Error::make(ErrorCode::NotFound, "missing value: " + value));
         }
-        if (const auto attr = schema.find(key); attr != schema.end()) {
-            if (auto ok = validate(attr->second, key, value); !ok) return std::unexpected(ok.error());
-            auto limit = entry->second.ranges.find(key);
-            if (limit != entry->second.ranges.end()) {
-                if (auto ok = limit->second.validate(key, value); !ok) return std::unexpected(ok.error());
-            }
+        if (schema.contains(key)) {
+            if (detail::isBinding(value)) {
+                // A field value may itself look like an expression. Never re-resolve it.
+                if (auto ok = validate(schema.at(key), key, value); !ok) return std::unexpected(ok.error());
+                if (info && info->properties.contains(key) && !info->properties.at(key).choices.empty())
+                    return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid choice: " + key));
+            } else if (auto ok = validateAttribute(node.type, key, value); !ok)
+                return std::unexpected(ok.error());
         }
     }
     std::unique_ptr<Widget> widget;
     try {
+        // Guard nested factory calls, not normal nested container instances.
+        static thread_local std::vector<std::string> active;
+        if (active.size() >= 64 || std::ranges::find(active, node.type) != active.end())
+            return std::unexpected(Error::make(ErrorCode::InvalidFormat, "recursive control: " + node.type));
+        active.push_back(node.type);
+        struct Pop { std::vector<std::string>& stack; ~Pop() { stack.pop_back(); } } pop{active};
         auto made = entry->second.factory(resolved);
         if (!made) return std::unexpected(made.error());
         widget = std::move(*made);
@@ -393,6 +417,7 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
     }
     if (!widget) return std::unexpected(Error::make(ErrorCode::InvalidFormat, "empty UI factory result"));
     std::string error;
+    if (info && info->role == UiControlRole::Composite) widget->setNameScope(true);
     if (resolved.has("name")) {
         widget->setName(resolved.attribute("name"));
     }
@@ -448,6 +473,14 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
             UiPropertyBinding binding;
             if (const auto prop = entry->second.bindings.find(name); prop != entry->second.bindings.end()) {
                 binding = prop->second;
+                if (info && info->properties.contains(name) && !info->properties.at(name).choices.empty()) {
+                    binding.validate = [opts = info->properties.at(name).choices, check = std::move(binding.validate)]
+                        (const Widget& w, std::string_view value) -> Status {
+                        if (std::ranges::find(opts, value) == opts.end())
+                            return std::unexpected(Error::make(ErrorCode::InvalidArgument, "invalid choice"));
+                        return check(w, value);
+                    };
+                }
                 // The context may outlive the registry. Capture limits by value.
                 auto limit = entry->second.ranges.find(name);
                 if (limit != entry->second.ranges.end()) {

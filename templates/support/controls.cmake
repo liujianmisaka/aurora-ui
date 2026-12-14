@@ -1,0 +1,12 @@
+# Bundled sources or an explicitly selected project-local source package.
+if(NOT DeviceControls_DIR)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/controls/CMakeLists.txt")
+        set(DeviceControls_DIR "${CMAKE_CURRENT_SOURCE_DIR}/controls/cmake")
+    else()
+        set(DeviceControls_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../controls/cmake")
+    endif()
+endif()
+find_package(DeviceControls CONFIG REQUIRED NO_DEFAULT_PATH)
+add_library(device_app STATIC)
+target_sources(device_app PUBLIC FILE_SET CXX_MODULES BASE_DIRS "${CMAKE_CURRENT_LIST_DIR}" FILES "${CMAKE_CURRENT_LIST_DIR}/device.app.ixx")
+target_link_libraries(device_app PUBLIC DeviceControls::controls)

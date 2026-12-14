@@ -1,0 +1,6 @@
+{
+    "target": "monitor",
+    "assets": ["resources/form.aurora.ui"],
+    "dlls": [],
+    "smokeArgs": ["--self-test"]
+}

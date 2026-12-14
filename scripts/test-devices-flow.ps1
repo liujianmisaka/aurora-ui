@@ -24,8 +24,14 @@ try {
     Invoke-DevicesStep doctor @('doctor','-Sdk',$prefix)
     Invoke-DevicesStep create @('new','-Template','devices','-Project',$project,'-Sdk',$prefix)
     Invoke-DevicesStep debug @('build','-Project',$project,'-Config','Debug')
+    $config=Get-Content -LiteralPath "$project/.vscode/settings.json" -Raw | ConvertFrom-Json
+    if ($config.'aurora.schemaDirectory' -ne 'out/Debug/schema' -or
+        !(Test-Path "$project/out/Debug/schema/endpointeditor.aurora.schema")) {throw 'Debug metadata directory'}
     Invoke-DevicesStep run @('run','-Project',$project,'-Config','Debug','-SelfTest')
     Invoke-DevicesStep publish @('publish','-Project',$project)
+    $config=Get-Content -LiteralPath "$project/.vscode/settings.json" -Raw | ConvertFrom-Json
+    if ($config.'aurora.schemaDirectory' -ne 'out/Release/schema' -or
+        !(Test-Path "$project/out/Release/schema/endpointeditor.aurora.schema")) {throw 'Release metadata directory'}
     $zip="$project/dist/devices-win64.zip"
     if ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -cne "$((Get-FileHash -LiteralPath $zip).Hash)  devices-win64.zip") {
         throw 'ZIP checksum mismatch'

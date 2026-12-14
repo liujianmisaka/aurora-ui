@@ -7,7 +7,6 @@ struct Problem {
 std::vector<Problem> problems;
 std::set<std::string> commands;
 std::size_t nextProblem = 0;
-const auto stock = aurora::desktopRegistry().nodeTypes();
 auto diagnose = [&] {
     problems.clear();
     commands.clear();
@@ -78,6 +77,11 @@ auto selectProperty = [&] {
         suggestions.setPlaceholder(mode == Mode::Static ? "Literal only" :
                                    mode == Mode::Unknown ? "Unverified proxy" :
                                    mode == Mode::Read ? "Read only" : "Read / edit");
+        if (auto* meta = registry->describe(n->type); meta && meta->properties.contains(key)) {
+            const auto& spec = meta->properties.at(key);
+            for (const auto& v : spec.choices) suggestions.addItem(v);
+            if (!spec.description.empty()) status.setText(spec.description);
+        }
         for (const auto& [name, value] : bindings) {
             if (mode == Mode::Read || mode == Mode::WriteBack)
                 suggestions.addItem("${" + name + "}");
@@ -130,7 +134,7 @@ auto refreshProperties = [&] {
     syncing = true;
     const auto previous = propertyKey();
     const auto offset = property_scroll.scrollOffset();
-    if (container(n)) {
+    if (container(*registry, n)) {
         const std::array<std::string_view, 5> names = {"absolute", "horizontal", "vertical", "flow", "grid"};
         auto pos = std::ranges::find(names, n->attribute("layout", "absolute"));
         layouts.setCurrentIndex(pos == names.end() ? -1 : static_cast<int>(pos - names.begin()));
@@ -139,7 +143,7 @@ auto refreshProperties = [&] {
     auto r = arranged.local;
     dimensions.setText(
         std::format("{:.0f} × {:.0f}", canvas.formDimensions().width, canvas.formDimensions().height));
-    const bool proxy = std::ranges::find(stock, n->type) == stock.end();
+    const bool proxy = registry->isProxy(n->type);
     std::vector<aurora::PropertyEntry> rows{
         {"Selection", "Type", n->type + (proxy ? " (placeholder)" : ""), "", true},
         {"Selection", "Actual x, y, w, h",
@@ -164,17 +168,24 @@ auto refreshProperties = [&] {
     for (auto& [key, kind] : attrs) {
         const bool layout = key == "x" || key == "y" || key == "width" || key == "height" ||
                             key == "stretch" || key == "columns" || key == "spacing" || key == "layout";
-        auto group = layout ? "Layout" : kind == Kind::Command ? "Events · trace only" : "Properties";
+        std::string group = layout ? "Layout" : kind == Kind::Command ? "Events · trace only" : "Properties";
+        const auto* meta = registry->describe(n->type);
+        const auto* prop = meta && meta->properties.contains(key) ? &meta->properties.at(key) : nullptr;
+        if (prop && !prop->category.empty()) group = prop->category;
         if (!matches(key, property_filter.text()) && !matches(group, property_filter.text()))
             continue;
         std::string label = key;
         if (ranges.contains(key))
             label += " (" + ranges[key] + ")";
         if (!n->has(key))
-            label += " · unset";
+            label += prop && prop->initial ? " · default" : " · unset";
         aurora::PropertyEntry entry{group, label, n->attribute(key), key};
         entry.read_only = canvas.isRunMode() ||
                           (!path.empty() && canvas.automatic(parentOf(path)) && (key == "x" || key == "y"));
+        if (prop) {
+            if (!n->has(key) && prop->initial) entry.value = *prop->initial;
+            entry.choices = prop->choices;
+        }
         if (kind == Kind::Boolean)
             entry.choices = {"true", "false"};
         if (kind == Kind::Layout)

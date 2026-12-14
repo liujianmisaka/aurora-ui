@@ -2,7 +2,7 @@
 import std;
 import aurora.core;
 import aurora.ui;
-import device.controls;
+import device.app;
 
 namespace ui = aurora;
 namespace fs = std::filesystem;
