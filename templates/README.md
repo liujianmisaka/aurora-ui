@@ -46,7 +46,7 @@ Push-Location out/settings
 try { ./settings.exe --self-test } finally { Pop-Location }
 ```
 
-交互运行时去掉 `--self-test`。监控程序每秒模拟一次采样，设置程序支持输入 0 至 100 的阈值和 Ctrl+Z 撤销。两者均从 EXE 旁的 `resources/form.aurora.ui` 读取表单。编辑源码表单后重新构建。手动构建时把 `controls` 与两个应用目录保持为同级。`device.controls.ixx` 中的注册信息同时服务真实控件和构建后导出的 `schema/gauge.aurora.schema`。
+交互运行时去掉 `--self-test`。监控程序每秒模拟一次采样，设置程序支持输入 0 至 100 的阈值和 Ctrl+Z 撤销。两者均从 EXE 旁的 `resources/form.aurora.ui` 读取表单。编辑源码表单后重新构建。手动构建时把 `controls`、`support` 与两个应用目录保持为同级。`controls/registry.cpp` 中的注册信息同时服务真实控件和构建后导出的第三版描述。
 
 在 VS Code 选择“开发人员: 从位置安装扩展”并选择工具包中的 `vscode` 目录，或用 `code --extensionDevelopmentPath="$PWD/vscode" "$PWD"` 打开开发宿主。不要同时启用旧轻量版。在以工具包为根的受信工作区设置 `aurora.toolsDirectory` 为 `bin`，`aurora.schemaDirectory` 为 `out/monitor/schema`，两个工程共用这一份描述。更改描述文件后执行 `Aurora: Restart Language Server`。设计器显示元数据占位控件。工具不加载应用 DLL。
 
