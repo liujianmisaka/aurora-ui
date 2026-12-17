@@ -46,7 +46,7 @@ try {
     $compiler="$tool/bin/resource_compiler.exe"
     [IO.File]::WriteAllText($invalid, 'panel fields=limit:int:ro' + "`n  textbox text=@{limit}`n")
     & $compiler --validate $invalid *> "$work/invalid.log"
-    if (!$LASTEXITCODE -or !(Select-String "$work/invalid.log" -SimpleMatch 'invalid.aurora.ui:2: textbox.text -> limit: write-back')) {
+    if (!$LASTEXITCODE -or !(Select-String -LiteralPath "$work/invalid.log" -SimpleMatch -Pattern 'invalid.aurora.ui:2: textbox.text -> limit: write-back')) {
         throw 'Missing field access diagnostic'
     }
     Write-Host 'PASS compiler rejects read-only edits at source line'
