@@ -13,7 +13,8 @@ add_executable(DeviceManager ${manager_sources})
 target_sources(DeviceManager PRIVATE FILE_SET CXX_MODULES FILES
     domain/catalog.ixx models/directory.ixx windows/workspace.ixx)
 target_compile_options(DeviceManager PRIVATE /source-charset:utf-8 /execution-charset:utf-8)
-target_link_libraries(DeviceManager PRIVATE device_app Aurora::core Aurora::ui windowsapp)
+# Windows.Data.Json uses WinRT activation. Avoid unrelated WindowsApp imports in the portable EXE.
+target_link_libraries(DeviceManager PRIVATE device_app Aurora::core Aurora::ui runtimeobject)
 device_deploy(DeviceManager)
 add_custom_command(OUTPUT schema/gauge.aurora.schema schema/endpointeditor.aurora.schema schema/statusindicator.aurora.schema
     COMMAND DeviceManager --export-schema DEPENDS DeviceManager
