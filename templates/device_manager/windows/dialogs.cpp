@@ -12,9 +12,15 @@ void Workspace::dialog(string name, bool create) {
     auto parent = group == "-" ? "" : group;
     auto id = create ? catalog.nextId() : (deviceForm ? selected : group);
     Row initial{{"error", ""}};
+    std::vector<string> batch;
     if (name == "batch") {
+        for (int i = 0; i < model->rowCount(); ++i)
+            batch.push_back(model->rowKey(i).value());
+        require(!batch.empty(), "No devices in scope");
         initial["limit"] = std::to_string(prefs.threshold);
-        initial["result"] = std::format("{} visible devices", model->rowCount());
+        initial["inherit"] = "false";
+        initial["scope"] = std::format("{} devices in scope   /   Global default {}%", batch.size(), prefs.threshold);
+        initial["result"] = "Preview to see the expected alarm count.";
     }
     if (deviceForm) {
         auto d = create ? Device{id, "", parent, "plc", "", "502", "tcp", ""} : *catalog.device(id);
@@ -48,23 +54,49 @@ void Workspace::dialog(string name, bool create) {
         field("error", valid ? "Valid input (offline check)" : valid.error().message);
         return true;
     });
-    actions->add("previewBatch", [&] {
-        try {
-            int limit = number(child<ui::TextBox>(*active->bodyWidget(), "limit").text(), 1, 100);
+    ui::ScopedConnection updateBatch;
+    if (name == "batch") {
+        auto context = draft.fields();
+        context->derive("manual", {"inherit"}, [](const Row& r) {
+            return r.at("inherit") == "true" ? "false" : "true";
+        }).value();
+        context->derive("ready", {"manual","limit"}, [](const Row& r) {
+            if (r.at("manual") == "false") return r.at("limit").empty() ? "true" : "false";
+            int n{};
+            const auto& text = r.at("limit");
+            auto end = text.data() + text.size();
+            auto parsed = std::from_chars(text.data(), end, n);
+            return parsed.ec == std::errc{} && parsed.ptr == end && n >= 1 && n <= 100 ? "true" : "false";
+        }).value();
+        draft.addRule("limit", [](const Row& row) -> ui::Status {
+            if (row.at("ready") == "true") return {};
+            return std::unexpected(ui::Error::make(ui::ErrorCode::InvalidArgument, "Enter an integer from 1 to 100"));
+        });
+        actions->add("previewBatch", [&, context] {
+            auto value = context->typedValue("limit").value();
+            int limit = std::holds_alternative<std::monostate>(value)
+                            ? prefs.threshold : static_cast<int>(std::get<std::int64_t>(value));
             int alarms = 0;
-            for (int row = 0; row < model->rowCount(); ++row) {
-                auto id = model->rowKey(row);
-                if (const auto* d = id ? catalog.device(*id) : nullptr)
-                    alarms += state(*d, tick, limit) == "alarm";
+            for (const auto& key : batch) {
+                auto* d = catalog.device(key);
+                if (!d) {
+                    field("error", "Device missing. Reopen the dialog.");
+                    return true;
+                }
+                alarms += state(*d, tick, limit) == "alarm";
             }
             field("error", "");
-            field("result", std::format("{} of {} visible devices would alarm at {}%", alarms, model->rowCount(), limit));
-        } catch (const std::exception& e) {
-            field("result", "");
-            field("error", e.what());
-        }
-        return true;
-    });
+            field("result", std::format("{} of {} devices would alarm at {}%", alarms, batch.size(), limit));
+            return true;
+        }, [context] { return context->value("ready") == "true"; });
+        updateBatch = context->changed.connect([&](const string& key, const string&) {
+            if (key == "ready") actions->invalidate();
+            if (key == "limit" || key == "inherit") {
+                field("result", "");
+                field("error", draft.fields()->value("ready") == "true" ? "" : "Enter an integer from 1 to 100");
+            }
+        });
+    }
     actions->add("defaults", [&] {
         field("auto", "true");
         field("restore", "true");
@@ -89,10 +121,17 @@ void Workspace::dialog(string name, bool create) {
                         if (deviceForm)
                             next.update(Device{id, row.at("name"), owner, row.at("kind"), row.at("address"),
                                                row.at("port"), row.at("protocol"), row.at("notes"),
-                                               row.at("enabled") == "true"});
+                                               row.at("enabled") == "true",
+                                               create ? std::nullopt : catalog.device(id)->threshold});
                         else
                             next.update(Group{id, row.at("name"), owner});
                         commit(std::move(next), deviceForm ? id : "", deviceForm ? owner : id);
+                    } else if (name == "batch") {
+                        std::optional<int> limit;
+                        if (row.at("inherit") != "true")
+                            limit = number(row.at("limit"), 1, 100);
+                        commit(catalog.withThresholds(batch, limit), selected, group, true);
+                        message(std::format("Saved thresholds for {} devices", batch.size()));
                     } else if (name == "settings") {
                         Settings next{row.at("auto") == "true", row.at("restore") == "true",
                                       number(row.at("seconds"), 1, 300), number(row.at("threshold"), 1, 100)};
@@ -128,7 +167,11 @@ void Workspace::dialog(string name, bool create) {
         auto image = ui::Image::loadFromFile(device::appDirectory() / "resources" / "threshold.png");
         require(bool(image), "Missing or invalid threshold.png");
         child<ui::ImageView>(body, "icon").setImage(std::move(*image));
-        child<ui::TextBox>(body, "limit").setFocus();
+        auto& limit = child<ui::TextBox>(body, "limit");
+        child<ui::CheckBox>(body, "inherit").toggled.connect([&](bool inherit) {
+            field("limit", inherit ? "" : std::to_string(prefs.threshold));
+        });
+        limit.setFocus();
     }
     if (groupForm || deviceForm) {
         auto& combo = child<ui::ComboBox>(body, "parent");

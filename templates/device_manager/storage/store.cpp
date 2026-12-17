@@ -90,6 +90,8 @@ Catalog Store::load() const {
             c.devices.push_back({text(d, L"id"), text(d, L"name"), text(d, L"group"), text(d, L"type"),
                                  text(d, L"address"), text(d, L"port"), text(d, L"protocol"), text(d, L"notes"),
                                  d.GetNamedBoolean(L"enabled")});
+            if (d.HasKey(L"threshold"))
+                c.devices.back().threshold = integer(d, L"threshold");
         }
         c.validate();
         return c;
@@ -117,6 +119,8 @@ void Store::save(const Catalog& c) const {
             set(v, L"protocol", d.protocol);
             set(v, L"notes", d.notes);
             v.SetNamedValue(L"enabled", JsonValue::CreateBooleanValue(d.enabled));
+            if (d.threshold)
+                v.SetNamedValue(L"threshold", JsonValue::CreateNumberValue(*d.threshold));
             devices.Append(v);
         }
         o.SetNamedValue(L"groups", groups);

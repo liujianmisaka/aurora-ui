@@ -42,6 +42,14 @@ try {
     if($LASTEXITCODE){throw 'Template self-test'}
     $designer="$tool/bin/designer_editor.exe"
     $schema="$bin/schema"
+    $invalid="$work/invalid.aurora.ui"
+    $compiler="$tool/bin/resource_compiler.exe"
+    [IO.File]::WriteAllText($invalid, 'panel fields=limit:int:ro' + "`n  textbox text=@{limit}`n")
+    & $compiler --validate $invalid *> "$work/invalid.log"
+    if (!$LASTEXITCODE -or !(Select-String "$work/invalid.log" -SimpleMatch 'invalid.aurora.ui:2: textbox.text -> limit: write-back')) {
+        throw 'Missing field access diagnostic'
+    }
+    Write-Host 'PASS compiler rejects read-only edits at source line'
     & $designer --form "$forms/main.aurora.ui" --schema-dir $schema --exercise-forms
     if($LASTEXITCODE){throw 'Collection editor failed'}
     foreach ($name in 'main','device','settings','group','about','batch') {
@@ -81,6 +89,11 @@ try {
         $data="$work/profile/devices.json"
         $json=Get-Content $data -Raw | ConvertFrom-Json
         if($json.devices.Count -ne 5 -or !(Test-Path "$data.bak")){throw 'Wrong data or missing backup'}
+        $overrides = @($json.devices | Where-Object { $null -ne $_.threshold })
+        if ($overrides.Count -ne 1 -or $overrides[0].name -ne 'P35-Verified' -or $overrides[0].threshold -ne 1) {
+            throw 'Batch save lost device override or changed an unrelated device'
+        }
+        Write-Host 'PASS persisted device override and inherited defaults'
         Write-Host 'PASS portable restart, draft, backup, layout and write failure'
         'invalid' | Set-Content "$work/profile/layout.json"
         & $exe --verify-restart

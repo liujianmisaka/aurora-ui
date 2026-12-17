@@ -54,7 +54,7 @@ class Workspace {
     void details();
     void configureTimer();
     void resetFilters();
-    void commit(Catalog next, string focus, string scope);
+    void commit(Catalog next, string focus, string scope, bool keepFilters = false);
     void dialog(string name, bool create);
     void remove(bool removeGroup);
     void restore();

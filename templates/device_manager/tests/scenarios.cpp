@@ -11,7 +11,10 @@ import manager.directory;
 namespace manager {
 bool verifyRestart(Workspace& app) {
     return app.fields->value("message").starts_with("Layout invalid") && app.prefs.threshold == 1 &&
-           app.catalog.devices.size() == 5;
+           app.catalog.devices.size() == 5 &&
+           std::ranges::count_if(app.catalog.devices, [](auto& d) {
+               return d.name == "P35-Verified" && d.threshold == 1;
+           }) == 1;
 }
 int exercise(Workspace& app, bool save, const fs::path& shot) {
     auto& window = app.window;
@@ -106,7 +109,70 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
         require(child<ui::Label>(w.content(), "result").text().ends_with("42%"), "Batch preview");
         w.dispatchKeyPress(ui::Key::Escape);
     });
-    require(app.prefs.threshold == prior, "Preview wrote settings");
+    require(app.prefs.threshold == prior &&
+                std::ranges::none_of(app.catalog.devices, [](auto& d) { return d.threshold.has_value(); }),
+            "Preview or cancel wrote settings");
+    require(app.model->rowCount() == 3, "Wrong batch scope");
+    const auto batchSelection = app.selected;
+    auto verifyBatch = [&](std::optional<int> value) {
+        for (auto& d : app.catalog.devices)
+            require(d.threshold == (d.group == group ? value : std::nullopt), "Partial batch or changed scope");
+    };
+    modal("batch", [&](ui::Window& w) {
+        auto& box = child<ui::TextBox>(w.content(), "limit");
+        auto& preview = child<ui::Button>(w.content(), "preview");
+        for (auto input : {"", "0", "101", "1.5", "1x"}) {
+            box.setText(input);
+            require(!preview.isEnabled(), "Preview enabled on invalid draft");
+            w.dispatchKeyPress(ui::Key::Enter);
+            require(w.isModal() && box.text() == input && w.focusWidget() == &box &&
+                        !child<ui::Label>(w.content(), "error").text().empty(),
+                    "Lost invalid input, error or focus");
+            verifyBatch({});
+        }
+        box.setText("100");
+        require(preview.isEnabled(), "Preview not re-enabled");
+        app.get<ui::TextBox>("search").setText("Machine-0");
+        require(app.model->rowCount() == 1, "Filter did not change during batch");
+        app.model->sort(0, false);
+        run("refresh");
+        w.dispatchKeyPress(ui::Key::Enter);
+    });
+    verifyBatch(100);
+    require(app.model->rowCount() == 1, "Batch reset filters");
+    app.get<ui::TextBox>("search").setText("");
+    table.setCurrentRow(app.model->rowForKey(batchSelection));
+    require(app.model->rowCount() == 3 && app.selected == batchSelection, "Lost selection after filtering");
+    modal("batch", [](ui::Window& w) {
+        child<ui::CheckBox>(w.content(), "inherit").setChecked(true);
+        auto& box = child<ui::TextBox>(w.content(), "limit");
+        require(!box.isEnabled() && box.text().empty(), "Override not cleared");
+        w.dispatchKeyPress(ui::Key::Enter);
+    });
+    verifyBatch({});
+    if (save) {
+        auto dir = app.store.folder;
+        app.store.folder /= "devices.json";
+        modal("batch", [](ui::Window& w) {
+            auto& box = child<ui::TextBox>(w.content(), "limit");
+            box.setText("77");
+            w.dispatchKeyPress(ui::Key::Enter);
+            require(w.isModal() && box.text() == "77" && !child<ui::Label>(w.content(), "error").text().empty(),
+                    "Failed write closed dialog or discarded draft");
+            w.dispatchKeyPress(ui::Key::Escape);
+        });
+        app.store.folder = dir;
+        verifyBatch({});
+        require(std::ranges::none_of(app.store.load().devices, [](auto& d) { return d.threshold.has_value(); }),
+                "Failed write changed disk");
+    }
+    modal("batch", [](ui::Window& w) {
+        child<ui::TextBox>(w.content(), "limit").setText("1");
+        w.dispatchKeyPress(ui::Key::Enter);
+    });
+    verifyBatch(1);
+    require(app.prefs.threshold == prior, "Changed global default");
+    std::puts("PASS fixed batch, boundaries, draft, command, cancel, override and reset");
     auto id = app.selected;
     modal("device.edit", [](ui::Window& w) {
         child<ui::TextBox>(w.content(), "editor").setText("P35-Verified");
@@ -118,7 +184,7 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
         w.dispatchKeyPress(ui::Key::Enter);
     });
     require(app.catalog.device(id)->name == "P35-Verified" && app.group == "b" &&
-                app.catalog.device(id)->protocol == "udp",
+                app.catalog.device(id)->protocol == "udp" && app.catalog.device(id)->threshold == 1,
             "Edit/move failed");
     modal("device.edit", [](ui::Window& w) {
         child<ui::TextBox>(w.content(), "editor").setText("Discard");
@@ -165,7 +231,8 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
         }
         app.store.folder = old;
         require(failed && app.catalog.devices.size() == 5, "Failed write changed model");
-        require(app.store.load().device(id)->protocol == "udp" && app.store.preferences().threshold == 1,
+        require(app.store.load().device(id)->protocol == "udp" && app.store.load().device(id)->threshold == 1 &&
+                    app.store.preferences().threshold == 1,
                 "Restart");
     }
     std::puts("PASS tree, table, dialogs, endpoint validation, alarm, save, movement and deletion");

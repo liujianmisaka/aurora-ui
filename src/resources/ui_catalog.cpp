@@ -52,6 +52,7 @@ void UiRegistry::installControls() {
     const Attributes layout{{"layout", Kind::Layout}, {"columns", Kind::Columns}, {"spacing", Kind::Spacing}};
     auto panel = layout;
     panel.insert({{"dialog", Kind::Boolean},
+                  {"fields", Kind::Text},
                   {"minWidth", Kind::Number},
                   {"minHeight", Kind::Number},
                   {"acceptText", Kind::Text},

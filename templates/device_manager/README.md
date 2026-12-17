@@ -24,7 +24,7 @@ $project = Join-Path (Split-Path $PWD -Parent) '设备管理应用'
 
 - 选择树中的分组查看下属设备，选中具体设备会清空筛选并定位表格行。双击设备或按 F2 编辑。筛选隐藏当前设备后编辑和删除禁用。
 - Ctrl+G 新建分组。选中分组后用 Group 菜单修改名称、选择父组或删除空组。Ctrl+N 新建设备。Apply 保存并继续编辑，Esc 丢弃上一次提交之后的改动。Delete 需要确认。
-- Ctrl+B 预览当前筛选结果中的告警设备数量。输入 1 至 100 之间的阈值并点 Preview。关闭或取消都不会写入数据。
+- Ctrl+B 固定打开时所有可见设备。输入 1 至 100 的整数，Preview 预览告警数，Save 或 Enter 保存本批覆盖值。勾选 Restore global default 后保存可恢复继承。Cancel 或 Esc 放弃，不改变全局默认值。
 - 在 Simulated load 页查看模拟负载，按 F5 刷新。Ctrl+P 设置模拟周期和告警阈值。View 菜单可重置布局。
 - 运行数据默认位于 `%LOCALAPPDATA%/AuroraDeviceManager`，可用 `AURORA_SETTINGS_DIR` 指向其他目录。devices.json 保存设备及分组，settings.json 保存设置，layout.json 保存布局。修改成功前保留现有数据。后续覆盖时生成单份 .bak，异常时先关闭程序并备份故障文件，再将已核验的 .bak 复制回原文件名。
 - 将 `AURORA_SETTINGS_DIR` 设为新的目录，使用 `DeviceManager.exe --import <旧版 devices.txt>` 导入 P33/P34 设备记录。已有目录数据时拒绝覆盖。`--inspect` 输出名称。`--rules-test` 单独验证业务规则。`--self-test` 使用内存数据。`--save-test` 仅能在指定的空目录运行，会写入演练数据。
@@ -37,4 +37,4 @@ $project = Join-Path (Split-Path $PWD -Parent) '设备管理应用'
 
 从工具包运行 `./bin/designer_editor.exe --project $project`。首次使用先点 Build 生成控件描述，再双击 Forms 下的表单。输入资源名（如 Notes）后点 Dialog + 或 Form +。Import 可引入已有表单或图片。Rename 后检查手写业务代码中的引用，Remove 仅移出清单，可用 Import 重新加入。
 
-设计器维护 `aurora.resources`。构建时检查资源，部署到输出目录，应用按文件名加载，发布时自动带上。业务命令仍由开发者实现。`batch` 命令示范了如何加载图片、读取控件、预览和取消。请仅在可信项目上运行构建与发布。
+设计器维护 `aurora.resources`。构建时检查资源，部署到输出目录，应用按文件名加载，发布时自动带上。业务命令仍由开发者实现。`batch` 命令示范了如何加载图片、读取控件、类型校验、预览、保存与恢复默认。请仅在可信项目上运行构建与发布。

@@ -23,6 +23,15 @@ ui::UiRegistry::Control sampleControl(std::string type = "plant_state") {
 }
 } // namespace
 
+TEST_CASE("library.typed_enum_and_access") {
+    ui::UiRegistry r;
+    REQUIRE(r.registerControls({sampleControl()}));
+    auto schema = ui::parseUiFields("good:enum(ready|busy);bad:enum(ready|typo)").value();
+    CHECK(r.checkField(schema, "plant_state", "state", "${good}"));
+    CHECK(!r.checkField(schema, "plant_state", "state", "${bad}"));
+    CHECK(!r.checkField(schema, "plant_state", "state", "@{good}"));
+}
+
 TEST_CASE("library.descriptors_and_atomic_registration") {
     ui::UiRegistry r;
     auto bad = sampleControl("other");

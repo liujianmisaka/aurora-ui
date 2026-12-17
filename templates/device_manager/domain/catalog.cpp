@@ -16,6 +16,7 @@ void Catalog::validate() const {
         }
     }
     for (auto& d : devices) {
+        require(!d.threshold || (*d.threshold >= 1 && *d.threshold <= 100), "Invalid device threshold");
         require(named(d.id) && ids.insert(d.id).second, "Duplicate device ID");
         require(named(d.name) && named(d.address), "Name and address required");
         require(d.group.empty() || group(d.group), "Unknown group");
@@ -24,6 +25,17 @@ void Catalog::validate() const {
         require(endpoints.emplace(d.address, number(d.port, 1, 65535), d.protocol).second,
                 "Endpoint already in use");
     }
+}
+Catalog Catalog::withThresholds(const std::vector<string>& ids, std::optional<int> limit) const {
+    std::set<string> pending(ids.begin(), ids.end());
+    require(!ids.empty() && pending.size() == ids.size(), "Empty or duplicate batch");
+    Catalog next = *this;
+    for (auto& d : next.devices)
+        if (pending.erase(d.id))
+            d.threshold = limit;
+    require(pending.empty(), "Device no longer available. Reopen the dialog.");
+    next.validate();
+    return next;
 }
 void Catalog::eraseGroup(const string& id) {
     require(group(id) != nullptr, "Select a group");

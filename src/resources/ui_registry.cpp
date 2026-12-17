@@ -347,6 +347,7 @@ Result<std::unique_ptr<Widget>> UiRegistry::build(const UiNode& node, const UiBi
 Result<std::unique_ptr<Widget>> UiRegistry::build(
     const UiNode& node, const UiBindings& bindings, std::shared_ptr<CommandRouter> commands) const {
     if (auto valid = validateForm(node); !valid) return std::unexpected(valid.error());
+    if (auto ok = checkFields(node); !ok) return std::unexpected(ok.error());
     auto result = buildNode(node, bindings, nullptr, commands);
     if (result && commands) installFormShortcuts(node, *commands);
     return result;
@@ -362,6 +363,9 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildLive(
     std::shared_ptr<CommandRouter> commands) const {
     if (!context) return std::unexpected(Error::make(ErrorCode::InvalidArgument, "missing binding context"));
     if (auto valid = validateForm(node); !valid) return std::unexpected(valid.error());
+    if (auto ok = checkFields(node); !ok) return std::unexpected(ok.error());
+    auto schema = parseUiFields(node.attribute("fields"));
+    if (auto ok = context->define(*schema); !ok) return std::unexpected(ok.error());
     auto owner = context;
     auto result = buildNode(node, owner->values(), owner.get(), commands);
     if (result && commands) installFormShortcuts(node, *commands);

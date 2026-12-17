@@ -9,6 +9,8 @@ struct Group {
 struct Device {
     string id, name, group, type, address, port, protocol, notes;
     bool enabled = true;
+    std::optional<int> threshold{};
+    int alarmLimit(int fallback) const { return threshold.value_or(fallback); }
 };
 struct Settings {
     bool automatic = true, restore = true;
@@ -77,6 +79,7 @@ struct Catalog {
         return false;
     }
     void validate() const;
+    [[nodiscard]] Catalog withThresholds(const std::vector<string>& ids, std::optional<int> limit) const;
     void eraseGroup(const string& id);
     void eraseDevice(const string& id);
     void update(Group g);

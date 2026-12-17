@@ -103,13 +103,13 @@ void Workspace::details() {
     set("notes", d ? d->notes : "");
     set("location", d ? (d->group.empty() ? "Ungrouped" : catalog.path(d->group)) : "");
     get<device::StatusIndicator>("indicator").setVisible(d != nullptr);
-    set("state", d ? state(*d, tick, prefs.threshold) : "offline");
+    set("state", d ? state(*d, tick, d->alarmLimit(prefs.threshold)) : "offline");
     set("load", d ? std::to_string(load(*d, tick)) : "0");
     set("sample",
-        d ? "Simulated load   /   alarm at " + std::to_string(prefs.threshold) + "%" : "Select a device");
+        d ? "Simulated load   /   alarm at " + std::to_string(d->alarmLimit(prefs.threshold)) + (d->threshold ? "% (device)" : "% (default)") : "Select a device");
     int online = 0, alarm = 0;
     for (auto& v : catalog.devices) {
-        auto status = state(v, tick, prefs.threshold);
+        auto status = state(v, tick, v.alarmLimit(prefs.threshold));
         online += status == "online";
         alarm += status == "alarm";
     }
@@ -142,14 +142,14 @@ void Workspace::resetFilters() {
     set("search", "");
     set("stateFilter", "all");
 }
-void Workspace::commit(Catalog next, string focus, string scope) {
+void Workspace::commit(Catalog next, string focus, string scope, bool keepFilters) {
     next.validate();
     if (!transient)
         store.save(next);
     catalog = std::move(next);
     selected = std::move(focus);
     group = std::move(scope);
-    if (!selected.empty())
+    if (!keepFilters && !selected.empty())
         resetFilters();
     refresh(true);
     message("Saved");
@@ -221,7 +221,7 @@ void Workspace::connect() {
     action("group.edit", [this] { dialog("group", false); }, folder);
     action("group.delete", [this] { remove(true); }, folder);
     action("settings", [this] { dialog("settings", false); });
-    action("batch", [this] { dialog("batch", false); });
+    action("batch", [this] { dialog("batch", false); }, [this] { return model->rowCount() > 0; });
     action("about", [this] { dialog("about", false); });
     action("refresh", [this] {
         ++tick;

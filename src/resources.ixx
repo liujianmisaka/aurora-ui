@@ -66,6 +66,25 @@ using UiBindings = std::unordered_map<std::string, std::string>;
 
 enum class UiBindingMode { Static, Read, WriteBack, Unknown };
 
+// Optional root fields="limit:int;ratio:float?;mode:enum(a|b);ready:bool:ro".
+enum class UiFieldKind { Text, Integer, Floating, Boolean, Enumeration };
+struct UiEnumValue {
+    std::string name;
+    bool operator==(const UiEnumValue&) const = default;
+};
+using UiFieldValue = std::variant<std::monostate, std::string, std::int64_t, double, bool, UiEnumValue>;
+struct UiFieldSpec {
+    UiFieldKind kind = UiFieldKind::Text;
+    bool nullable = false, writable = true;
+    std::vector<std::string> choices;
+    bool operator==(const UiFieldSpec&) const = default;
+    [[nodiscard]] Result<UiFieldValue> parse(std::string_view text) const;
+    [[nodiscard]] Result<std::string> format(const UiFieldValue& value) const;
+    [[nodiscard]] std::string description() const;
+};
+using UiFieldSchema = std::map<std::string, UiFieldSpec, std::less<>>;
+[[nodiscard]] Result<UiFieldSchema> parseUiFields(std::string_view declaration);
+
 // Each collection has a fixed field order shared by the tools and runtime.
 using UiRows = std::vector<std::vector<std::string>>;
 [[nodiscard]] std::vector<std::string> uiCollectionFields(std::string_view property);
@@ -92,6 +111,15 @@ public:
     [[nodiscard]] const UiBindings& values() const noexcept { return values_; }
     [[nodiscard]] std::string value(std::string_view key) const;
     [[nodiscard]] std::string error(std::string_view key) const;
+    // Raw strings remain editable drafts. Typed reads and submission validate them.
+    Status define(const UiFieldSchema& schema);
+    [[nodiscard]] const UiFieldSchema& schema() const noexcept { return schema_; }
+    [[nodiscard]] Result<UiFieldValue> typedValue(std::string_view key) const;
+    Status setTyped(std::string key, const UiFieldValue& value);
+    using Compute = std::function<std::string(const UiBindings&)>;
+    Status derive(std::string key, std::vector<std::string> dependencies, Compute compute);
+    [[nodiscard]] bool isDerived(std::string_view key) const { return derived_.contains(key); }
+    [[nodiscard]] std::size_t bindingCount(std::string_view key) const;
     void setValidator(std::string key, Validator validator);
     void setHistory(std::shared_ptr<UndoStack> history) { history_ = std::move(history); }
     void unbind(Widget& subtree);
@@ -104,6 +132,10 @@ private:
     Status attach(Widget& widget, std::string key, UiPropertyBinding binding);
     void detach(Widget* widget);
     void edit(const std::shared_ptr<Target>& target, std::string value);
+    struct Derived { std::vector<std::string> inputs; Compute compute; };
+    UiFieldSchema schema_;
+    std::map<std::string, Derived, std::less<>> derived_;
+    std::vector<std::string> order_;
     UiBindings values_, errors_;
     std::unordered_map<std::string, Validator> validators_;
     std::vector<std::shared_ptr<Target>> targets_;
@@ -124,7 +156,7 @@ public:
     using Rule = std::function<Status(const UiBindings&)>;
     explicit FormSession(UiBindings initial);
     [[nodiscard]] const std::shared_ptr<UiBindingContext>& fields() const noexcept { return fields_; }
-    [[nodiscard]] bool dirty() const { return fields_->values() != baseline_; }
+    [[nodiscard]] bool dirty() const;
     [[nodiscard]] const std::string& invalidControl() const noexcept { return invalid_; }
     void addRule(std::string control, Rule rule);
     Status apply(const UiNode& form, const Writer& save, Widget* root = nullptr);
@@ -204,6 +236,9 @@ public:
     [[nodiscard]] Result<std::unique_ptr<Widget>> buildLive(
         const UiNode& node, const std::shared_ptr<UiBindingContext>& context) const;
     [[nodiscard]] std::vector<std::string> nodeTypes() const;
+    [[nodiscard]] Status checkField(const UiFieldSchema& schema, std::string_view type,
+                                    std::string_view key, std::string_view expression) const;
+    [[nodiscard]] Status checkFields(const UiNode& root) const;
     [[nodiscard]] UiBindingMode bindingMode(std::string_view type, std::string_view key) const;
     [[nodiscard]] Attributes attributes(std::string_view type) const;
     [[nodiscard]] Status validateAttribute(std::string_view type, std::string_view key,

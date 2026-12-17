@@ -11,6 +11,7 @@ auto diagnose = [&] {
     problems.clear();
     commands.clear();
     nextProblem = 0;
+    auto declared = aurora::parseUiFields(designer.resource().root().attribute("fields"));
     auto walk = [&](auto&& self, const aurora::UiNode& n, NodePath path) -> void {
         const auto attrs = registry->attributes(n.type);
         for (const auto& [key, value] : n.attributes) {
@@ -24,6 +25,14 @@ auto diagnose = [&] {
             if (value.size() > 3 && (value.starts_with("${") || value.starts_with("@{")) &&
                 value.back() == '}') {
                 const auto field = value.substr(2, value.size() - 3);
+                if (declared) {
+                    if (auto ok = registry->checkField(*declared, n.type, key, value); !ok)
+                        problems.push_back({path, key, ok.error().message});
+                    else if (declared->contains(field) && bindings.contains(field)) {
+                        if (auto parsed = declared->at(field).parse(bindings.at(field)); !parsed)
+                            problems.push_back({path, key, field + ": " + parsed.error().message});
+                    }
+                }
                 auto mode = registry->bindingMode(n.type,key);
                 if (mode == aurora::UiBindingMode::Unknown)
                     problems.push_back({path,key,"Proxy only, binding not verified: "+key});
@@ -82,7 +91,17 @@ auto selectProperty = [&] {
             for (const auto& v : spec.choices) suggestions.addItem(v);
             if (!spec.description.empty()) status.setText(spec.description);
         }
-        for (const auto& [name, value] : bindings) {
+        auto declared = aurora::parseUiFields(designer.resource().root().attribute("fields"));
+        if (declared && !declared->empty()) {
+            for (const auto& [name, spec] : *declared) {
+                for (const auto& expr : {"${"+name+"}", "@{"+name+"}"}) {
+                    if (registry->checkField(*declared, n->type, key, expr))
+                        suggestions.addItem(expr);
+                    if (expr == n->attribute(key))
+                        status.setText(name + " · " + spec.description() + (spec.writable ? " · read/write" : " · read only"));
+                }
+            }
+        } else for (const auto& [name, value] : bindings) {
             if (mode == Mode::Read || mode == Mode::WriteBack)
                 suggestions.addItem("${" + name + "}");
             if (mode == Mode::WriteBack) suggestions.addItem("@{" + name + "}");

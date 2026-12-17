@@ -17,6 +17,7 @@ std::vector<UiDiagnostic> UiRegistry::diagnostics(std::string_view source) const
     std::size_t position = 0;
     int line_number = 0;
     int previous_depth = 0;
+    UiFieldSchema declared;
     while (position <= source.size()) {
         const std::size_t newline = source.find('\n', position);
         const std::string_view raw = source.substr(
@@ -48,6 +49,13 @@ std::vector<UiDiagnostic> UiRegistry::diagnostics(std::string_view source) const
         const std::string_view type = tokens.front();
         if (type == "end") continue;
         const auto schema = attributes(type);
+        for (const auto& token : tokens) {
+            if (!token.starts_with("fields=")) continue;
+            auto parsed = parseUiFields(std::string_view(token).substr(7));
+            if (!parsed || depth != 0)
+                result.push_back({line_number, 1, "error", parsed ? "declare fields on the form root" : parsed.error().message});
+            else declared = std::move(*parsed);
+        }
         if (!entries_.contains(type)) {
             result.push_back({line_number, 1, "error", "unknown node type: " + std::string(type)});
         }
@@ -74,6 +82,8 @@ std::vector<UiDiagnostic> UiRegistry::diagnostics(std::string_view source) const
                         std::string(type) + "." + std::string(key)});
                 }
             }
+            if (auto valid = checkField(declared, type, key, value); !valid)
+                result.push_back({line_number, static_cast<int>(indent) + 1, "error", valid.error().message});
             if (auto valid = validateAttribute(type, key, value); !valid) {
                 result.push_back({line_number, static_cast<int>(indent) + 1, "error", valid.error().message});
             }

@@ -1,3 +1,7 @@
 limit=75
-result=4 devices in scope
+inherit=false
+manual=true
+ready=true
+scope=4 devices in scope   /   Global default 75%
+result=Preview to see the expected alarm count.
 error=

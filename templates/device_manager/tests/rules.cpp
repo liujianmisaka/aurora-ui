@@ -13,6 +13,19 @@ void checkRules() {
         }
         throw std::runtime_error("Catalog accepted invalid input");
     };
+    invalid([](Catalog& c) { (void)c.withThresholds({}, 1); });
+    invalid([](Catalog& c) { (void)c.withThresholds({"1","1"}, 1); });
+    invalid([](Catalog& c) { (void)c.withThresholds({"1","missing"}, 1); });
+    invalid([](Catalog& c) { (void)c.withThresholds({"1","2"}, 0); });
+    invalid([](Catalog& c) { (void)c.withThresholds({"1","2"}, 101); });
+    auto defaults = demo();
+    auto batch = defaults.withThresholds({"1","2"}, 100);
+    require(!defaults.device("1")->threshold && batch.device("1")->alarmLimit(75) == 100 &&
+            batch.device("2")->alarmLimit(42) == 100 && batch.device("3")->alarmLimit(42) == 42,
+            "Incorrect override scope");
+    auto reset = batch.withThresholds({"2"}, {});
+    require(reset.device("2")->alarmLimit(1) == 1 && reset.device("1")->threshold == 100,
+            "Incorrect default restoration");
     invalid([](Catalog& c) { c.groups[0].parent = "c"; });
     invalid([](Catalog& c) { c.eraseGroup("a"); });
     invalid([](Catalog& c) { c.devices[0].group = "missing"; });

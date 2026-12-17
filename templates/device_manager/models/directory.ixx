@@ -56,7 +56,7 @@ class Directory final : public aurora::TableModel {
         data.clear();
         auto type = filter.value("type"), search = filter.value("search"), status = filter.value("stateFilter");
         for (auto& d : catalog.devices) {
-            auto current = state(d, tick, threshold);
+            auto current = state(d, tick, d.alarmLimit(threshold));
             if (catalog.within(d.group, group) && (type == "all" || type == d.type) &&
                 (status == "all" || status == current) && (d.name.contains(search) || d.address.contains(search)))
                 data.push_back({d.name, d.type, d.address, d.port, d.protocol, current, d.notes, d.id});
