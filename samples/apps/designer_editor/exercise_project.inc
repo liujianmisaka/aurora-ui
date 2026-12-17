@@ -54,6 +54,8 @@ const std::string uiText = R"(panel name=demo title=Limits dialog=true width=380
   textbox name=last text=Last x=270 y=30 width=74 height=30 tabIndex=3
   button name=trigger text=Preview x=20 y=90 width=94 height=32 onClick=previewBatch
 )";
+// Its name is also a suffix of the renamed form. Both have a child at {0}.
+p.change("", "forms/named.aurora.ui", "panel name=other\n  button name=valid text=OK\n");
 p.change("", trial, uiText);
 p.change("", "images/trial.png", diskBytes(dest / "images/threshold.png").value());
 openTab(dest / trial);
@@ -93,6 +95,45 @@ requireStep(std::ranges::count(commandReferences(), "previewBatch", &Reference::
     project::Task stopped(dest, projectSdk, "build", "Release", "device-manager");
     stopped.cancel();
     requireStep(stopped.done() && !stopped.success(), "Cancel supervised task");
+}
+{
+    // Project builds save managed edits, but must leave unrelated drafts alone.
+    canvas.selectPath({});
+    submit("title", "BeforeCancel");
+    auto managed = current_text();
+    requireStep(files.tab().dirty(designer), "Pending project edit");
+    new_document.clicked.emit();
+    submit("title", "IndependentDraft");
+    auto draft = current_text();
+    auto index = files.current;
+    ui::Timer startBuild, cancelBuild;
+    startBuild.setSingleShot(true);
+    cancelBuild.setSingleShot(true);
+    cancelBuild.timeout.connect([&] {
+        for (auto *w : application.windows())
+            if (w->isModal() && !w->content().findByName("Build")) {
+                w->reject();
+                return;
+            }
+    });
+    startBuild.timeout.connect([&] {
+        for (auto *w : application.windows())
+            if (w->isModal()) {
+                if (auto *button = dynamic_cast<ui::Button *>(w->content().findByName("Build"))) {
+                    cancelBuild.start(std::chrono::milliseconds(150));
+                    button->clicked.emit();
+                }
+                w->reject();
+                return;
+            }
+    });
+    startBuild.start(std::chrono::milliseconds(100));
+    projectButton.clicked.emit();
+    requireStep(lastOutput.starts_with("Cancelled.") && files.current == index && files.tab().path.empty() &&
+                    files.tab().dirty(designer) && current_text() == draft &&
+                    diskBytes(dest / trial) == managed,
+                "Cancel panel build keeps independent draft and saves managed edit");
+    openTab(dest / trial);
 }
 requireStep(tool("build"), "Initial build");
 showProject(dest);
@@ -142,7 +183,10 @@ auto broken = dest / "forms/renamed.aurora.ui";
 auto good = diskBytes(broken).value();
 project::write(broken, "panel name=parent\n  textbox name=broken width=bad\n", true);
 requireStep(!tool("publish") && zip && diskBytes(package) == zip, "Bad release retains last ZIP");
-requireStep(jumpError() && canvas.selection() == NodePath{0}, "Jump to invalid control");
+requireStep(jumpError() && sameFile(files.tab().path, broken) && canvas.selection() == NodePath{0} &&
+                designer.nodeAt(NodePath{0})->attribute("name") == "broken",
+            "Jump to exact form and invalid control despite matching suffix");
+p.change("forms/named.aurora.ui", "");
 project::write(broken, good, true);
 p.change("forms/renamed.aurora.ui", "");
 p.change("images/saved.png", "");

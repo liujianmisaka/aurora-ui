@@ -37,17 +37,35 @@ auto jumpError = [&] {
     for (auto &name : activeProject.entries)
         if (name.starts_with("forms/"))
             targets.push_back(activeProject.root / name);
-    for (auto &file : targets) {
-        auto pos = lastOutput.find(text(file.filename()) + ":");
+    // Parse compiler diagnostics in log order. Compare whole paths, never filename suffixes.
+    std::istringstream log(lastOutput);
+    for (std::string message; std::getline(log, message);) {
+        constexpr std::string_view marker = ".aurora.ui:";
+        auto pos = message.find(marker);
         if (pos == std::string::npos)
             continue;
-        auto start = pos + text(file.filename()).size() + 1;
-        auto end = lastOutput.find(':', start);
-        int line = 0;
-        if (end == std::string::npos ||
-            std::from_chars(lastOutput.data() + start, lastOutput.data() + end, line).ec != std::errc{} ||
-            line < 1)
+        auto start = pos + marker.size();
+        auto end = message.find(':', start);
+        if (end == std::string::npos)
             continue;
+        int line = 0;
+        auto parsed = std::from_chars(message.data() + start, message.data() + end, line);
+        if (parsed.ec != std::errc{} || parsed.ptr != message.data() + end || line < 1)
+            continue;
+        auto source = message.substr(0, start - 1);
+        std::ranges::replace(source, '\\', '/');
+        auto target = std::ranges::find_if(targets, [&](const File &path) {
+            auto matches = [&](const File &candidate) {
+                auto normalized = text(candidate);
+                std::ranges::replace(normalized, '\\', '/');
+                return source == normalized;
+            };
+            return matches(path) || matches(path.lexically_relative(activeProject.root)) ||
+                   matches(path.filename());
+        });
+        if (target == targets.end())
+            continue;
+        const auto &file = *target;
         auto bytes = diskBytes(file);
         if (!bytes)
             continue;
@@ -78,7 +96,7 @@ auto jumpError = [&] {
             }
         };
         visit(visit, designer.resource().root(), {});
-        status.setText(lastOutput.substr(pos, lastOutput.find('\n', pos) - pos));
+        status.setText(text(file.filename()) + message.substr(start - 1));
         return true;
     }
     return false;
