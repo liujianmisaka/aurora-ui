@@ -1,10 +1,13 @@
+module;
 #include <cstdio>
+module manager.workspace;
 import std;
 import aurora.core;
 import aurora.ui;
 import device.app;
+import manager.domain;
+import manager.directory;
 
-#include "../windows/workspace.hpp"
 namespace manager {
 bool verifyRestart(Workspace& app) {
     return app.fields->value("message").starts_with("Layout invalid") && app.prefs.threshold == 1 &&

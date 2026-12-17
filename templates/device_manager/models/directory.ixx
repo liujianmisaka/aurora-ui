@@ -1,5 +1,11 @@
-#pragma once
-namespace manager {
+export module manager.directory;
+import std;
+import device.app;
+import aurora.core;
+import aurora.ui;
+import manager.domain;
+
+export namespace manager {
 inline const std::vector<string> columns{"name", "type", "address", "port", "protocol", "status"};
 inline int load(const Device& d, unsigned tick) {
     unsigned seed = 0;

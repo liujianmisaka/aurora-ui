@@ -1,7 +1,12 @@
-#pragma once
-#include "../domain/catalog.hpp"
-#include "../models/directory.hpp"
-namespace manager {
+export module manager.workspace;
+import std;
+import aurora.core;
+import aurora.ui;
+import device.app;
+export import manager.domain;
+import manager.directory;
+
+export namespace manager {
 namespace ui = aurora;
 using Row = ui::UiBindings;
 template <class T> T& child(ui::Widget& root, std::string_view name) {
@@ -60,5 +65,6 @@ class Workspace {
     void show();
     friend bool verifyRestart(Workspace&);
 };
+bool verifyRestart(Workspace&);
 int exercise(Workspace&, bool save, const fs::path& screenshot);
 } // namespace manager

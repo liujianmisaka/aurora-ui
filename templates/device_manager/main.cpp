@@ -5,10 +5,7 @@ import aurora.core;
 import aurora.ui;
 import device.app;
 
-#include "windows/workspace.hpp"
-namespace manager {
-void checkRules();
-}
+import manager.workspace;
 int wmain(int argc, wchar_t** argv) {
     using namespace manager;
     auto mode = argc > 1 ? device::display(argv[1]) : std::string{};

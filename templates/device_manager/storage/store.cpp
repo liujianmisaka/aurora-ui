@@ -1,21 +1,14 @@
+module;
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <roapi.h>
-#include <ctime>
-#include <sstream>
-#include <iomanip>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.Collections.h>
-#include <algorithm>
-#include <charconv>
-#include <filesystem>
-#include <fstream>
-#include <set>
-#include <tuple>
-#include <vector>
-#include "../domain/catalog.hpp"
+
+module manager.domain;
+import std;
 
 namespace manager {
 namespace {

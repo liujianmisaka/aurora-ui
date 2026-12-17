@@ -1,5 +1,6 @@
+module manager.domain;
 import std;
-#include "catalog.hpp"
+
 namespace manager {
 void Catalog::validate() const {
     std::set<string> ids;

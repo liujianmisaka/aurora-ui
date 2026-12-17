@@ -10,14 +10,10 @@ else()
 endif()
 set(manager_sources main.cpp domain/catalog.cpp storage/store.cpp windows/workspace.cpp windows/dialogs.cpp tests/scenarios.cpp tests/rules.cpp)
 add_executable(DeviceManager ${manager_sources})
-# A localized cl.exe can print /showIncludes lines that Ninja fails to recognize.
-# Track our shared type definitions explicitly to avoid stale object layouts.
-set_property(SOURCE ${manager_sources} APPEND PROPERTY OBJECT_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/domain/catalog.hpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/models/directory.hpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/windows/workspace.hpp")
+target_sources(DeviceManager PRIVATE FILE_SET CXX_MODULES FILES
+    domain/catalog.ixx models/directory.ixx windows/workspace.ixx)
 target_compile_options(DeviceManager PRIVATE /source-charset:utf-8 /execution-charset:utf-8)
-target_link_libraries(DeviceManager PRIVATE device_app windowsapp)
+target_link_libraries(DeviceManager PRIVATE device_app Aurora::core Aurora::ui windowsapp)
 device_deploy(DeviceManager)
 add_custom_command(OUTPUT schema/gauge.aurora.schema schema/endpointeditor.aurora.schema schema/statusindicator.aurora.schema
     COMMAND DeviceManager --export-schema DEPENDS DeviceManager

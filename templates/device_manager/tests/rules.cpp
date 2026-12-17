@@ -1,5 +1,5 @@
+module manager.domain;
 import std;
-#include "../domain/catalog.hpp"
 
 namespace manager {
 void checkRules() {

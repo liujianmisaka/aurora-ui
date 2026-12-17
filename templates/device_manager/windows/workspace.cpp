@@ -1,8 +1,11 @@
+module manager.workspace;
 import std;
 import aurora.core;
 import aurora.ui;
 import device.app;
-#include "workspace.hpp"
+import manager.domain;
+import manager.directory;
+
 namespace manager {
 namespace {
 struct Guard {

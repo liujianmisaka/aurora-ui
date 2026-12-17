@@ -1,8 +1,11 @@
+module manager.workspace;
 import std;
 import aurora.core;
 import aurora.ui;
 import device.app;
-#include "workspace.hpp"
+import manager.domain;
+import manager.directory;
+
 namespace manager {
 void Workspace::dialog(string name, bool create) {
     const bool deviceForm = name == "device", groupForm = name == "group";

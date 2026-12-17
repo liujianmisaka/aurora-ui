@@ -1,6 +1,7 @@
-#pragma once
-// Domain types are independent of Aurora, storage and window lifetime.
-namespace manager {
+export module manager.domain;
+import std;
+
+export namespace manager {
 using std::string;
 struct Group {
     string id, name, parent;
@@ -83,6 +84,7 @@ struct Catalog {
     string nextId() const;
 };
 Catalog demo();
+void checkRules();
 namespace fs = std::filesystem;
 struct Store {
     fs::path folder;
