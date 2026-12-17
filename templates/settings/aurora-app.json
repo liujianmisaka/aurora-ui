@@ -1,4 +1,5 @@
 {
+  "resourceIndex": "aurora.resources",
   "target": "settings",
   "assets": ["resources/form.aurora.ui"],
   "dlls": [],

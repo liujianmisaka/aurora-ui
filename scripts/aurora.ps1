@@ -4,9 +4,10 @@ param(
     [Parameter(Mandatory,Position=0)][ValidateSet('doctor','new','build','run','publish','pack','add-controls','remove-controls')][string]$Action,
     [string]$Project, [string]$Sdk, [ValidateSet('desktop','devices','controls','monitor','device-manager')][string]$Template='desktop',
     [ValidateSet('Debug','Release')][string]$Config='Release',
-    [string]$Package, [switch]$SelfTest
+    [string]$Package, [switch]$SelfTest,[switch]$RememberSdk
 )
 $ErrorActionPreference='Stop'
+if ([Console]::IsOutputRedirected) { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) }
 $kit = $PSScriptRoot
 . "$kit/scripts/control-package.ps1"
 . "$kit/scripts/app-runtime.ps1"
@@ -163,6 +164,24 @@ if ($graph.type -cne 'EXECUTABLE' -or $graph.artifacts[0].path -cne "$target.exe
 $identity | Set-Content -LiteralPath "$build/aurora-build.txt"
 & cmake --build $build --parallel 6
 if ($LASTEXITCODE) {throw "Build or form validation failed for $target"}
+if ($app.resourceIndex) {
+    if ($app.resourceIndex -cne 'aurora.resources') {throw 'Invalid resource index'}
+    $index=Get-AuroraStageFile $build 'resources/aurora.resources'
+    if ((Get-FileHash -LiteralPath $index).Hash -cne (Get-FileHash -LiteralPath "$Project/aurora.resources").Hash) {
+        throw 'Resource list changed during build. Retry.'
+    }
+    $app.assets += @('resources/aurora.resources')
+    foreach ($rel in [IO.File]::ReadAllLines($index)) {
+        if (!$rel -or $rel.StartsWith('#')) {continue}
+        $src=Get-AuroraStageFile $Project $rel
+        $key='resources/'+[IO.Path]::GetFileName($rel)
+        $staged=Get-AuroraStageFile $build $key
+        if ($key -in $app.assets -or (Get-FileHash -LiteralPath $src).Hash -cne (Get-FileHash -LiteralPath $staged).Hash) {
+            throw "Duplicate output or stale resource $rel"
+        }
+        $app.assets += @($key)
+    }
+}
 foreach ($path in $attached.Keys) {
     foreach ($type in $attached[$path].types) {
         $rel="schema/$type.aurora.schema"
@@ -178,6 +197,16 @@ foreach ($path in $attached.Keys) {
             throw "Missing or stale control resource $resource"
         }
         if ($rel -notin $app.assets) {$app.assets+=@($rel)}
+    }
+}
+# An explicit SDK override becomes the default only after a successful build.
+if ($RememberSdk) {
+    $state=if (Test-Path -LiteralPath $local) {Get-Content -LiteralPath $local -Raw | ConvertFrom-Json -AsHashtable} else {@{}}
+    if ($state.sdk -cne $Sdk) {
+        $state.sdk=$Sdk
+        $temp="$local.$([guid]::NewGuid().ToString('N')).tmp"
+        [IO.File]::WriteAllText($temp,($state | ConvertTo-Json -Depth 64))
+        [IO.File]::Move($temp,$local,$true)
     }
 }
 # Do not replace user-managed workspace settings. Follow the last successful build.

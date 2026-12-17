@@ -94,6 +94,18 @@ auto selectProperty = [&] {
     collection.setText(canvas.isRunMode() ? "Data..." : *label ? label : "Items...");
     suggestions.setCurrentIndex(0);
 };
+auto sharedProperty = [&](const std::string& key) {
+    auto paths=canvas.selections();
+    if(paths.size()<2) return true;
+    if(key=="name" || key=="tabIndex") return false;
+    const auto first=registry->attributes(designer.nodeAt(paths[0])->type);
+    if(!first.contains(key))return false;
+    for(const auto& p:paths) {
+        const auto other=registry->attributes(designer.nodeAt(p)->type);
+        if(!other.contains(key) || other.at(key)!=first.at(key))return false;
+    }
+    return true;
+};
 auto validateEdit = [&](const std::string& key, std::string_view value) -> aurora::Status {
     auto path = canvas.selection();
     auto* n = designer.nodeAt(path);
@@ -124,6 +136,9 @@ auto validateEdit = [&](const std::string& key, std::string_view value) -> auror
         if (value.size() <= 3 || value.find('}') != value.size() - 1)
             return invalid("Incomplete field expression");
     }
+    if(!sharedProperty(key))return invalid("Choose a shared property");
+    for(const auto& p:canvas.selections())
+        if(auto ok=registry->validateAttribute(designer.nodeAt(p)->type,key,value);!ok)return ok;
     return registry->validateAttribute(n->type, key, value);
 };
 auto refreshProperties = [&] {
@@ -165,7 +180,10 @@ auto refreshProperties = [&] {
                     ranges[key] = lo + ".." + hi;
             }
     }
+    auto selection=canvas.selections();
+    if(selection.size()>1) rows[0].value=std::format("{} selected",selection.size());
     for (auto& [key, kind] : attrs) {
+        if(!sharedProperty(key))continue;
         const bool layout = key == "x" || key == "y" || key == "width" || key == "height" ||
                             key == "stretch" || key == "columns" || key == "spacing" || key == "layout";
         std::string group = layout ? "Layout" : kind == Kind::Command ? "Events · trace only" : "Properties";
@@ -175,6 +193,9 @@ auto refreshProperties = [&] {
         if (!matches(key, property_filter.text()) && !matches(group, property_filter.text()))
             continue;
         std::string label = key;
+        if(std::ranges::any_of(selection,[&](const auto& other) {
+            return designer.nodeAt(other)->attribute(key)!=n->attribute(key);
+        }))label+=" · mixed";
         if (ranges.contains(key))
             label += " (" + ranges[key] + ")";
         if (!n->has(key))
@@ -240,7 +261,8 @@ auto submit = [&](std::string key, std::string value, bool reset = false) {
     auto path = canvas.selection();
     if (key.empty() || canvas.isRunMode())
         return;
-    if (!reset && designer.nodeAt(path)->has(key) && designer.nodeAt(path)->attribute(key) == value)
+    if(!sharedProperty(key)) {status.setText("Choose a shared property");return;}
+    if (!reset && canvas.selections().size()<2 && designer.nodeAt(path)->has(key) && designer.nodeAt(path)->attribute(key) == value)
         return;
     if (!reset) {
         if (auto ok = validateEdit(key, value); !ok) {
@@ -250,11 +272,16 @@ auto submit = [&](std::string key, std::string value, bool reset = false) {
     }
     const auto schema = registry->attributes(designer.nodeAt(path)->type);
     const bool event = schema.contains(key) && schema.at(key) == Kind::Command;
-    const bool edited = canvas.edit(path, [&](auto& draft) {
-        if (reset)
-            return draft.removeAttribute(path, key);
-        return event ? draft.bindEvent(path, key, value) : draft.setAttribute(path, key, value);
-    });
+    auto targets=canvas.selections();
+    if(targets.empty())targets.push_back(path);
+    const bool edited = canvas.edit(path, [&](auto& draft) -> aurora::Status {
+        for(const auto& p:targets) {
+            if(reset && !draft.nodeAt(p)->has(key)) continue;
+            auto ok=reset ? draft.removeAttribute(p,key) : event ? draft.bindEvent(p,key,value) : draft.setAttribute(p,key,value);
+            if(!ok)return ok;
+        }
+        return {};
+    },true);
     if (!edited)
         refreshProperties();
     else if (canvas.surface().error.empty())

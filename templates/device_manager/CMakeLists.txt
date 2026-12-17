@@ -20,15 +20,4 @@ add_custom_command(OUTPUT schema/gauge.aurora.schema schema/endpointeditor.auror
     COMMAND DeviceManager --export-schema DEPENDS DeviceManager
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}" VERBATIM)
 add_custom_target(DeviceManager_schema DEPENDS schema/gauge.aurora.schema schema/endpointeditor.aurora.schema schema/statusindicator.aurora.schema)
-foreach(name IN ITEMS main device group settings about)
-    set(form "${CMAKE_CURRENT_SOURCE_DIR}/forms/${name}.aurora.ui")
-    set(validation "")
-    if(AURORA_RESOURCE_COMPILER)
-        set(validation COMMAND "${AURORA_RESOURCE_COMPILER}" --validate "${form}" --schema-dir "${CMAKE_CURRENT_BINARY_DIR}/schema")
-    endif()
-    add_custom_target(deploy_${name} ALL
-        ${validation}
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:DeviceManager>/resources"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${form}" "$<TARGET_FILE_DIR:DeviceManager>/resources/${name}.aurora.ui"
-        DEPENDS DeviceManager_schema VERBATIM)
-endforeach()
+aurora_project_resources(DeviceManager DeviceManager_schema DeviceManager_resources)

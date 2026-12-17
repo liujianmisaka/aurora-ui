@@ -101,3 +101,11 @@ $library = Join-Path (Split-Path $PWD -Parent) '我的应用/设备控件'
 ## 完整设备管理应用
 
 用 `./aurora.ps1 new -Template device-manager -Sdk $prefix -Project $project` 创建新工程。选择一个新的空目录。使用 `build`、`run` 和 `publish` 构建、操作及生成 DeviceManager-win64.zip。设备树、表格、分组、设置和模拟读数共用独立的 DeviceControls。参见工具包内的 `templates/device_manager/README.md` 或生成工程根目录的操作说明。模拟模式无需接入实际设备。
+
+## 工程设计器
+
+在工具包根目录运行 `./bin/designer_editor.exe`，点底部 Project。Folder 填新工程目录，SDK 选择解压后的 SDK 根目录（或用 SDK... 选择 lib/cmake/Aurora/AuroraConfig.cmake），选择模板后点 Create。Build 成功后双击表单。已有工程可用 Browse 选择 aurora-app.json 再点 Open。设计器从工具包启动 PowerShell 7，构建会执行工程脚本，请只构建可信工程。
+
+应用模板（desktop、device-manager、devices、monitor）提供 aurora.resources。新表单和图片用 Project 添加。资源名使用英文字母开头，后接英文字母、数字、下划线或短横线。目录可以含中文和空格。构建时自动校验表单、复制资源到 resources，发布时同步收集。旧工程的固定资源仍由原有规则维护。设备管理器的六份业务表单全部由清单管理。
+
+Ctrl 单击同一容器内的控件可批改公共属性，Arrange 提供等间距、同尺寸、吸附开关、焦点顺序和命令引用。Publish 需选择 Release，ZIP folder 打开交付目录。已有工程继续支持命令行构建。

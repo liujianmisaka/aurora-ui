@@ -1,13 +1,7 @@
 {
+  "resourceIndex": "aurora.resources",
   "target": "DeviceManager",
-  "assets": [
-    "resources/main.aurora.ui",
-    "resources/device.aurora.ui",
-    "resources/group.aurora.ui",
-    "resources/settings.aurora.ui",
-    "resources/about.aurora.ui",
-    "resources/endpointeditor.aurora.ui"
-  ],
+  "assets": ["resources/endpointeditor.aurora.ui"],
   "dlls": [],
   "smokeArgs": [
     "--self-test"

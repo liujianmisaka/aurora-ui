@@ -27,3 +27,4 @@ foreach(name IN ITEMS main edit)
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${form}" "$<TARGET_FILE_DIR:devices>/resources/${name}.aurora.ui"
         DEPENDS devices_schema VERBATIM)
 endforeach()
+aurora_project_resources(devices deploy_main deploy_edit devices_resources)

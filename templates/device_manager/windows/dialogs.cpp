@@ -12,6 +12,10 @@ void Workspace::dialog(string name, bool create) {
     auto parent = group == "-" ? "" : group;
     auto id = create ? catalog.nextId() : (deviceForm ? selected : group);
     Row initial{{"error", ""}};
+    if (name == "batch") {
+        initial["limit"] = std::to_string(prefs.threshold);
+        initial["result"] = std::format("{} visible devices", model->rowCount());
+    }
     if (deviceForm) {
         auto d = create ? Device{id, "", parent, "plc", "", "502", "tcp", ""} : *catalog.device(id);
         parent = d.group;
@@ -44,6 +48,23 @@ void Workspace::dialog(string name, bool create) {
         field("error", valid ? "Valid input (offline check)" : valid.error().message);
         return true;
     });
+    actions->add("previewBatch", [&] {
+        try {
+            int limit = number(child<ui::TextBox>(*active->bodyWidget(), "limit").text(), 1, 100);
+            int alarms = 0;
+            for (int row = 0; row < model->rowCount(); ++row) {
+                auto id = model->rowKey(row);
+                if (const auto* d = id ? catalog.device(*id) : nullptr)
+                    alarms += state(*d, tick, limit) == "alarm";
+            }
+            field("error", "");
+            field("result", std::format("{} of {} visible devices would alarm at {}%", alarms, model->rowCount(), limit));
+        } catch (const std::exception& e) {
+            field("result", "");
+            field("error", e.what());
+        }
+        return true;
+    });
     actions->add("defaults", [&] {
         field("auto", "true");
         field("restore", "true");
@@ -51,6 +72,7 @@ void Workspace::dialog(string name, bool create) {
         field("seconds", "3");
         return true;
     });
+    require(forms.contains(name), "Form not deployed: " + name);
     const auto& form = forms.at(name).root();
     auto submit = [&] {
         auto& body = *active->bodyWidget();
@@ -102,6 +124,12 @@ void Workspace::dialog(string name, bool create) {
         throw std::runtime_error(built.error().message);
     active = built->get();
     auto& body = *active->bodyWidget();
+    if (name == "batch") {
+        auto image = ui::Image::loadFromFile(device::appDirectory() / "resources" / "threshold.png");
+        require(bool(image), "Missing or invalid threshold.png");
+        child<ui::ImageView>(body, "icon").setImage(std::move(*image));
+        child<ui::TextBox>(body, "limit").setFocus();
+    }
     if (groupForm || deviceForm) {
         auto& combo = child<ui::ComboBox>(body, "parent");
         for (auto& g : catalog.groups)

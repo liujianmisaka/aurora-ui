@@ -139,9 +139,11 @@ public:
         if (clipboard_)
             insert(*clipboard_, insertionParent());
     }
+    bool snapEnabled = true;
     bool automatic(const NodePath& path) const {
         auto* n = model_.nodeAt(path);
-        return n && n->attribute("layout", "absolute") != "absolute";
+        return n && (n->attribute("layout", "absolute") != "absolute" ||
+                     n->type=="dockcontainer" || n->type=="tabview" || n->type=="scrollview");
     }
     bool fixedSelection() const {
         if (selected_.empty() || automatic(parentOf(selected_)))
@@ -548,6 +550,7 @@ private:
         float best = std::numeric_limits<float>::max();
         float nearestX = 4 / zoom(), nearestY = 4 / zoom();
         const auto snap = [&](Rect r) {
+            if(!snapEnabled)return;
             for (float x : {r.x, r.right(), r.x + r.width / 2})
                 for (float own : {g.preview.x, g.preview.right(), g.preview.x + g.preview.width / 2})
                     if (std::abs(x - own) < std::abs(nearestX)) {

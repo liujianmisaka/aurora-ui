@@ -50,7 +50,10 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
             }
         });
         timer.start(std::chrono::milliseconds(35));
-        run(cmd);
+        if (cmd == "batch")
+            window.dispatchKeyPress(ui::Key::B, ui::Modifier::Control);
+        else
+            run(cmd);
         require(visited, "Modal failed: " + cmd + " " + error);
     };
     (void)window.renderToImage();
@@ -95,6 +98,15 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
         });
         require(app.catalog.devices.size() == 5 + i, "Device not created");
     }
+    const auto prior = app.prefs.threshold;
+    modal("batch", [](ui::Window& w) {
+        require(!child<ui::ImageView>(w.content(), "icon").image().isNull(), "No batch icon");
+        child<ui::TextBox>(w.content(), "limit").setText("42");
+        child<ui::Button>(w.content(), "preview").clicked.emit();
+        require(child<ui::Label>(w.content(), "result").text().ends_with("42%"), "Batch preview");
+        w.dispatchKeyPress(ui::Key::Escape);
+    });
+    require(app.prefs.threshold == prior, "Preview wrote settings");
     auto id = app.selected;
     modal("device.edit", [](ui::Window& w) {
         child<ui::TextBox>(w.content(), "editor").setText("P35-Verified");

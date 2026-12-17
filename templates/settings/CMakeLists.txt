@@ -25,3 +25,4 @@ add_custom_target(deploy_form ALL
     COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:settings>/resources"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${form}" "$<TARGET_FILE_DIR:settings>/resources/form.aurora.ui"
     DEPENDS settings schema/gauge.aurora.schema schema/endpointeditor.aurora.schema schema/statusindicator.aurora.schema VERBATIM)
+aurora_project_resources(settings deploy_form settings_resources)

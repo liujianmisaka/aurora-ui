@@ -44,7 +44,7 @@ try {
     $schema="$bin/schema"
     & $designer --form "$forms/main.aurora.ui" --schema-dir $schema --exercise-forms
     if($LASTEXITCODE){throw 'Collection editor failed'}
-    foreach ($name in 'main','device','settings','group','about') {
+    foreach ($name in 'main','device','settings','group','about','batch') {
         $file="$forms/$name.aurora.ui"
         & $designer --form $file --schema-dir $schema --inspect-layout "$work/$name.png" *> "$work/$name.log"
         if($LASTEXITCODE){Get-Content "$work/$name.log"; throw "Layout failed $name"}
@@ -64,7 +64,7 @@ try {
     if((Get-Content "$archive.sha256" -Raw).Trim() -cne "$hash  DeviceManager-win64.zip"){throw 'Checksum'}
     $unpacked="$work/独立 运行"
     Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
-    if((Get-ChildItem "$unpacked/resources" -File).Count -ne 6 -or
+    if((Get-ChildItem "$unpacked/resources" -File).Count -ne 9 -or
        (Get-ChildItem $unpacked -Recurse -File | Where-Object Extension -in '.preview','.cpp','.ixx','.hpp','.pdb')){throw 'Unexpected archive layout'}
     if(!(Select-String "$unpacked/resources/main.aurora.ui" -Pattern 'Production devices')){throw 'Wrong form'}
     $exe="$unpacked/DeviceManager.exe"

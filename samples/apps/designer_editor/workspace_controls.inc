@@ -46,6 +46,8 @@ auto palette = [&](std::string name, std::string type) -> PaletteButton& {
     });
     return tool;
 };
+auto& projectButton=button("Project...");
+auto& arrangeButton=button("Arrange...");
 auto& new_document = button("New");
 auto& open_document = button("Open");
 auto& save = button("Save");
@@ -151,7 +153,9 @@ root.arrange = [&](Size size) {
     property_scroll.setGeometry({right, 160 + tree, side, h - 264 - tree});
     row(right, h - 100, side, {{&key_edit, 97.0f}, {&value_edit, 150.0f}, {&set_attribute, 67.0f}});
     row(right, h - 64, side, {{&suggestions, 177.0f}, {&use_suggestion, 52.0f}, {&collection, 85.0f}});
-    status.setGeometry({10, h - 31, w, 28});
+    status.setGeometry({10, h - 31, w-274, 28});
+    projectButton.setGeometry({w-252,h-31,152,28});
+    arrangeButton.setGeometry({w-92,h-31,102,28});
     viewport.invalidateLayout();
 };
 root.arrange(workspace);

@@ -20,12 +20,21 @@ Workspace::Workspace(Store storage, bool ephemeral)
       window({.title = "Aurora Device Manager", .size = {1120, 740}, .minimumSize = {1000, 660}}) {
     auto dir = device::appDirectory() / "resources";
     device::registerLibrary(registry, dir).value();
-    for (auto name : {"main", "device", "settings", "group", "about"}) {
+    std::ifstream index(dir / "aurora.resources");
+    require(bool(index), "Missing resources/aurora.resources");
+    for (string entry; std::getline(index, entry);) {
+        if (!entry.starts_with("forms/"))
+            continue;
+        auto leaf = fs::path(entry).filename().string();
+        require(entry == "forms/" + leaf && leaf.ends_with(".aurora.ui"), "Invalid form in resource index");
+        constexpr std::string_view suffix = ".aurora.ui";
+        auto name = leaf.substr(0, leaf.size() - suffix.size());
         auto loaded = ui::UiResource::load(dir / (string(name) + ".aurora.ui"));
         if (!loaded)
             throw std::runtime_error(string(name) + ": " + loaded.error().message);
-        forms.emplace(name, std::move(*loaded));
+        require(forms.emplace(name, std::move(*loaded)).second, "Duplicate form: " + name);
     }
+    require(index.eof() && forms.contains("main"), "Invalid resource index or missing main form");
     fields = std::make_shared<ui::UiBindingContext>(Row{{"summary", ""},
                                                         {"message", "Simulation only"},
                                                         {"search", ""},
@@ -212,6 +221,7 @@ void Workspace::connect() {
     action("group.edit", [this] { dialog("group", false); }, folder);
     action("group.delete", [this] { remove(true); }, folder);
     action("settings", [this] { dialog("settings", false); });
+    action("batch", [this] { dialog("batch", false); });
     action("about", [this] { dialog("about", false); });
     action("refresh", [this] {
         ++tick;

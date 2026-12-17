@@ -1,4 +1,5 @@
 {
+  "resourceIndex": "aurora.resources",
   "target": "devices",
   "assets": ["resources/main.aurora.ui", "resources/edit.aurora.ui", "resources/endpointeditor.aurora.ui"],
   "dlls": [],

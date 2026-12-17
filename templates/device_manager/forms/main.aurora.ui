@@ -1,5 +1,5 @@
 dockcontainer name=shell title="Aurora Device Manager" width=1120 height=740
-  menubar name=menu dock=top dockSize=40 menus="Device;New device;device.new;Ctrl+N|Device;Edit device;device.edit;F2|Device;Delete device;device.delete;Delete|Group;New group;group.new;Ctrl+G|Group;Rename or move;group.edit;|Group;Delete group;group.delete;|View;Refresh simulation;refresh;F5|View;Settings;settings;Ctrl+P|View;Reset layout;resetLayout;|Help;About;about;"
+  menubar name=menu dock=top dockSize=40 menus="Device;New device;device.new;Ctrl+N|Device;Edit device;device.edit;F2|Device;Delete device;device.delete;Delete|Group;New group;group.new;Ctrl+G|Group;Rename or move;group.edit;|Group;Delete group;group.delete;|View;Refresh simulation;refresh;F5|View;Batch threshold...;batch;Ctrl+B|View;Settings;settings;Ctrl+P|View;Reset layout;resetLayout;|Help;About;about;"
   toolbar name=tools dock=top dockSize=48 actions="New device;device.new;Ctrl+N;+;New device|Edit;device.edit;F2;✎;Edit selected device|Delete;device.delete;Delete;−;Remove selected device|-;;;;|New group;group.new;Ctrl+G;+;Create group|Refresh;refresh;F5;↻;Update simulated readings|Settings;settings;Ctrl+P;⚙;Preferences"
   statusbar name=status dock=bottom dockSize=40 text=${summary} rightText=${message}
   dockcontainer name=workspace dock=fill

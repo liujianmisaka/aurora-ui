@@ -1,0 +1,8 @@
+# Aurora application resources
+forms/main.aurora.ui
+forms/device.aurora.ui
+forms/group.aurora.ui
+forms/settings.aurora.ui
+forms/about.aurora.ui
+forms/batch.aurora.ui
+images/threshold.png

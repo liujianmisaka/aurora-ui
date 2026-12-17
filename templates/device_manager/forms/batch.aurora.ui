@@ -1,0 +1,8 @@
+panel name=batch title="Batch alarm threshold" dialog=true width=444 height=202 minWidth=478 minHeight=326 acceptText=Close cancelText=Cancel
+  imageview name=icon x=16 y=16 width=40 height=40 stretchImage=true
+  label text="Preview only   /   No changes will be saved" x=70 y=20 width=364 height=32
+  label text="Threshold (%)" x=16 y=76 width=134 height=32
+  textbox name=limit x=154 y=76 width=98 height=34 text=@{limit} required=true minimum=1 maximum=100 tabIndex=1
+  button name=preview text=Preview x=268 y=76 width=154 height=34 onClick=previewBatch tabIndex=2
+  label name=result text=${result} x=16 y=120 width=410 height=34
+  label text=${error} x=16 y=158 width=410 height=30
