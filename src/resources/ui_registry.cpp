@@ -42,7 +42,7 @@ const UiRegistry::Attributes& commonAttributes() {
     static const UiRegistry::Attributes attrs{
         {"name", Kind::Text}, {"title", Kind::Text}, {"x", Kind::Number}, {"y", Kind::Number},
         {"width", Kind::Number}, {"height", Kind::Number}, {"visible", Kind::Boolean},
-        {"enabled", Kind::Boolean}, {"stretch", Kind::Index}, {"tabIndex", Kind::Index}, {"dock", Kind::Dock}};
+        {"enabled", Kind::Boolean}, {"stretch", Kind::Index}, {"tabIndex", Kind::Index}, {"dock", Kind::Dock}, {"dockSize", Kind::Index}};
     return attrs;
 }
 
@@ -65,6 +65,7 @@ Status validate(Kind kind, std::string_view key, std::string_view value) {
         int n = 0;
         const auto parsed = std::from_chars(value.data(), value.data() + value.size(), n);
         if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() ||
+            (key == "dockSize" && (n < 40 || n > 1200)) ||
             n < (kind == Kind::Columns ? 1 : key == "current" ? -1 : 0) || n > 65535)
             return std::unexpected(Error::make(ErrorCode::InvalidFormat, "invalid integer: " + std::string(key)));
     }
@@ -234,6 +235,7 @@ UiRegistry::UiRegistry() {
     event("listbox", &ListBox::itemActivated, "onActivate");
     event("tableview", &TableView::currentChanged);
     event("treeview", &TreeView::currentChanged);
+    event("treeview", &TreeView::activated, "onActivate");
     event("tabview", &TabView::currentChanged);
     event("datepicker", &DatePicker::dateChanged);
     event("daterangepicker", &DateRangePicker::rangeChanged);
@@ -454,8 +456,19 @@ Result<std::unique_ptr<Widget>> UiRegistry::buildNode(
             scroll->setContent(std::move(*child_widget));
         } else if (auto* dock = dynamic_cast<DockContainer*>(widget.get())) {
             const auto side = resolveChild("dock", "fill");
-            dock->dock(std::move(*child_widget), side == "left" ? DockSide::Left : side == "top" ? DockSide::Top
-                : side == "right" ? DockSide::Right : side == "bottom" ? DockSide::Bottom : DockSide::Fill);
+            auto edge = side == "left" ? DockSide::Left : side == "top" ? DockSide::Top
+                : side == "right" ? DockSide::Right : side == "bottom" ? DockSide::Bottom : DockSide::Fill;
+            const auto size = resolveChild("dockSize","160");
+            float extent = 0;
+            auto parsed = std::from_chars(size.data(),size.data()+size.size(),extent);
+            if (parsed.ec != std::errc{} || parsed.ptr != size.data()+size.size() ||
+                !(extent >= 40 && extent <= 1200))
+                return std::unexpected(Error::make(ErrorCode::InvalidArgument, "dockSize requires 40 to 1200"));
+            auto id=resolveChild("name","");
+            if (edge != DockSide::Fill && !id.empty() && child.has("dockSize")) {
+                if (!dock->dockNamed(id,std::move(*child_widget),edge,extent))
+                    return std::unexpected(Error::make(ErrorCode::InvalidArgument,"invalid dock name: "+id));
+            } else dock->dock(std::move(*child_widget),edge,extent);
         } else {
             widget->addChild(std::move(*child_widget));
         }

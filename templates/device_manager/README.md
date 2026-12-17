@@ -1,0 +1,33 @@
+# Aurora Device Manager 1.0
+
+本地设备目录示例。界面上的状态和负载均为模拟值。Test 只校验通信参数，不发送网络请求。
+
+## 构建和交付
+
+在解压后的工具包目录打开 PowerShell 7。使用同一批次的 SDK 和工具包，准备支持 C++23 模块的 MSVC x64、Windows SDK（含 C++/WinRT）、CMake 4.2 或更高版本和 Ninja。以下命令会在工具包旁创建工程，请选择新目录。
+
+```powershell
+$sdk = (Resolve-Path ../aurora-ui-0.8.0-win64).Path
+$project = Join-Path (Split-Path $PWD -Parent) '设备管理应用'
+./aurora.ps1 doctor -Sdk $sdk
+./aurora.ps1 new -Template device-manager -Sdk $sdk -Project $project
+./aurora.ps1 build -Project $project
+./bin/designer_editor.exe --form "$project/forms/main.aurora.ui" --schema-dir "$project/out/Release/schema"
+./aurora.ps1 run -Project $project -SelfTest
+./aurora.ps1 run -Project $project
+./aurora.ps1 publish -Project $project
+```
+
+项目自带 DeviceControls。也可以按工具包 README 打包一个可信的独立控件库，用 `./aurora.ps1 add-controls -Project $project -Package $zip` 切换，重建后生效。将 `dist/DeviceManager-win64.zip` 完整解压并启动 `DeviceManager.exe`。部署时保留 resources 和可分发运行库。无需 SDK 或工具包。
+
+## 日常操作
+
+- 选择树中的分组查看下属设备，选中具体设备会清空筛选并定位表格行。双击设备或按 F2 编辑。筛选隐藏当前设备后编辑和删除禁用。
+- Ctrl+G 新建分组。选中分组后用 Group 菜单修改名称、选择父组或删除空组。Ctrl+N 新建设备。Apply 保存并继续编辑，Esc 丢弃上一次提交之后的改动。Delete 需要确认。
+- 在 Simulated load 页查看模拟负载，按 F5 刷新。Ctrl+P 设置模拟周期和告警阈值。View 菜单可重置布局。
+- 运行数据默认位于 `%LOCALAPPDATA%/AuroraDeviceManager`，可用 `AURORA_SETTINGS_DIR` 指向其他目录。devices.json 保存设备及分组，settings.json 保存设置，layout.json 保存布局。修改成功前保留现有数据。后续覆盖时生成单份 .bak，异常时先关闭程序并备份故障文件，再将已核验的 .bak 复制回原文件名。
+- 将 `AURORA_SETTINGS_DIR` 设为新的目录，使用 `DeviceManager.exe --import <旧版 devices.txt>` 导入 P33/P34 设备记录。已有目录数据时拒绝覆盖。`--inspect` 输出名称。`--rules-test` 单独验证业务规则。`--self-test` 使用内存数据。`--save-test` 仅能在指定的空目录运行，会写入演练数据。
+
+## 定制
+
+在 forms 下修改五份表单，保留业务控件名称和命令。表格的前六个字段由 models/directory.hpp 解释，允许按键调序，另支持追加 notes 字段。库的 endpointeditor.aurora.ui 在控件库的 forms 下。修改后重新构建。业务规则见 domain，读写见 storage，弹窗和主界面见 windows。编辑器的 .preview 文件只为设计提供示例字段。

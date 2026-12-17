@@ -5,7 +5,9 @@ auto click = [](aurora::Window& w, aurora::Widget& item) {
     w.dispatchMousePress(p);
     w.dispatchMouseRelease(p);
 };
-for (auto name : {"type", "devices", "menu", "tools"}) {
+std::vector<std::string> controlsToTest{"type","devices","menu","tools"};
+if (canvas.findByName("navigation")) controlsToTest.push_back("navigation");
+for (auto& name : controlsToTest) {
     auto path = std::ranges::find_if(outline_paths,
                                      [&](auto& entry) { return designer.nodeAt(entry)->attribute("name") == name; });
     if (path == outline_paths.end()) return 71;

@@ -219,7 +219,98 @@ void TreeView::clearDrag() {
     dragging_ = false;
 }
 
+namespace {
+bool belongs(TreeNode& node, TreeNode& parent) {
+    for (auto* p = &node; p; p = p->parent()) if (p == &parent) return true;
+    return false;
+}
+}
+
+TreeNode* TreeView::findNode(std::string_view key) const {
+    if (key.empty()) return nullptr;
+    auto visit = [&](auto&& self, TreeNode& n) -> TreeNode* {
+        if (n.key_ == key) return &n;
+        for (auto& child : n.owned_children_)
+            if (auto* found = self(self, *child)) return found;
+        return nullptr;
+    };
+    return visit(visit, *root_);
+}
+
+bool TreeView::selectKey(std::string_view key) {
+    auto* node = findNode(key);
+    if (!node) return false;
+    for (auto* p=node->parent(); p; p=p->parent()) p->setExpanded(true);
+    const auto& rows = visibleRows();
+    if (std::ranges::find(rows, node, &VisibleRow::node) == rows.end()) return false;
+    if (current_node_ == node) { scrollToCurrent(); update(); }
+    else setCurrentNode(node);
+    return true;
+}
+
+TreeNode* TreeView::insertNode(TreeNode& parent, std::string key, std::string text) {
+    if (key.empty() || !belongs(parent, *root_) || findNode(key)) return nullptr;
+    auto& node = parent.addChild(std::move(text));
+    node.key_ = std::move(key);
+    update();
+    return &node;
+}
+
+bool TreeView::removeNode(TreeNode& node) {
+    if (!node.parent_ || !belongs(node,*root_)) return false;
+    const bool lost = current_node_ && belongs(*current_node_, node);
+    if (lost) current_node_ = nullptr;
+    if (edit_node_ && belongs(*edit_node_,node)) cancelEdit();
+    clearDrag();
+    auto& parent = *node.parent_;
+    auto pos = std::ranges::find(parent.owned_children_, &node, [](const auto& child){ return child.get(); });
+    parent.owned_children_.erase(pos);
+    parent.changed();
+    refresh();
+    if (lost) currentChanged.emit(nullptr);
+    return true;
+}
+
+Status TreeView::replaceNodes(std::vector<TreeItem> items) {
+    std::map<std::string, bool> expanded;
+    auto remember = [&](auto&& self, const TreeNode& n) -> void {
+        if (!n.key_.empty()) expanded[n.key_] = n.isExpanded();
+        for (auto& child : n.owned_children_) self(self, *child);
+    };
+    remember(remember, *root_);
+    std::set<std::string> seen;
+    TreeNode candidate;
+    auto build = [&](auto&& self, TreeNode& parent, std::vector<TreeItem>& batch, int depth) -> bool {
+        if (depth > 128 && !batch.empty()) return false;
+        for (auto& item : batch) {
+            if (item.key.empty() || !seen.insert(item.key).second) return false;
+            auto previous = expanded.find(item.key);
+            auto& node = parent.addChild(std::move(item.text),
+                previous == expanded.end() ? item.expanded : previous->second);
+            node.key_ = std::move(item.key);
+            if (!self(self, node, item.children, depth+1)) return false;
+        }
+        return true;
+    };
+    if (!build(build,candidate,items,1))
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument,"Invalid tree depth or empty/duplicate key"));
+    const bool had = current_node_ && current_node_ != root_.get();
+    std::string selected = had ? current_node_->key_ : "";
+    clearDrag();
+    cancelEdit();
+    if (had) current_node_ = nullptr;
+    root_->owned_children_.swap(candidate.owned_children_);
+    for (auto& child : root_->owned_children_) child->parent_ = root_.get();
+    root_->changed();
+    refresh();
+    if (had && !selectKey(selected)) currentChanged.emit(nullptr);
+    return {};
+}
+
+void TreeView::clearNodes() { (void)replaceNodes({}); }
+
 bool TreeView::moveNode(TreeNode& node, TreeNode& new_parent) {
+    if (!belongs(node, *root_) || !belongs(new_parent, *root_)) return false;
     if (&node == root_.get() || node.parent_ == nullptr || &node == &new_parent) {
         return false;
     }
@@ -304,8 +395,9 @@ void TreeView::mouseDoubleClickEvent(MouseEvent& event) {
     if (index >= 0 && index < static_cast<int>(rows.size())) {
         TreeNode* node = rows[static_cast<std::size_t>(index)].node;
         setCurrentNode(node);
-        if (editable_) {
-            beginEdit(node);
+        if (node == current_node_) {
+            if (editable_) beginEdit(node);
+            else activated.emit(node);
         }
         event.accept();
     }
@@ -464,7 +556,7 @@ void TreeView::mousePressEvent(MouseEvent& event) {
     }
     setFocus();
     setCurrentNode(node);
-    if (drag_enabled_ && node != root_.get()) {
+    if (drag_enabled_ && node == current_node_ && node != root_.get()) {
         drag_node_ = node;
         drag_start_ = event.position();
         dragging_ = false;
@@ -530,6 +622,10 @@ void TreeView::keyPressEvent(KeyEvent& event) {
                     setCurrentNode(rows[index + 1].node);
                 }
             }
+            event.accept();
+            return;
+        case Key::Enter:
+            if (current_node_) activated.emit(current_node_);
             event.accept();
             return;
         case Key::Space:

@@ -62,12 +62,26 @@ void DockContainer::arrangeDocks() {
         }
         return area;
     };
+    Size center{};
+    for (const auto& pane : entries_) {
+        if (pane.side == DockSide::Fill) {
+            const auto size = pane.widget->minimumSize();
+            center.width = std::max(center.width,size.width);
+            center.height = std::max(center.height,size.height);
+        }
+    }
     for (auto& pane : entries_) {
         if (pane.side == DockSide::Fill) continue;
         if (pane.mode == DockMode::AutoHide) {
             pane.tab->setGeometry(edge(remaining, pane.side, 30));
         } else if (pane.mode == DockMode::Docked) {
-            pane.widget->setGeometry(edge(remaining, pane.side, pane.extent));
+            const bool horizontal = pane.side==DockSide::Left || pane.side==DockSide::Right;
+            const auto minimum=pane.widget->minimumSize();
+            float available = horizontal ? remaining.width-center.width : remaining.height-center.height;
+            float extent = std::max(pane.extent,horizontal ? minimum.width : minimum.height);
+            if ((horizontal ? center.width : center.height)>0)
+                extent=std::min(extent,std::max(0.f,available-kGap));
+            pane.widget->setGeometry(edge(remaining, pane.side, extent));
         }
     }
     for (auto& pane : entries_) {

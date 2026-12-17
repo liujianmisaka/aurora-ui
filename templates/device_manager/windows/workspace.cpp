@@ -1,0 +1,272 @@
+import std;
+import aurora.core;
+import aurora.ui;
+import device.app;
+#include "workspace.hpp"
+namespace manager {
+namespace {
+struct Guard {
+    bool& flag;
+    explicit Guard(bool& f) : flag(f) { flag = true; }
+    ~Guard() { flag = false; }
+};
+} // namespace
+Workspace::Workspace(Store storage, bool ephemeral)
+    : store(std::move(storage)), transient(ephemeral), catalog(transient ? demo() : store.load()),
+      prefs(transient ? Settings{} : store.preferences()),
+      window({.title = "Aurora Device Manager", .size = {1120, 740}, .minimumSize = {1000, 660}}) {
+    auto dir = device::appDirectory() / "resources";
+    device::registerLibrary(registry, dir).value();
+    for (auto name : {"main", "device", "settings", "group", "about"}) {
+        auto loaded = ui::UiResource::load(dir / (string(name) + ".aurora.ui"));
+        if (!loaded)
+            throw std::runtime_error(string(name) + ": " + loaded.error().message);
+        forms.emplace(name, std::move(*loaded));
+    }
+    fields = std::make_shared<ui::UiBindingContext>(Row{{"summary", ""},
+                                                        {"message", "Simulation only"},
+                                                        {"search", ""},
+                                                        {"type", "all"},
+                                                        {"stateFilter", "all"},
+                                                        {"state", "offline"},
+                                                        {"load", "0"},
+                                                        {"history", ""},
+                                                        {"headline", ""},
+                                                        {"endpoint", ""},
+                                                        {"notes", ""},
+                                                        {"location", ""},
+                                                        {"sample", ""}});
+    router->setApplication(commands);
+    auto& root = forms.at("main").root();
+    window.setTitle(root.attribute("title"));
+    auto content = registry.buildLive(root, fields, router);
+    if (!content)
+        throw std::runtime_error(content.error().message);
+    window.setContent(std::move(*content));
+    window.setCommandRouter(router);
+    auto keys = columns;
+    if (table().columnSpecs().size() == 7) {
+        keys.push_back("notes");
+        model->withNotes = true;
+    }
+    auto mapped = table().setMappedModel(model, keys);
+    if (!mapped)
+        throw std::runtime_error(mapped.error().message);
+    nav().root().setText("All devices");
+    nav().root().setExpanded(true);
+    nav().setMinimumSize({174, 100});
+    table().setMinimumSize({700, 162});
+    get<ui::DockContainer>("right").setMinimumSize({704, 430});
+    get<ui::TabView>("details").setMinimumSize({690, 204});
+    get<ui::Panel>("filters").setMinimumSize({690, 60});
+    get<ui::TreeView>("navigation").setRowHeight(31);
+    connect();
+    refresh(true);
+    if (!transient && prefs.restore && fs::exists(store.folder / "layout.json"))
+        restore();
+    window.beforeClose = [this] {
+        clock.stop();
+        saveLayout();
+    };
+}
+void Workspace::show() {
+    window.show();
+    configureTimer();
+}
+void Workspace::message(const string& text) {
+    set("message", text);
+    history = text + "\n" + history;
+    if (history.size() > 4096) {
+        auto end = history.rfind('\n', 4096);
+        history.resize(end == string::npos ? 0 : end);
+    }
+    set("history", history);
+    if (!transient)
+        store.log(text);
+}
+void Workspace::details() {
+    const auto* d = catalog.device(selected);
+    set("headline", d ? d->name + "   /   " + d->type : "Select a device to see details");
+    set("endpoint", d ? d->protocol + "     " + d->address + " : " + d->port : "");
+    set("notes", d ? d->notes : "");
+    set("location", d ? (d->group.empty() ? "Ungrouped" : catalog.path(d->group)) : "");
+    get<device::StatusIndicator>("indicator").setVisible(d != nullptr);
+    set("state", d ? state(*d, tick, prefs.threshold) : "offline");
+    set("load", d ? std::to_string(load(*d, tick)) : "0");
+    set("sample",
+        d ? "Simulated load   /   alarm at " + std::to_string(prefs.threshold) + "%" : "Select a device");
+    int online = 0, alarm = 0;
+    for (auto& v : catalog.devices) {
+        auto status = state(v, tick, prefs.threshold);
+        online += status == "online";
+        alarm += status == "alarm";
+    }
+    set("summary", std::format("{} shown / {} total     |     {} online     {} alarms     |     SIMULATION",
+                               model->rowCount(), catalog.devices.size(), online, alarm));
+    commands->invalidate();
+}
+void Workspace::refresh(bool rebuild) {
+    if (syncing)
+        return;
+    Guard guard(syncing);
+    if (rebuild)
+        nav().replaceNodes(hierarchy(catalog)).value();
+    model->filter(catalog, group, *fields, tick, prefs.threshold);
+    int row = selected.empty() ? -1 : model->rowForKey(selected);
+    if (row < 0)
+        selected.clear();
+    table().setCurrentRow(row);
+    if (!selected.empty())
+        nav().selectKey("d:" + selected);
+    else if (!group.empty())
+        nav().selectKey("g:" + group);
+    else
+        nav().setCurrentNode(&nav().root());
+    details();
+}
+void Workspace::resetFilters() {
+    Guard guard(syncing);
+    set("type", "all");
+    set("search", "");
+    set("stateFilter", "all");
+}
+void Workspace::commit(Catalog next, string focus, string scope) {
+    next.validate();
+    if (!transient)
+        store.save(next);
+    catalog = std::move(next);
+    selected = std::move(focus);
+    group = std::move(scope);
+    if (!selected.empty())
+        resetFilters();
+    refresh(true);
+    message("Saved");
+}
+void Workspace::configureTimer() {
+    clock.stop();
+    if (prefs.automatic)
+        clock.start(std::chrono::seconds(prefs.seconds));
+}
+void Workspace::connect() {
+    auto action = [this](
+                      string id, std::function<void()> run, std::function<bool()> enabled = [] { return true; }) {
+        commands->add(
+            id,
+            [this, run] {
+                try {
+                    run();
+                    return true;
+                } catch (const std::exception& e) {
+                    message(e.what());
+                    return false;
+                }
+            },
+            enabled);
+    };
+    auto device = [this] { return catalog.device(selected) != nullptr; };
+    auto folder = [this] { return selected.empty() && catalog.group(group) != nullptr; };
+    action("filter", [this] { refresh(); });
+    action("clear", [this] {
+        resetFilters();
+        refresh();
+    });
+    action("navigate", [this] {
+        if (syncing)
+            return;
+        auto* node = nav().currentNode();
+        auto key = node ? node->key() : "";
+        selected.clear();
+        group.clear();
+        if (key.starts_with("d:")) {
+            selected = key.substr(2);
+            group = catalog.device(selected)->group;
+            resetFilters();
+        } else if (key.starts_with("g:"))
+            group = key.substr(2);
+        refresh();
+    });
+    action("selection", [this] {
+        if (syncing)
+            return;
+        selected = model->rowKey(table().currentRow()).value_or("");
+        Guard guard(syncing);
+        if (!selected.empty())
+            nav().selectKey("d:" + selected);
+        else if (!group.empty())
+            nav().selectKey("g:" + group);
+        else
+            nav().setCurrentNode(&nav().root());
+        details();
+    });
+    action("activate", [this] {
+        if (!selected.empty())
+            dialog("device", false);
+    });
+    action("device.new", [this] { dialog("device", true); });
+    action("device.edit", [this] { dialog("device", false); }, device);
+    action("device.delete", [this] { remove(false); }, device);
+    action("group.new", [this] { dialog("group", true); });
+    action("group.edit", [this] { dialog("group", false); }, folder);
+    action("group.delete", [this] { remove(true); }, folder);
+    action("settings", [this] { dialog("settings", false); });
+    action("about", [this] { dialog("about", false); });
+    action("refresh", [this] {
+        ++tick;
+        refresh();
+    });
+    action("resetLayout", [this] {
+        window.setSize({1120, 740});
+        get<ui::DockContainer>("workspace").placeDock("navigation", ui::DockSide::Left, 236);
+        get<ui::DockContainer>("right").placeDock("details", ui::DockSide::Bottom, 212);
+        window.centerOnScreen();
+    });
+    clock.timeout.connect([this] { router->execute("refresh"); });
+}
+void Workspace::restore() {
+    try {
+        auto l = store.layout();
+        int width = number(l.left, 174, 1200), height = number(l.bottom, 204, 1200);
+        require(l.w >= 1000 && l.w <= 16384 && l.h >= 660 && l.h <= 16384, "Invalid window size");
+        window.setSize({float(l.w), float(l.h)});
+        window.setPosition({float(l.x), float(l.y)});
+        window.ensureOnScreen();
+        get<ui::DockContainer>("workspace").placeDock("navigation", ui::DockSide::Left, float(width));
+        get<ui::DockContainer>("right").placeDock("details", ui::DockSide::Bottom, float(height));
+    } catch (...) {
+        message("Layout invalid. Using defaults.");
+    }
+}
+void Workspace::saveLayout() {
+    if (!prefs.restore || transient)
+        return;
+    auto size = window.size();
+    auto p = window.position();
+    if (size.width < 1000 || size.height < 660)
+        return;
+    try {
+        store.save(Layout{int(p.x), int(p.y), int(size.width), int(size.height),
+                          std::to_string(int(nav().geometry().width)),
+                          std::to_string(int(get<ui::TabView>("details").geometry().height))});
+    } catch (...) {
+        store.log("Layout save failed");
+    }
+}
+void Workspace::remove(bool folder) {
+    auto next = catalog;
+    auto id = selected;
+    auto scope = group;
+    string name;
+    if (folder) {
+        auto* g = catalog.group(group);
+        name = g->name;
+        scope = g->parent;
+        next.eraseGroup(group);
+    } else {
+        name = catalog.device(id)->name;
+        next.eraseDevice(id);
+    }
+    if (ui::MessageDialog::show(&window, "Confirm deletion", "Delete " + name + "?",
+                                ui::MessageBoxButtons::OkCancel) == ui::DialogResult::Accepted)
+        commit(std::move(next), "", scope);
+}
+} // namespace manager

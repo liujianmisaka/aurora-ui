@@ -28,6 +28,7 @@ bool editCollection(aurora::Window& owner, std::string key, aurora::UiRows& rows
                 if (index >= 0) box.setText(ids->currentText());
             });
         }
+        if (names[i] == "Path") box.setPlaceholder("Workshop/PLC");
         if (names[i] == "Align") box.setPlaceholder("left / center / right");
         if (names[i] == "Label") box.setPlaceholder("Text or - for separator");
         if (names[i] == "Shortcut") box.setPlaceholder("Ctrl+S / F2 / Delete");
@@ -52,7 +53,7 @@ bool editCollection(aurora::Window& owner, std::string key, aurora::UiRows& rows
         syncing = true;
         list.clearItems();
         for (auto& row : rows)
-            list.addItem(row[0] + "   " + row[1]);
+            list.addItem(row.size()==1 ? row[0] : row[0] + "   " + row[1]);
         list.setCurrentIndex(index);
         select(index);
         syncing = false;

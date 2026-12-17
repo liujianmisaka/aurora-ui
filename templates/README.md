@@ -97,3 +97,7 @@ $library = Join-Path (Split-Path $PWD -Parent) '我的应用/设备控件'
 ```
 
 `desktop`、`devices` 和 `monitor` 已接入 DeviceControls。添加同名新版本再构建即可升级，移除后重建会使用项目自带的源码。控件 ZIP 包含源码、描述、表单和 CMake 脚本。只使用可信来源并核验摘要。预览会执行同一用户权限下的程序，省略 `--preview-host` 可只使用静态描述。工具箱中的 Render 显示快照，Live preview 打开交互窗口。
+
+## 完整设备管理应用
+
+用 `./aurora.ps1 new -Template device-manager -Sdk $prefix -Project $project` 创建新工程。选择一个新的空目录。使用 `build`、`run` 和 `publish` 构建、操作及生成 DeviceManager-win64.zip。设备树、表格、分组、设置和模拟读数共用独立的 DeviceControls。参见工具包内的 `templates/device_manager/README.md` 或生成工程根目录的操作说明。模拟模式无需接入实际设备。

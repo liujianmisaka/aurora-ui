@@ -1,0 +1,6 @@
+panel name=groupForm title="Group details" dialog=true width=460 height=166 minWidth=490 minHeight=280 acceptText=Save cancelText=Cancel
+  label text=Name x=10 y=8 width=104 height=32
+  textbox name=editor x=116 y=8 width=324 height=32 required=true maxLength=64 text=@{name} tabIndex=1
+  label text=Parent x=10 y=54 width=104 height=32
+  combobox name=parent x=116 y=54 width=324 height=32 choices="root;Top level" tabIndex=2
+  label name=feedback text=${error} x=10 y=104 width=440 height=48

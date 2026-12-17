@@ -277,6 +277,8 @@ Result<std::vector<int>> UiDesigner::reparent(std::span<const int> path, std::sp
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "choose a separate container"));
     auto old = path.first(path.size() - 1);
     if (std::ranges::equal(old, parent)) return std::vector<int>(path.begin(), path.end());
+    if (dest->type=="scrollview" && !dest->children.empty())
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "scrollview expects one child"));
     UiNode copy = *source;
     if (dest->attribute("layout","absolute") == "absolute") {
         const auto offset = [&](std::span<const int> indices, auto get) {
@@ -316,6 +318,8 @@ Status UiDesigner::duplicateNode(std::span<const int> path) {
     if (parent == nullptr) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer parent not found"));
     }
+    if (parent->type=="scrollview")
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "scrollview expects one child"));
     const int index = path.back();
     parent->children.insert(parent->children.begin() + index + 1, std::move(copy));
     record();
@@ -356,6 +360,8 @@ Status UiDesigner::addChild(std::span<const int> parent_path, UiNode child) {
         return std::unexpected(Error::make(ErrorCode::NotFound, "designer parent not found"));
     }
     UiNode* parent = nodeAt(parent_path);
+    if (parent->type=="scrollview" && !parent->children.empty())
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "scrollview expects one child"));
     if (registry().describe(parent->type) && !registry().isContainer(parent->type))
         return std::unexpected(Error::make(ErrorCode::InvalidArgument, "control does not accept children"));
     avoidNameCollisions(resource_.root_, child);

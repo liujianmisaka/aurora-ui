@@ -1,0 +1,22 @@
+{
+  "target": "DeviceManager",
+  "assets": [
+    "resources/main.aurora.ui",
+    "resources/device.aurora.ui",
+    "resources/group.aurora.ui",
+    "resources/settings.aurora.ui",
+    "resources/about.aurora.ui",
+    "resources/endpointeditor.aurora.ui"
+  ],
+  "dlls": [],
+  "smokeArgs": [
+    "--self-test"
+  ],
+  "saveArgs": [
+    "--save-test"
+  ],
+  "restartArgs": [
+    "--inspect"
+  ],
+  "expectedAfterSave": "P35-Verified"
+}

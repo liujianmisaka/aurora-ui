@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory,Position=0)][ValidateSet('doctor','new','build','run','publish','pack','add-controls','remove-controls')][string]$Action,
-    [string]$Project, [string]$Sdk, [ValidateSet('desktop','devices','controls','monitor')][string]$Template='desktop',
+    [string]$Project, [string]$Sdk, [ValidateSet('desktop','devices','controls','monitor','device-manager')][string]$Template='desktop',
     [ValidateSet('Debug','Release')][string]$Config='Release',
     [string]$Package, [switch]$SelfTest
 )
@@ -85,7 +85,7 @@ if ($Action -eq 'new') {
         throw "Refusing to overwrite $Project. Choose an empty directory."
     }
     [IO.Directory]::CreateDirectory($Project) | Out-Null
-    $source = if ($Template -eq "desktop") { "settings" } else { $Template }
+    $source = if ($Template -eq "desktop") { "settings" } elseif ($Template -eq "device-manager") { "device_manager" } else { $Template }
     Get-ChildItem -Force -LiteralPath "$kit/templates/$source" | Copy-Item -Recurse -Destination $Project
     if ($Template -ne 'controls') {
         Copy-Item -Recurse -LiteralPath "$kit/templates/controls","$kit/templates/support" -Destination $Project

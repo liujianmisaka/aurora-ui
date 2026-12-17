@@ -145,7 +145,7 @@ collection.clicked.connect([&] {
     auto* node = designer.nodeAt(path);
     if (!node) return;
     std::string key = node->type == "tableview" ? "columnsSpec" : node->type == "menubar" ? "menus" :
-                      node->type == "toolbar" ? "actions" : "choices";
+                      node->type == "toolbar" ? "actions" : node->type=="treeview" ? "nodes" : "choices";
     auto rows = aurora::parseUiRows(key,node->attribute(key));
     if (!rows) {status.setText(rows.error().message); return;}
     const auto legacy = node->attribute("items");
@@ -177,7 +177,17 @@ collection.clicked.connect([&] {
                 }
                 if (auto ok=draft.setAttribute(path,"sampleRows",aurora::serializeUiRows(*samples)); !ok) return ok;
             }
-            if (auto ok=draft.setAttribute(path,key,aurora::serializeUiRows(next)); !ok) return ok;
+            auto encoded=aurora::serializeUiRows(next);
+            if(key=="nodes") {
+                encoded.clear();
+                for(const auto& row:next) {
+                    if(row[0].empty() || row[0].contains('|'))
+                        return std::unexpected(aurora::Error::make(aurora::ErrorCode::InvalidArgument,"Enter one Parent/Child path per row"));
+                    if(!encoded.empty()) encoded+='|';
+                    encoded+=row[0];
+                }
+            }
+            if (auto ok=draft.setAttribute(path,key,encoded); !ok) return ok;
             return aurora::validateForm(draft.resource().root());
         };
         canvas.edit(path,[&](auto& draft){result=change(draft); return result;});

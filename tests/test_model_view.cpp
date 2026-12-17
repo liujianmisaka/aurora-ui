@@ -1003,3 +1003,54 @@ TEST_CASE("model_view.p19.manual_refresh_preserves_shared_row") {
     CHECK_EQ(second.currentRow(), 0);
     CHECK_EQ(first.selectionModel()->currentRow(), 0);
 }
+
+TEST_CASE("tree_view.p35_keyed_refresh_and_removal") {
+    aurora::TreeView tree;
+    tree.root().setExpanded(true);
+    REQUIRE(tree.replaceNodes({{"a","Area",{{"d","Same"}}},{"b","Area",{{"e","Same"}}}}));
+    CHECK(tree.selectKey("d"));
+    CHECK(tree.findNode("a")->isExpanded());
+    CHECK(!tree.replaceNodes({{"a","X"},{"a","Y"}}));
+    CHECK(tree.currentNode()==tree.findNode("d"));
+    REQUIRE(tree.replaceNodes({{"a","Area",{{"d","Renamed"}}},{"b","Area"}}));
+    CHECK(tree.currentNode()->text()=="Renamed");
+    CHECK(tree.findNode("a")->isExpanded());
+    CHECK(!tree.moveNode(*tree.findNode("a"),*tree.currentNode()));
+    CHECK(tree.moveNode(*tree.currentNode(),*tree.findNode("b")));
+    CHECK(!tree.insertNode(tree.root(),"d","duplicate"));
+    CHECK(tree.insertNode(tree.root(),"z","extra"));
+    int lost=0;
+    tree.currentChanged.connect([&](auto* item){if(!item) ++lost;});
+    tree.setEditable(true);
+    tree.beginEdit(tree.findNode("d"));
+    CHECK(tree.removeNode(*tree.findNode("b")));
+    tree.commitEdit();
+    CHECK(!tree.currentNode());
+    CHECK(!tree.findNode("d"));
+    CHECK(lost==1);
+    tree.clearNodes();
+    CHECK(tree.root().children().empty());
+    CHECK(!tree.selectKey("z"));
+}
+
+TEST_CASE("tree_view.p35_dock_and_paths") {
+    aurora::UiRegistry r;
+    CHECK(!r.validateAttribute("panel","dockSize","0"));
+    CHECK(!r.validateAttribute("panel","dockSize","1201"));
+    CHECK(r.validateAttribute("panel","dockSize","160"));
+    CHECK(r.isContainer("dockcontainer"));
+    CHECK(r.isContainer("tabview"));
+    CHECK(aurora::parseUiRows("nodes","Line/PLC|Line/HMI")->size()==2);
+    CHECK(!aurora::parseUiRows("nodes","Line//PLC"));
+    auto form=aurora::UiResource::parse("dockcontainer width=800 height=450\n  treeview name=nav dock=left dockSize=210 nodes=A/B\n  panel name=body dock=fill");
+    REQUIRE(form);
+    auto view=r.build(form->root());
+    REQUIRE(view);
+    auto& dock=dynamic_cast<aurora::DockContainer&>(**view);
+    REQUIRE(dock.dockWidget("nav"));
+    CHECK(dock.dockWidget("nav")->geometry().width==210);
+    auto saved=dock.saveLayout();
+    CHECK(dock.placeDock("nav",aurora::DockSide::Left,400));
+    CHECK(dock.restoreLayout(saved));
+    CHECK(dock.dockWidget("nav")->geometry().width==210);
+}

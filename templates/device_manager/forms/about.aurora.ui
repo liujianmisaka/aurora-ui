@@ -1,0 +1,4 @@
+panel name=about title="About" dialog=true width=426 height=146 minWidth=452 minHeight=260 acceptText=OK cancelText=Close
+  label text="Aurora Device Manager    1.0.0" x=16 y=14 width=390 height=32
+  label text="Aurora UI 0.8.0    /    Windows x64" x=16 y=54 width=390 height=32
+  label text="Local catalog with simulated telemetry" x=16 y=94 width=390 height=32

@@ -1,0 +1,10 @@
+panel name=preferences title="Preferences" dialog=true width=460 height=324 minWidth=490 minHeight=440 acceptText=OK applyText=Apply cancelText=Cancel
+  checkbox name=automatic x=14 y=8 width=390 height=32 text="Refresh simulated readings" checked=@{auto} tabIndex=1
+  label text="Interval (1–300 s)" x=16 y=54 width=196 height=32
+  textbox name=seconds x=220 y=54 width=184 height=32 text=@{seconds} required=true maxLength=3 tabIndex=2
+  label text="Alarm threshold (%)" x=16 y=100 width=196 height=32
+  textbox name=threshold x=220 y=100 width=184 height=32 text=@{threshold} required=true maxLength=3 tabIndex=3
+  gauge name=thresholdGauge percent=${display} x=16 y=144 width=390 height=30
+  checkbox name=restore text="Restore window and pane sizes" x=14 y=190 width=410 height=32 checked=@{restore} tabIndex=4
+  button text="Use defaults" x=16 y=236 width=150 height=32 onClick=defaults
+  label text=${error} x=16 y=278 width=436 height=38

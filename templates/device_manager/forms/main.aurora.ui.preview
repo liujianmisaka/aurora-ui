@@ -1,0 +1,13 @@
+type=all
+stateFilter=all
+summary=4 devices
+message=Simulation
+search=
+headline=PLC-001
+endpoint=192.168.1.10 : 502
+notes=Primary controller
+location=Assembly / Line 1
+load=68
+state=online
+history=Ready
+sample=Simulated load

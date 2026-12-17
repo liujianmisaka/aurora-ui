@@ -6,6 +6,7 @@ namespace aurora {
 Date parseUiDate(std::string_view text);
 
 std::vector<std::string> uiCollectionFields(std::string_view property) {
+    if (property == "nodes") return {"Path"};
     if (property == "choices") return {"Value", "Label"};
     if (property == "columnsSpec") return {"Field", "Title", "Width", "Align", "Editable", "Sortable"};
     if (property == "menus") return {"Menu", "Label", "Command", "Shortcut"};
@@ -42,6 +43,15 @@ Result<UiRows> parseUiRows(std::string_view property, std::string_view text) {
     if (fields.empty() && property != "sampleRows") return invalid("unknown collection");
     UiRows rows;
     if (text.empty()) return rows;
+    if (property == "nodes") {
+        for (auto part : text | std::views::split('|')) {
+            std::string path(part.begin(),part.end());
+            if (path.empty() || path.front()=='/' || path.back()=='/' || path.contains("//"))
+                return invalid("expected Parent/Child paths");
+            rows.push_back({path});
+        }
+        return rows;
+    }
     rows.push_back({""});
     for (size_t i = 0; i < text.size(); ++i) {
         const char ch = text[i];
@@ -131,6 +141,11 @@ Status inspectForm(const UiNode& node, std::map<Chord, std::string>& shortcuts) 
                 return fail(err.what());
             }
         }
+    }
+    if (auto n = number("dockSize"); n && (*n < 40 || *n > 1200))
+        return fail("dockSize requires 40 to 1200");
+    if (node.type == "treeview" && check("nodes")) {
+        if (auto nodes=parseUiRows("nodes",node.attribute("nodes")); !nodes) return fail(nodes.error().message);
     }
     if (node.type == "tabview") {
         if (auto index = number("current"); index && *index >= node.children.size())

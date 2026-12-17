@@ -10,7 +10,7 @@ const UiControlInfo* UiRegistry::describe(std::string_view type) const {
 
 bool UiRegistry::isContainer(std::string_view type) const {
     const auto* info = describe(type);
-    return info ? info->role == UiControlRole::Container : (type == "panel" || type == "groupbox");
+    return info ? info->role == UiControlRole::Container : (type == "panel" || type == "groupbox" || type == "dockcontainer" || type == "tabview" || type == "scrollview");
 }
 
 Status UiRegistry::registerControls(std::vector<Control> controls) {

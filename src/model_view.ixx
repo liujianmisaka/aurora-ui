@@ -339,6 +339,12 @@ private:
 
 
 
+struct TreeItem {
+    std::string key, text;
+    std::vector<TreeItem> children;
+    bool expanded = false;
+};
+
 class TreeNode {
 
 public:
@@ -346,6 +352,7 @@ public:
     explicit TreeNode(std::string text = {}, bool expanded = false);
 
     ~TreeNode();
+    [[nodiscard]] const std::string& key() const noexcept { return key_; }
 
     TreeNode(const TreeNode&) = delete;
 
@@ -376,6 +383,7 @@ public:
 private:
 
     friend class TreeView;
+    std::string key_;
     void changed();
     ChildLoader loader_;
     std::string load_error_;
@@ -412,6 +420,15 @@ public:
 
 
     [[nodiscard]] TreeNode& root();
+    // A successful replacement invalidates old node pointers. Retain keys across updates.
+    Status replaceNodes(std::vector<TreeItem> items);
+    TreeNode* findNode(std::string_view key) const;
+    TreeNode* insertNode(TreeNode& parent, std::string key, std::string text);
+    bool removeNode(TreeNode& node);
+    bool moveNode(TreeNode& node, TreeNode& new_parent);
+    void clearNodes();
+    bool selectKey(std::string_view key);
+    Signal<void(TreeNode*)> activated;
 
     [[nodiscard]] const TreeNode& root() const;
 
@@ -508,7 +525,7 @@ private:
 
     void finishEditing(bool commit);
 
-    bool moveNode(TreeNode& node, TreeNode& new_parent);
+
 
     void clearDrag();
 

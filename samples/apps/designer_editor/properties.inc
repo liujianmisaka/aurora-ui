@@ -89,7 +89,7 @@ auto selectProperty = [&] {
         }
     }
     const auto label = n->type=="tableview" ? "Columns" : n->type=="menubar" ? "Menus" :
-        n->type=="toolbar" ? "Actions" : n->type=="combobox" || n->type=="listbox" ? "Options" : "";
+        n->type=="treeview" ? "Nodes" : n->type=="toolbar" ? "Actions" : n->type=="combobox" || n->type=="listbox" ? "Options" : "";
     collection.setEnabled(canvas.isRunMode() || *label);
     collection.setText(canvas.isRunMode() ? "Data..." : *label ? label : "Items...");
     suggestions.setCurrentIndex(0);
