@@ -4,6 +4,12 @@
 
 - SDK 版本请求迁移到 0.8.0。保留 SameMinorVersion、C ABI v2、插件描述符 ABI 1。请在干净目录重编译 C++ 消费者。
 
+### P36
+
+- 设计器增加 Project 与 Arrange。支持工程和最近目录、SDK 与配置选择、资源树、创建表单、导入图片、重命名和移除。支持共享属性批改、等间距、同尺寸、焦点顺序和跨表单命令引用。构建、自测、运行和发布复用 CLI，可查看日志、定位表单错误和取消任务。
+- 应用模板以 `aurora.resources` 管理新增表单与图片。设备管理器新增 Ctrl+B 批量告警阈值预览，不写回设置。旧项目继续按原规则构建，见[工程指南](docs/107-P36-设计器工程与交付指南.md)。
+- 继续使用 0.8.0 版本。本轮没有修改框架公开 C++ 接口。请配套使用 SDK 和工具 ZIP。新模板依赖同批次 CLI 对资源清单的处理。
+
 ### P35
 
 - 新增 [device-manager 工程](templates/device_manager/README.md)，集成分组与设备目录、树表联动、对话框、模拟读数、JSON 持久化和旧数据导入。使用 `aurora.ps1 new -Template device-manager` 创建。保留原 devices 模板。
