@@ -18,7 +18,7 @@ struct Settings {
 };
 struct Layout {
     int x = 0, y = 0, w = 1120, h = 740;
-    string left, bottom;
+    string left, bottom, columns;
 };
 inline void require(bool ok, const string& why) {
     if (!ok)

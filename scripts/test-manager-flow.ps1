@@ -94,6 +94,8 @@ try {
             throw 'Batch save lost device override or changed an unrelated device'
         }
         Write-Host 'PASS persisted device override and inherited defaults'
+        $layout = Get-Content "$work/profile/layout.json" -Raw | ConvertFrom-Json
+        if (!$layout.columns -or $layout.columns -notmatch 'threshold') { throw 'Missing saved threshold column' }
         Write-Host 'PASS portable restart, draft, backup, layout and write failure'
         'invalid' | Set-Content "$work/profile/layout.json"
         & $exe --verify-restart

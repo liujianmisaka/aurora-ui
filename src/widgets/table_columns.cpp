@@ -5,6 +5,76 @@ import std;
 
 namespace aurora {
 
+std::string TableView::columnFilter(std::string_view field) const {
+    auto it = column_filters_.find(field);
+    return it == column_filters_.end() ? std::string{} : it->second;
+}
+
+Status TableView::setColumnFilter(std::string_view field, std::string query) {
+    if (!item_model_ || std::ranges::find(mapped_, field, &TableColumnSpec::key) == mapped_.end())
+        return std::unexpected(Error::make(ErrorCode::NotFound, "Unknown column"));
+    if (columnFilter(field) == query) return {};
+    auto filters = column_filters_;
+    if (query.empty()) filters.erase(std::string(field));
+    else filters[std::string(field)] = std::move(query);
+    auto proxy = filter_proxy_;
+    if (!proxy) {
+        proxy = std::make_shared<SortFilterProxyModel>(item_model_);
+        bindModels(asTableModel(proxy), proxy);
+        filter_proxy_ = proxy;
+    }
+    column_filters_ = std::move(filters);
+    std::vector<std::pair<int,std::string>> terms;
+    for (auto& [key, text] : column_filters_) {
+        auto col = std::ranges::find(mapped_, key, &TableColumnSpec::key);
+        terms.emplace_back(static_cast<int>(col - mapped_.begin()), text);
+    }
+    if (terms.empty()) proxy->clearFilter();
+    else proxy->setFilter([terms, source=proxy->source()](const ItemIndex& row) {
+        for (const auto& [col, text] : terms)
+            if (!source->text({row.row, col}).value_or("").contains(text)) return false;
+        return true;
+    });
+    return {};
+}
+
+std::string TableView::saveColumnState() const {
+    if (mapped_.empty()) return {};
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << "columns1" << std::setprecision(std::numeric_limits<float>::max_digits10);
+    for (int i : columnOrder())
+        out << ' ' << std::quoted(mapped_.at(i).key) << ' ' << columnWidth(i);
+    return out.str();
+}
+
+Status TableView::restoreColumnState(std::string_view state) {
+    auto invalid = []() -> Status {
+        return std::unexpected(Error::make(ErrorCode::InvalidFormat, "Invalid column state"));
+    };
+    std::istringstream in{std::string(state)};
+    in.imbue(std::locale::classic());
+    std::string key;
+    if (mapped_.empty() || !(in >> key) || key != "columns1") return invalid();
+    std::vector<float> widths(mapped_.size());
+    std::vector<int> order;
+    while (order.size() < mapped_.size()) {
+        float width{};
+        if (!(in >> std::quoted(key) >> width) || !std::isfinite(width) || width <= 0 || width > 65536)
+            return invalid();
+        auto col = std::ranges::find(mapped_, key, &TableColumnSpec::key);
+        const auto index = static_cast<int>(col - mapped_.begin());
+        if (col == mapped_.end() || widths[index] != 0) return invalid();
+        widths[index] = width;
+        order.push_back(index);
+    }
+    if (in >> key) return invalid();
+    column_order_ = std::move(order);
+    column_widths_ = std::move(widths);
+    columnsChanged();
+    return {};
+}
+
 Status TableView::setColumnSpecs(std::vector<TableColumnSpec> columns) {
     std::set<std::string> unique;
     for (auto& spec : columns)

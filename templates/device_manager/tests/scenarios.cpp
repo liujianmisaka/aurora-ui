@@ -74,6 +74,66 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
     require(tree.selectKey("g:a") && app.model->rowCount() == 2, "Group filter");
     require(!app.router->execute("group.delete") && app.catalog.group("a"), "Nonempty group deleted");
     tree.setCurrentNode(&tree.root());
+    table.selectRow(app.model->rowForKey("1"));
+    table.selectRow(app.model->rowForKey("3"), ui::Modifier::Control);
+    modal("batch", [&](ui::Window& w) {
+        auto& choices = child<ui::TreeView>(w.content(), "choices");
+        auto ids = choices.checkedKeys();
+        require(ids.size() == 2 && std::ranges::find(ids, "d:1") != ids.end() &&
+                std::ranges::find(ids, "d:3") != ids.end(), "Table multi-selection not reflected");
+        choices.setFocus();
+        w.dispatchKeyPress(ui::Key::Home);
+        w.dispatchKeyPress(ui::Key::Space);
+        w.dispatchKeyPress(ui::Key::Space);
+        require(choices.checkedKeys().empty() && !child<ui::Button>(w.content(), "preview").isEnabled(),
+                "Empty selection enabled preview");
+        child<ui::TextBox>(w.content(), "limit").setFocus();
+        w.dispatchKeyPress(ui::Key::Enter);
+        require(w.isModal() && w.focusWidget() == &choices, "Accepted empty batch");
+        w.dispatchKeyPress(ui::Key::Escape);
+    });
+    table.selectionModel()->clear();
+    modal("batch", [&](ui::Window& w) {
+        auto& search = child<ui::ComboBox>(w.content(), "groupSearch");
+        auto& choices = child<ui::TreeView>(w.content(), "choices");
+        auto& targets = child<ui::TextArea>(w.content(), "targets");
+        require(w.focusWidget() == &search && choices.checkedKeys().size() == 3 &&
+                !targets.text().contains("HMI-001"), "Disabled device in initial scope");
+        w.dispatchKeyPress(ui::Key::Space);
+        ui::Window* popup = nullptr;
+        for (auto* candidate : ui::Application::instance()->windows())
+            if (candidate->content().findByName("Search choices")) popup = candidate;
+        require(popup != nullptr, "Missing keyboard search");
+        popup->dispatchTextInput("warehouse");
+        popup->dispatchKeyPress(ui::Key::Enter);
+        require(w.focusWidget() == &choices && choices.currentNode()->key() == "g:b", "Group search");
+        w.dispatchKeyPress(ui::Key::Space);
+        require(choices.root().checkState() == ui::TreeCheckState::Partial &&
+                choices.checkedKeys().size() == 2 && !targets.text().contains("Robot-001"), "Partial group");
+        w.dispatchKeyPress(ui::Key::Tab);
+        require(w.focusWidget() == &child<ui::TextBox>(w.content(), "limit"), "Tab to limit");
+        w.dispatchKeyPress(ui::Key::A, ui::Modifier::Control);
+        w.dispatchTextInput("44");
+        w.dispatchKeyPress(ui::Key::Tab);
+        w.dispatchKeyPress(ui::Key::Tab);
+        require(w.focusWidget() == &child<ui::Button>(w.content(), "preview"), "Tab to preview");
+        w.dispatchKeyPress(ui::Key::Space);
+        w.dispatchKeyRelease(ui::Key::Space);
+        require(child<ui::Label>(w.content(), "result").text().contains("of 2 devices") &&
+                targets.text().contains("PLC-001") && targets.text().contains("PLC-002"), "Wrong targets");
+        w.dispatchKeyPress(ui::Key::Tab, ui::Modifier::Shift);
+        w.dispatchKeyPress(ui::Key::Tab, ui::Modifier::Shift);
+        w.dispatchKeyPress(ui::Key::Enter);
+    });
+    require(app.catalog.device("1")->threshold == 44 && app.catalog.device("4")->threshold == 44 &&
+            !app.catalog.device("2")->threshold && !app.catalog.device("3")->threshold, "Preview differed from save");
+    modal("batch", [](ui::Window& w) {
+        auto& inherit = child<ui::CheckBox>(w.content(), "inherit");
+        inherit.setChecked(true);
+        inherit.setFocus();
+        w.dispatchKeyPress(ui::Key::Enter);
+    });
+    std::puts("PASS keyboard search, group checks, preview and exact target IDs");
     modal("group.new", [](ui::Window& w) {
         child<ui::TextBox>(w.content(), "editor").setText("Production");
         w.dispatchKeyPress(ui::Key::Enter);
@@ -120,6 +180,7 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
     };
     modal("batch", [&](ui::Window& w) {
         auto& box = child<ui::TextBox>(w.content(), "limit");
+        box.setFocus();
         auto& preview = child<ui::Button>(w.content(), "preview");
         for (auto input : {"", "0", "101", "1.5", "1x"}) {
             box.setText(input);
@@ -146,6 +207,7 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
     modal("batch", [](ui::Window& w) {
         child<ui::CheckBox>(w.content(), "inherit").setChecked(true);
         auto& box = child<ui::TextBox>(w.content(), "limit");
+        child<ui::CheckBox>(w.content(), "inherit").setFocus();
         require(!box.isEnabled() && box.text().empty(), "Override not cleared");
         w.dispatchKeyPress(ui::Key::Enter);
     });
@@ -155,6 +217,7 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
         app.store.folder /= "devices.json";
         modal("batch", [](ui::Window& w) {
             auto& box = child<ui::TextBox>(w.content(), "limit");
+            box.setFocus();
             box.setText("77");
             w.dispatchKeyPress(ui::Key::Enter);
             require(w.isModal() && box.text() == "77" && !child<ui::Label>(w.content(), "error").text().empty(),
@@ -167,6 +230,7 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
                 "Failed write changed disk");
     }
     modal("batch", [](ui::Window& w) {
+        child<ui::TextBox>(w.content(), "limit").setFocus();
         child<ui::TextBox>(w.content(), "limit").setText("1");
         w.dispatchKeyPress(ui::Key::Enter);
     });
@@ -210,12 +274,39 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
     }
     modal("group.delete", [](ui::Window& w) { w.dispatchKeyPress(ui::Key::Enter); });
     require(!app.catalog.group(group) && app.catalog.devices.size() == 5, "Delete failed");
+    tree.setCurrentNode(&tree.root());
+    app.get<ui::ComboBox>("filterBy").setCurrentIndex(1);
+    app.get<ui::TextBox>("search").setText("P35-Verified");
+    require(table.columnFilter("name") == "P35-Verified" && table.model()->rowCount() == 1 &&
+            table.model()->rowKey(0) == id, "Name filter returned wrong device");
+    table.setCurrentRow(0);
+    table.setFocus();
+    const auto priorOrder = table.columnOrder();
+    window.dispatchKeyPress(ui::Key::Left, ui::Modifier::Control);
+    require(table.columnOrder() != priorOrder, "Keyboard column move");
+    table.setColumnWidth(6, 91);
+    for (auto limit : {83, 1}) {
+        table.setFocus();
+        window.dispatchKeyPress(ui::Key::F2);
+        auto* editor = dynamic_cast<ui::TextBox*>(window.focusWidget());
+        require(editor && editor->numericInput(), "Threshold editor missing");
+        editor->setText("101");
+        window.dispatchKeyPress(ui::Key::Enter);
+        require(window.focusWidget() == editor && !editor->inputError().empty(), "Invalid table value accepted");
+        editor->setText(std::to_string(limit));
+        window.dispatchKeyPress(ui::Key::Enter);
+        require(app.catalog.device(id)->threshold == limit && !app.catalog.device("1")->threshold,
+                "Edited wrong device");
+    }
+    run("clear");
+    std::puts("PASS column filter, keyboard reorder and ID-based threshold edit");
     if (save) {
         app.get<ui::DockContainer>("workspace").placeDock("navigation", ui::DockSide::Left, 254);
         app.get<ui::DockContainer>("right").placeDock("details", ui::DockSide::Bottom, 228);
         app.saveLayout();
         Workspace reopened(app.store, false);
         (void)reopened.window.renderToImage();
+        require(reopened.table().saveColumnState() == table.saveColumnState(), "Column state not restored");
         require(reopened.nav().geometry().width == 254 &&
                     reopened.get<ui::TabView>("details").geometry().height == 228,
                 "Layout mismatch");

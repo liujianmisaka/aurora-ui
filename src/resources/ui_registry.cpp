@@ -133,10 +133,17 @@ UiRegistry::UiRegistry() {
         }).value();
     registerType("textbox", {{"text", Kind::Text}, {"placeholder", Kind::Text},
         {"readOnly", Kind::Boolean}, {"password", Kind::Boolean}, {"maxLength", Kind::Index},
+        {"integer", Kind::Boolean}, {"unit", Kind::Text},
         {"required", Kind::Boolean}, {"minLength", Kind::Index}, {"minimum", Kind::Number}, {"maximum", Kind::Number}},
         [](const UiNode& node) {
             const auto text = node.attribute("text");
             auto box = std::make_unique<TextBox>();
+            if (node.has("integer") || node.has("unit")) {
+                NumericInput spec{std::stod(node.attribute("minimum")), std::stod(node.attribute("maximum")),
+                                  node.attribute("integer") == "true", node.attribute("required") == "true",
+                                  node.attribute("unit")};
+                box->setNumericInput(std::move(spec)).value();
+            }
             box->setPlaceholder(node.attribute("placeholder"));
             box->setReadOnly(node.attribute("readOnly") == "true");
             box->setPassword(node.attribute("password") == "true");
@@ -234,6 +241,7 @@ UiRegistry::UiRegistry() {
     event("tableview", &TableView::rowActivated, "onActivate");
     event("listbox", &ListBox::itemActivated, "onActivate");
     event("tableview", &TableView::currentChanged);
+    event("treeview", &TreeView::checksChanged, "onCheck");
     event("treeview", &TreeView::currentChanged);
     event("treeview", &TreeView::activated, "onActivate");
     event("tabview", &TabView::currentChanged);

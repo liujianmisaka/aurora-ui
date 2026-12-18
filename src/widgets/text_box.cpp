@@ -53,6 +53,7 @@ void TextBox::setText(std::string text) {
     caret_ = static_cast<int>(text_.size());
     anchor_ = caret_;
     scroll_offset_ = 0.0f;
+    reportInputError({});
     restartBlink();
     textChanged.emit();
 }
@@ -262,7 +263,7 @@ void TextBox::keyPressEvent(KeyEvent& event) {
             }
             break;
         case Key::Enter:
-            submitted.emit();
+            if (validateInput()) submitted.emit();
             event.accept();
             break;
         default:
@@ -316,6 +317,7 @@ void TextBox::focusInEvent(FocusEvent& event) {
 
 void TextBox::focusOutEvent(FocusEvent& event) {
     Widget::focusOutEvent(event);
+    validateInput();
     composition_.clear();
     composition_cursor_ = 0;
     blink_timer_.stop();
@@ -448,7 +450,60 @@ void TextBox::pasteFromClipboard() {
     if (!clipped.has_value() || clipped->empty()) {
         return;
     }
-    std::wstring wide = utf8ToWide(*clipped);
+    (void)pasteText(*clipped);
+}
+
+Status NumericInput::validate(std::string_view text) const {
+    if (text.empty() && !required) return {};
+    double value{};
+    if (!text.empty()) {
+        auto end = text.data() + text.size();
+        auto result = std::from_chars(text.data(), end, value);
+        const auto digits = text.starts_with('-') ? text.substr(1) : text;
+        if (result.ec == std::errc{} && result.ptr == end && std::isfinite(value) &&
+            (!integer || digits.find_first_not_of("0123456789") == digits.npos) &&
+            value >= minimum && value <= maximum) return {};
+    }
+    return std::unexpected(Error::make(ErrorCode::InvalidArgument,
+        std::format("Enter {} from {} to {}{}", integer ? "an integer" : "a number", minimum, maximum, unit)));
+}
+
+Status TextBox::setNumericInput(std::optional<NumericInput> rules) {
+    if (rules && (!std::isfinite(rules->minimum) || !std::isfinite(rules->maximum) ||
+                  rules->minimum > rules->maximum))
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "Invalid numeric limits"));
+    numeric_ = std::move(rules);
+    reportInputError({});
+    update();
+    return {};
+}
+
+void TextBox::reportInputError(std::string error) {
+    if (error == input_error_) return;
+    input_error_ = std::move(error);
+    update();
+    inputErrorChanged.emit(input_error_);
+}
+
+bool TextBox::validateInput() {
+    if (!numeric_) return true;
+    auto ok = numeric_->validate(text());
+    reportInputError(ok ? "" : ok.error().message);
+    return ok.has_value();
+}
+
+bool TextBox::pasteText(std::string_view value) {
+    if (read_only_ || value.empty()) return false;
+    std::wstring wide = utf8ToWide(value);
+    if (numeric_) {
+        auto candidate = text_;
+        candidate.replace(selectionStart(), selectionEnd() - selectionStart(), wide);
+        auto ok = numeric_->validate(wideToUtf8(candidate));
+        if (!ok || (max_length_ && std::cmp_greater(candidate.size(), max_length_))) {
+            reportInputError(ok ? "Too many characters" : ok.error().message);
+            return false;
+        }
+    }
     // This is a single-line editor: fold line breaks / tabs into spaces.
     for (wchar_t& character : wide) {
         if (character == L'\r' || character == L'\n' || character == L'\t') {
@@ -456,9 +511,11 @@ void TextBox::pasteFromClipboard() {
         }
     }
     insertWideText(wide);
+    return true;
 }
 
 void TextBox::notifyTextChanged() {
+    reportInputError({});
     restartBlink();
     textChanged.emit();
 }

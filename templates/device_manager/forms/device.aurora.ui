@@ -6,7 +6,7 @@ panel name=details title="Device details" dialog=true width=450 height=444 minWi
   endpointeditor name=endpoint x=12 y=100 width=424 height=132 address=@{address} port=@{port} protocol=@{protocol} onTest=checkEndpoint
   checkbox name=enabled text=Enabled checked=@{enabled} x=124 y=240 width=190 height=32 tabIndex=7
   label text=Group x=12 y=286 width=106 height=32
-  combobox name=parent x=124 y=286 width=310 height=32 choices="root;Ungrouped" tabIndex=8
+  combobox name=parent searchable=true x=124 y=286 width=310 height=32 choices="root;Ungrouped" tabIndex=8
   label text=Notes x=12 y=332 width=106 height=32
   textbox name=notes text=@{notes} x=124 y=332 width=310 height=32 maxLength=192 tabIndex=9
   label name=feedback text=${error} x=12 y=380 width=428 height=50

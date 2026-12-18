@@ -6,7 +6,7 @@ import aurora.ui;
 import manager.domain;
 
 export namespace manager {
-inline const std::vector<string> columns{"name", "type", "address", "port", "protocol", "status"};
+inline const std::vector<string> columns{"name", "type", "address", "port", "protocol", "status", "threshold"};
 inline int load(const Device& d, unsigned tick) {
     unsigned seed = 0;
     for (unsigned char c : d.id)
@@ -19,13 +19,18 @@ inline string state(const Device& d, unsigned tick, int threshold) {
     return load(d, tick) >= threshold ? "alarm" : "online";
 }
 class Directory final : public aurora::TableModel {
-    std::vector<std::array<string, 8>> data;
+    std::vector<std::array<string, 9>> data;
     int order = -1;
     bool ascending = true;
 
   public:
     bool withNotes = false;
-    int columnCount() const override { return withNotes ? 7 : 6; }
+    std::function<bool(string, string)> writeThreshold;
+    bool setCellText(int row, int column, string value) override {
+        auto id = rowKey(row);
+        return id && column == 6 && writeThreshold && writeThreshold(*id, std::move(value));
+    }
+    int columnCount() const override { return withNotes ? 8 : 7; }
     int rowCount() const override { return static_cast<int>(data.size()); }
     std::optional<string> rowKey(int row) const override {
         if (row < 0 || row >= rowCount())
@@ -47,7 +52,7 @@ class Directory final : public aurora::TableModel {
         std::stable_sort(data.begin(), data.end(), [&](auto& a, auto& b) {
             auto& x = asc ? a[c] : b[c];
             auto& y = asc ? b[c] : a[c];
-            return c == 3 ? std::stoi(x) < std::stoi(y) : x < y;
+            return c == 3 || c == 6 ? std::stoi(x) < std::stoi(y) : x < y;
         });
         notifyChanged();
     }
@@ -59,7 +64,7 @@ class Directory final : public aurora::TableModel {
             auto current = state(d, tick, d.alarmLimit(threshold));
             if (catalog.within(d.group, group) && (type == "all" || type == d.type) &&
                 (status == "all" || status == current) && (d.name.contains(search) || d.address.contains(search)))
-                data.push_back({d.name, d.type, d.address, d.port, d.protocol, current, d.notes, d.id});
+                data.push_back({d.name, d.type, d.address, d.port, d.protocol, current, std::to_string(d.alarmLimit(threshold)), d.notes, d.id});
         }
         if (order >= 0)
             sort(order, ascending);

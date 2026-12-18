@@ -14,6 +14,69 @@ TreeNode::TreeNode(std::string text, bool expanded) : text_(std::move(text)), ex
 
 TreeNode::~TreeNode() = default;
 
+bool TreeNode::isEnabled() const noexcept {
+    return enabled_ && (!parent_ || parent_->isEnabled());
+}
+
+TreeCheckState TreeNode::checkState() const {
+    if (!isEnabled()) return TreeCheckState::Disabled;
+    if (owned_children_.empty())
+        return loader_ ? TreeCheckState::Disabled :
+               checked_ ? TreeCheckState::Checked : TreeCheckState::Unchecked;
+    auto result = TreeCheckState::Disabled;
+    for (const auto& child : owned_children_) {
+        auto state = child->checkState();
+        if (state == TreeCheckState::Disabled) continue;
+        if (state == TreeCheckState::Partial || (result != TreeCheckState::Disabled && result != state))
+            return TreeCheckState::Partial;
+        result = state;
+    }
+    return result;
+}
+
+bool TreeView::setChecked(TreeNode& node, bool checked) {
+    auto* top = &node;
+    while (top->parent_) top = top->parent_;
+    if (!checkable_ || top != root_.get() || !node.isEnabled()) return false;
+    bool modified = false;
+    auto apply = [&](auto&& self, TreeNode& n) -> void {
+        if (!n.enabled_) return;
+        if (!n.canExpand() && &n != top && n.checked_ != checked) {
+            n.checked_ = checked;
+            modified = true;
+        }
+        for (auto& child : n.owned_children_) self(self, *child);
+    };
+    apply(apply, node);
+    if (modified) {
+        update();
+        checksChanged.emit();
+    }
+    return modified;
+}
+
+bool TreeView::setNodeEnabled(TreeNode& node, bool enabled) {
+    auto* top = &node;
+    while (top->parent_) top = top->parent_;
+    if (top != root_.get() || node.enabled_ == enabled) return false;
+    node.enabled_ = enabled;
+    if (edit_node_ && !edit_node_->isEnabled()) cancelEdit();
+    update();
+    checksChanged.emit();
+    return true;
+}
+
+std::vector<std::string> TreeView::checkedKeys() const {
+    std::vector<std::string> result;
+    auto visit = [&](auto&& self, const TreeNode& n) -> void {
+        if (!n.enabled_) return;
+        if (!n.canExpand() && n.checked_ && !n.key_.empty()) result.push_back(n.key_);
+        for (const auto& child : n.owned_children_) self(self, *child);
+    };
+    visit(visit, *root_);
+    return result;
+}
+
 void TreeNode::setText(std::string text) {
     text_ = std::move(text);
     changed();
@@ -140,6 +203,7 @@ void TreeView::setEditable(bool editable) {
 }
 
 void TreeView::beginEdit(TreeNode* node) {
+    if (!node || !node->isEnabled()) return;
     if (!editable_ || node == nullptr) {
         return;
     }
@@ -166,7 +230,7 @@ void TreeView::beginEdit(TreeNode* node) {
         first_visible_row_ = index - visible_rows + 1;
     }
     const float indent = kEdgePadding + static_cast<float>(depth) * kIndent;
-    const float text_x = indent + (node->canExpand() ? 16.0f : 4.0f);
+    const float text_x = indent + (checkable_ ? 40.0f : node->canExpand() ? 16.0f : 4.0f);
     const float y = static_cast<float>(index - first_visible_row_) * row_height_;
     editor_ = &emplaceChild<TextBox>(node->text());
     editor_->setGeometry({text_x, y, std::max(80.0f, rect().width - text_x - kEdgePadding),
@@ -288,6 +352,8 @@ Status TreeView::replaceNodes(std::vector<TreeItem> items) {
             auto& node = parent.addChild(std::move(item.text),
                 previous == expanded.end() ? item.expanded : previous->second);
             node.key_ = std::move(item.key);
+            node.enabled_ = item.enabled;
+            node.checked_ = item.checked;
             if (!self(self, node, item.children, depth+1)) return false;
         }
         return true;
@@ -395,7 +461,7 @@ void TreeView::mouseDoubleClickEvent(MouseEvent& event) {
     if (index >= 0 && index < static_cast<int>(rows.size())) {
         TreeNode* node = rows[static_cast<std::size_t>(index)].node;
         setCurrentNode(node);
-        if (node == current_node_) {
+        if (node == current_node_ && node->isEnabled()) {
             if (editable_) beginEdit(node);
             else activated.emit(node);
         }
@@ -527,11 +593,22 @@ void TreeView::paintEvent(PaintEvent& event) {
                                  current_theme.palette.textSecondary, 1.5f);
             }
         }
-        const float text_x = area.x + indent + (has_children ? 16.0f : 4.0f);
+        const float text_x = area.x + indent + (checkable_ ? 40.0f : has_children ? 16.0f : 4.0f);
+        if (checkable_) {
+            const Rect mark{area.x + indent + 19, row_rect.center().y - 7, 14, 14};
+            auto state = row.node->checkState();
+            painter.drawRect(mark, state == TreeCheckState::Disabled ? current_theme.palette.border :
+                             current_theme.palette.textSecondary, 1.0f);
+            if (state == TreeCheckState::Checked)
+                painter.fillRect(mark.deflated(Insets::all(2)), current_theme.palette.accent);
+            else if (state == TreeCheckState::Partial)
+                painter.fillRect({mark.x+2,mark.y+6,10,3},current_theme.palette.accent);
+        }
         const Rect text_rect{text_x, row_rect.y, std::max(0.0f, area.right() - text_x - kEdgePadding),
                              row_height_};
         painter.drawText(text_rect, row.node->text(), resolvedStyle().font.value_or(current_theme.fonts.body),
-                         resolvedStyle().text.value_or(current_theme.palette.text),
+                         row.node->isEnabled() ? resolvedStyle().text.value_or(current_theme.palette.text)
+                                               : current_theme.palette.textDisabled,
                          TextAlignment{TextHAlign::Left, TextVAlign::Middle}, false, true);
         if (row.node == drop_target_) {
             painter.drawRect(row_rect.deflated(Insets::all(1.0f)), current_theme.palette.accent, 1.5f);
@@ -548,6 +625,12 @@ void TreeView::mousePressEvent(MouseEvent& event) {
     }
     TreeNode* node = rows[static_cast<std::size_t>(index)].node;
     const float indent = kEdgePadding + rows[static_cast<std::size_t>(index)].depth * kIndent;
+    if (checkable_ && event.position().x > indent + 18 && event.position().x <= indent + 38) {
+        event.accept();
+        setFocus();
+        setChecked(*node, node->checkState() != TreeCheckState::Checked);
+        return;
+    }
     if (event.position().x >= indent - 4.0f && event.position().x <= indent + 18.0f &&
         node->canExpand()) {
         toggleNode(*node);
@@ -556,7 +639,7 @@ void TreeView::mousePressEvent(MouseEvent& event) {
     }
     setFocus();
     setCurrentNode(node);
-    if (drag_enabled_ && node == current_node_ && node != root_.get()) {
+    if (drag_enabled_ && node == current_node_ && node->isEnabled() && node != root_.get()) {
         drag_node_ = node;
         drag_start_ = event.position();
         dragging_ = false;
@@ -625,10 +708,15 @@ void TreeView::keyPressEvent(KeyEvent& event) {
             event.accept();
             return;
         case Key::Enter:
-            if (current_node_) activated.emit(current_node_);
+            if (current_node_ && current_node_->isEnabled()) activated.emit(current_node_);
             event.accept();
             return;
         case Key::Space:
+            if (checkable_ && current_node_) {
+                event.accept();
+                setChecked(*current_node_, current_node_->checkState() != TreeCheckState::Checked);
+                return;
+            }
             if (current_node_ != nullptr && current_node_->canExpand()) {
                 toggleNode(*current_node_);
                 event.accept();

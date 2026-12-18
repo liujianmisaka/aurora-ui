@@ -24,6 +24,10 @@ template <class T> auto makePanel(const UiNode& node) {
 
 template <class T> auto makeList(const UiNode& node) {
     auto list = std::make_unique<T>();
+    if constexpr (std::same_as<T, ComboBox>) {
+        list->setSearchable(node.attribute("searchable") == "true");
+        list->setPlaceholder(node.attribute("placeholder"));
+    }
     if (node.has("choices")) {
         auto rows = parseUiRows("choices", node.attribute("choices")).value();
         for (auto& row : rows)
@@ -62,7 +66,10 @@ void UiRegistry::installControls() {
     registerType("groupbox", layout, makePanel<GroupBox>).value();
     const Attributes list{
         {"items", Kind::Text}, {"current", Kind::Index}, {"choices", Kind::Text}, {"value", Kind::Text}};
-    registerType("combobox", list, makeList<ComboBox>).value();
+    auto combo = list;
+    combo.emplace("searchable", Kind::Boolean);
+    combo.emplace("placeholder", Kind::Text);
+    registerType("combobox", combo, makeList<ComboBox>).value();
     registerType("listbox", list, makeList<ListBox>).value();
     registerType("statusbar", {{"text", Kind::Text}, {"rightText", Kind::Text}}, [](const UiNode& n) {
         auto bar = std::make_unique<StatusBar>();
@@ -107,19 +114,23 @@ void UiRegistry::installControls() {
                  {{"editable", Kind::Boolean},
                   {"sorting", Kind::Boolean},
                   {"multi", Kind::Boolean},
+                  {"reorder", Kind::Boolean},
                   {"columnsSpec", Kind::Text},
                   {"sampleRows", Kind::Text}},
                  [](const UiNode& n) {
                      auto table = std::make_unique<TableView>();
                      if (n.has("editable")) table->setEditable(n.attribute("editable") == "true");
                      if (n.has("sorting")) table->setSortingEnabled(n.attribute("sorting") == "true");
+                     if (n.has("reorder")) table->setColumnReorderEnabled(n.attribute("reorder") == "true");
                      if (n.has("multi")) table->setMultiSelect(n.attribute("multi") == "true");
                      return table;
                  })
         .value();
-    registerType("treeview", {{"editable", Kind::Boolean}, {"nodes", Kind::Text}}, [](const UiNode& n) {
+    registerType("treeview", {{"checkable", Kind::Boolean}, {"checkedNodes", Kind::Text},
+                              {"disabledNodes", Kind::Text}, {"editable", Kind::Boolean}, {"nodes", Kind::Text}}, [](const UiNode& n) {
         auto tree = std::make_unique<TreeView>();
         if (n.has("editable")) tree->setEditable(n.attribute("editable") == "true");
+        tree->setCheckable(n.attribute("checkable") == "true");
         auto paths = n.attribute("nodes");
         std::map<std::string, TreeNode*> nodes;
         for (auto path : paths | std::views::split('|')) {
@@ -128,11 +139,22 @@ void UiRegistry::installControls() {
             for (auto part : path | std::views::split('/')) {
                 std::string name(part.begin(), part.end());
                 if (name.empty()) throw std::invalid_argument("empty tree node");
-                id += "/" + name;
+                if (!id.empty()) id += "/";
+                id += name;
                 auto& current = nodes[id];
                 parent->setExpanded(true);
-                if (!current) current = &parent->addChild(name);
+                if (!current) current = tree->isCheckable() ? tree->insertNode(*parent, id, name)
+                                                            : &parent->addChild(name);
                 parent = current;
+            }
+        }
+        for (auto key : {"disabledNodes", "checkedNodes"}) {
+            auto pathsToApply = n.attribute(key);
+            for (auto path : pathsToApply | std::views::split('|')) {
+                auto* node = tree->findNode(std::string(path.begin(), path.end()));
+                if (!node) throw std::invalid_argument("unknown tree path");
+                if (key == std::string_view("disabledNodes")) tree->setNodeEnabled(*node, false);
+                else tree->setChecked(*node, true);
             }
         }
         return tree;

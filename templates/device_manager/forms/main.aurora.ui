@@ -1,13 +1,13 @@
 dockcontainer name=shell title="Aurora Device Manager" width=1120 height=740
-  menubar name=menu dock=top dockSize=40 menus="Device;New device;device.new;Ctrl+N|Device;Edit device;device.edit;F2|Device;Delete device;device.delete;Delete|Group;New group;group.new;Ctrl+G|Group;Rename or move;group.edit;|Group;Delete group;group.delete;|View;Refresh simulation;refresh;F5|View;Batch threshold...;batch;Ctrl+B|View;Settings;settings;Ctrl+P|View;Reset layout;resetLayout;|Help;About;about;"
-  toolbar name=tools dock=top dockSize=48 actions="New device;device.new;Ctrl+N;+;New device|Edit;device.edit;F2;✎;Edit selected device|Delete;device.delete;Delete;−;Remove selected device|-;;;;|New group;group.new;Ctrl+G;+;Create group|Refresh;refresh;F5;↻;Update simulated readings|Settings;settings;Ctrl+P;⚙;Preferences"
+  menubar name=menu dock=top dockSize=40 menus="Device;New device;device.new;Ctrl+N|Device;Edit device;device.edit;Ctrl+E|Device;Delete device;device.delete;Delete|Group;New group;group.new;Ctrl+G|Group;Rename or move;group.edit;|Group;Delete group;group.delete;|View;Refresh simulation;refresh;F5|View;Batch threshold...;batch;Ctrl+B|View;Settings;settings;Ctrl+P|View;Reset layout;resetLayout;|Help;About;about;"
+  toolbar name=tools dock=top dockSize=48 actions="New device;device.new;Ctrl+N;+;New device|Edit;device.edit;Ctrl+E;✎;Edit selected device|Delete;device.delete;Delete;−;Remove selected device|-;;;;|New group;group.new;Ctrl+G;+;Create group|Refresh;refresh;F5;↻;Update simulated readings|Settings;settings;Ctrl+P;⚙;Preferences"
   statusbar name=status dock=bottom dockSize=40 text=${summary} rightText=${message}
   dockcontainer name=workspace dock=fill
     treeview name=navigation dock=left dockSize=236 nodes="Assembly/Line 1/PLC-001|Warehouse/Robot-001|Ungrouped/PLC-002" onChange=navigate onActivate=activate tabIndex=1
     dockcontainer name=right dock=fill
       panel name=filters dock=top dockSize=60
-        label text="Find" x=16 y=14 width=42 height=32
-        textbox name=search x=62 y=14 width=226 height=32 placeholder="Name or address" text=@{search} onChange=filter tabIndex=2
+        combobox name=filterBy x=8 y=14 width=112 height=32 choices="all;Find|name;Name|address;Address" value=@{filterBy} onChange=filter
+        textbox name=search x=126 y=14 width=164 height=32 placeholder="Name or address" text=@{search} onChange=filter tabIndex=2
         combobox name=type x=300 y=14 width=138 height=32 choices="all;All types|plc;PLC|hmi;HMI|robot;Robot" value=@{type} onChange=filter tabIndex=3
         combobox name=stateFilter x=450 y=14 width=142 height=32 choices="all;All states|online;Online|offline;Offline|alarm;Alarm" value=@{stateFilter} onChange=filter tabIndex=4
         button name=clear x=604 y=14 width=80 height=32 text=Clear onClick=clear
@@ -25,4 +25,4 @@ dockcontainer name=shell title="Aurora Device Manager" width=1120 height=740
           button text="Refresh now" onClick=refresh x=524 y=64 width=140 height=36
         panel title="Activity" name=activity
           textarea name=journal readOnly=true text=${history} x=12 y=8 width=664 height=126
-      tableview name=devices dock=fill sorting=true tabIndex=5 onChange=selection onActivate=device.edit columnsSpec="name;Device;162;left;false;true|type;Type;85;center;false;true|address;Address;154;left;false;true|port;Port;74;right;false;true|protocol;Protocol;86;center;false;true|status;Simulated;118;center;false;true" sampleRows="PLC-001;plc;192.168.1.10;502;tcp;online|Robot-001;robot;192.168.1.12;502;udp;alarm"
+      tableview name=devices dock=fill sorting=true multi=true editable=true reorder=true tabIndex=5 onChange=selection onActivate=device.edit columnsSpec="name;Device;144;left;false;true|type;Type;85;center;false;true|address;Address;136;left;false;true|port;Port;74;right;false;true|protocol;Protocol;72;center;false;true|status;Simulated;95;center;false;true|threshold;Limit %25;83;right;true;true" sampleRows="PLC-001;plc;192.168.1.10;502;tcp;online;75|Robot-001;robot;192.168.1.12;502;udp;alarm;75"

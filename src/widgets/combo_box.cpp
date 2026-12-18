@@ -12,7 +12,75 @@ constexpr float kChevronReserve = 26.0f;
 constexpr float kPopupGap = 2.0f;
 constexpr float kMaxPopupHeight = 320.0f;
 
+class ChoiceSearch final : public TextBox {
+public:
+    ListBox* list = nullptr;
+    void keyPressEvent(KeyEvent& event) override {
+        if (event.key() == Key::Up || event.key() == Key::Down) {
+            const int delta = event.key() == Key::Down ? 1 : -1;
+            if (list->count()) list->setCurrentIndex(std::clamp(list->currentIndex()+delta, 0, list->count()-1));
+            event.accept();
+        } else TextBox::keyPressEvent(event);
+    }
+};
+
+std::string foldChoice(std::string_view s) {
+    std::string result(s);
+    for (char& c : result) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return result;
+}
 }  // namespace
+
+void ComboBox::setSearchable(bool enabled) {
+    if (searchable_ != enabled) requestClosePopup();
+    searchable_ = enabled;
+}
+
+Status ComboBox::replaceChoices(std::vector<std::pair<std::string, std::string>> choices) {
+    std::set<std::string> unique;
+    std::vector<std::string> values, labels;
+    for (auto& [id, label] : choices) {
+        if (id.empty() || !unique.insert(id).second)
+            return std::unexpected(Error::make(ErrorCode::InvalidArgument, "Empty or duplicate choice ID"));
+        values.push_back(std::move(id));
+        labels.push_back(std::move(label));
+    }
+    requestClosePopup();
+    auto previous = currentValue();
+    const auto index = current_index_;
+    items_.swap(labels);
+    values_.swap(values);
+    current_index_ = indexOfValue(previous);
+    update();
+    if (index != current_index_ || previous != currentValue()) currentChanged.emit(current_index_);
+    return {};
+}
+
+std::vector<int> ComboBox::matchingChoices(std::string_view query) const {
+    const auto needle = foldChoice(query);
+    std::vector<int> result;
+    for (int i=0; i<count(); ++i)
+        if (needle.empty() || foldChoice(items_[i]).contains(needle) || foldChoice(values_[i]).contains(needle))
+            result.push_back(i);
+    return result;
+}
+
+void ComboBox::filterPopup(std::string_view query) {
+    if (!popup_list_) return;
+    syncing_popup_ = true;
+    popup_list_->clearItems();
+    matches_ = matchingChoices(query);
+    std::map<std::string, int> counts;
+    if (searchable_) for (int i : matches_) ++counts[items_[i]];
+    int selected = searchable_ && !matches_.empty() ? 0 : -1;
+    for (int i : matches_) {
+        if (i == current_index_) selected = popup_list_->count();
+        const auto& label = items_[i];
+        popup_list_->addItem(searchable_ && counts[label] > 1 ? label + "  [" + values_[i] + "]" : label);
+    }
+    popup_list_->setCurrentIndex(selected);
+    syncing_popup_ = false;
+}
 
 ComboBox::ComboBox() : Widget("ComboBox") {
     setFocusPolicy(FocusPolicy::StrongFocus);
@@ -47,7 +115,7 @@ void ComboBox::addChoice(std::string value, std::string item) {
     values_.push_back(std::move(value));
     items_.push_back(std::move(item));
     if (popup_list_ != nullptr) {
-        popup_list_->addItem(items_.back());
+        requestClosePopup();
     }
     update();
 }
@@ -80,7 +148,8 @@ void ComboBox::setCurrentIndex(int index) {
     update();
     if (popup_list_ != nullptr && !closing_) {
         syncing_popup_ = true;
-        popup_list_->setCurrentIndex(current_index_);
+        auto it = std::ranges::find(matches_, current_index_);
+        popup_list_->setCurrentIndex(it == matches_.end() ? -1 : static_cast<int>(it - matches_.begin()));
         syncing_popup_ = false;
     }
     currentChanged.emit(current_index_);
@@ -192,6 +261,7 @@ void ComboBox::keyPressEvent(KeyEvent& event) {
         return;
     }
     switch (event.key()) {
+        case Key::F4:
         case Key::Space:
         case Key::Enter:
             requestClosePopup();
@@ -255,7 +325,8 @@ void ComboBox::showPopup() {
     }
 
     const float row_height = std::max(1.0f, theme().metrics.listItemHeight);
-    const float popup_height =
+    const float searchHeight = searchable_ ? 38.0f : 0.0f;
+    const float popup_height = searchHeight +
         std::clamp(static_cast<float>(items_.size()) * row_height, row_height, kMaxPopupHeight);
 
     WindowOptions options;
@@ -273,14 +344,25 @@ void ComboBox::showPopup() {
     auto popup = std::make_unique<Window>(options);
     auto list = std::make_unique<ListBox>();
     ListBox* list_ptr = list.get();
-    for (const std::string& item : items_) {
-        list_ptr->addItem(item);
-    }
-    popup->setContent(std::move(list));
+    ChoiceSearch* search = nullptr;
+    auto panel = std::make_unique<Panel>();
+    if (searchable_) {
+        search = &panel->emplaceChild<ChoiceSearch>();
+        search->list = list_ptr;
+        search->setName("Search choices");
+        search->setPlaceholder("Search name or ID");
+        search->setGeometry({0,0,size().width,searchHeight});
+        search->textChanged.connect([this, search] { filterPopup(search->text()); });
+        search->submitted.connect([this] {
+            if (popup_list_ && popup_list_->currentIndex() >= 0) commitFromPopup(popup_list_->currentIndex());
+        });
+        list_ptr->setGeometry({0,searchHeight,size().width,popup_height-searchHeight});
+        panel->addChild(std::move(list));
+        popup->setContent(std::move(panel));
+    } else popup->setContent(std::move(list));
     popup->setSize({size().width, popup_height});
-    if (current_index_ >= 0) {
-        list_ptr->setCurrentIndex(current_index_);
-    }
+    popup_list_ = list_ptr;
+    filterPopup({});
     if (Window* owner = window(); owner != nullptr) {
         const Point anchor = mapToWindow(Point{0.0f, size().height + kPopupGap});
         popup->setPosition(owner->contentToScreen(anchor));
@@ -314,7 +396,8 @@ void ComboBox::showPopup() {
     popup_ = std::move(popup);
     update();
     popup_->show();
-    list_ptr->setFocus();
+    if (search) search->setFocus();
+    else list_ptr->setFocus();
 }
 
 void ComboBox::requestClosePopup() {
@@ -356,6 +439,8 @@ void ComboBox::moveCurrent(int delta) {
 }
 
 void ComboBox::commitFromPopup(int index) {
+    if (!popup_list_ || index < 0 || std::cmp_greater_equal(index, matches_.size())) return;
+    index = matches_[index];
     if (index >= 0 && index < count() && index != current_index_) {
         current_index_ = index;
         update();
@@ -370,6 +455,8 @@ void ComboBox::commitFromPopup(int index) {
 AccessibleInfo ComboBox::accessibility() {
     AccessibleInfo info;
     info.role = AccessibleRole::ComboBox;
+    info.text = [this] { return currentText(); };
+    info.value_pattern = true;
     info.expanded = isPopupOpen();
     info.expand = [this](bool expand) {
         if (expand) openPopup();

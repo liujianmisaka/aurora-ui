@@ -62,6 +62,11 @@ public:
     void setModel(std::shared_ptr<TableModel> model);
     // Keys follow model order, specifications follow visual order.
     Status setMappedModel(std::shared_ptr<TableModel> model, std::span<const std::string> keys);
+    // Filters and persisted state use field keys, independent of visual order.
+    Status setColumnFilter(std::string_view field, std::string query);
+    [[nodiscard]] std::string columnFilter(std::string_view field) const;
+    [[nodiscard]] std::string saveColumnState() const;
+    Status restoreColumnState(std::string_view state);
     Status setColumnSpecs(std::vector<TableColumnSpec> columns);
     [[nodiscard]] const std::vector<TableColumnSpec>& columnSpecs() const noexcept { return specs_; }
 
@@ -268,6 +273,8 @@ private:
 
 
 
+    std::shared_ptr<SortFilterProxyModel> filter_proxy_;
+    std::map<std::string, std::string, std::less<>> column_filters_;
     std::vector<TableColumnSpec> specs_, mapped_;
     std::shared_ptr<TableModel> model_;
 
@@ -343,12 +350,17 @@ struct TreeItem {
     std::string key, text;
     std::vector<TreeItem> children;
     bool expanded = false;
+    bool enabled = true, checked = false;
 };
+
+enum class TreeCheckState { Unchecked, Partial, Checked, Disabled };
 
 class TreeNode {
 
 public:
 
+    [[nodiscard]] bool isEnabled() const noexcept;
+    [[nodiscard]] TreeCheckState checkState() const;
     explicit TreeNode(std::string text = {}, bool expanded = false);
 
     ~TreeNode();
@@ -383,6 +395,7 @@ public:
 private:
 
     friend class TreeView;
+    bool enabled_ = true, checked_ = false;
     std::string key_;
     void changed();
     ChildLoader loader_;
@@ -421,6 +434,12 @@ public:
 
     [[nodiscard]] TreeNode& root();
     // A successful replacement invalidates old node pointers. Retain keys across updates.
+    void setCheckable(bool value) { checkable_ = value; update(); }
+    [[nodiscard]] bool isCheckable() const noexcept { return checkable_; }
+    bool setChecked(TreeNode& node, bool checked);
+    bool setNodeEnabled(TreeNode& node, bool enabled);
+    [[nodiscard]] std::vector<std::string> checkedKeys() const;
+    Signal<void()> checksChanged;
     Status replaceNodes(std::vector<TreeItem> items);
     TreeNode* findNode(std::string_view key) const;
     TreeNode* insertNode(TreeNode& parent, std::string key, std::string text);
@@ -515,6 +534,7 @@ private:
 
 
     [[nodiscard]] const std::vector<VisibleRow>& visibleRows() const;
+    bool checkable_ = false;
     NodeFilter filter_;
     NodeOrder order_;
     mutable std::uint64_t cached_revision_ = 0;

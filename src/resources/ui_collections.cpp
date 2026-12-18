@@ -147,6 +147,23 @@ Status inspectForm(const UiNode& node, std::map<Chord, std::string>& shortcuts) 
     if (node.type == "treeview" && check("nodes")) {
         if (auto nodes=parseUiRows("nodes",node.attribute("nodes")); !nodes) return fail(nodes.error().message);
     }
+    if (node.type == "treeview") {
+        auto paths = node.attribute("nodes");
+        for (auto key : {"checkedNodes", "disabledNodes"}) {
+            if (!check(key) || node.attribute(key).empty()) continue;
+            if (node.attribute("checkable") != "true") return fail("enable checkable for node state");
+            auto entries = parseUiRows("nodes", node.attribute(key));
+            if (!entries) return fail(entries.error().message);
+            for (const auto& row : *entries) {
+                bool found = false;
+                for (auto path : paths | std::views::split('|')) {
+                    std::string_view part(path.begin(), path.end());
+                    if (part == row.front() || part.starts_with(row.front() + "/")) found = true;
+                }
+                if (!found) return fail("unknown tree path " + row.front());
+            }
+        }
+    }
     if (node.type == "tabview") {
         if (auto index = number("current"); index && *index >= node.children.size())
             return fail("tab index out of range");
@@ -168,6 +185,8 @@ Status inspectForm(const UiNode& node, std::map<Chord, std::string>& shortcuts) 
     if (node.type == "textbox") {
         auto lo = number("minimum"), hi = number("maximum"), minLength = number("minLength"),
              maxLength = number("maxLength");
+        if ((node.has("integer") || node.has("unit")) && (!lo || !hi))
+            return fail("numeric input requires minimum and maximum");
         if (lo && hi && *lo > *hi) return fail("minimum exceeds maximum");
         if (minLength && maxLength && *maxLength > 0 && *minLength > *maxLength) return fail("invalid length limits");
     }

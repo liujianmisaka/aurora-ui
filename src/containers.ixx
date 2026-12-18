@@ -158,6 +158,10 @@ public:
     ComboBox();
     ~ComboBox() override;
 
+    void setSearchable(bool enabled);
+    [[nodiscard]] bool isSearchable() const noexcept { return searchable_; }
+    Status replaceChoices(std::vector<std::pair<std::string, std::string>> choices);
+    [[nodiscard]] std::vector<int> matchingChoices(std::string_view query) const;
     void addItem(std::string item);
     void addChoice(std::string value, std::string label);
     [[nodiscard]] int indexOfValue(std::string_view value) const noexcept;
@@ -188,6 +192,9 @@ protected:
     void keyPressEvent(KeyEvent& event) override;
 
 private:
+    bool searchable_ = false;
+    std::vector<int> matches_;
+    void filterPopup(std::string_view query);
     void showPopup();
     void requestClosePopup();
     void finishClosePopup();

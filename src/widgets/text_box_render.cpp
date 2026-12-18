@@ -30,6 +30,11 @@ bool needsShaping(std::wstring_view display) {
 
 }  // namespace
 
+float TextBox::unitWidth() const {
+    return !numeric_ || numeric_->unit.empty() ? 0.0f :
+        std::min(rect().width / 2, measureText(numeric_->unit, font()).width + 6);
+}
+
 Size TextBox::sizeHint() const {
     const float height = std::max(1.0f, theme().metrics.inputHeight);
     return {220.0f, height};
@@ -68,7 +73,7 @@ int TextBox::displayIndex(int caret) const {
 
 float TextBox::textOriginX() const {
     const Rect area = rect();
-    const Rect text_area = area.deflated(Insets{kHorizontalPadding, kVerticalPadding, kHorizontalPadding, kVerticalPadding});
+    const Rect text_area = area.deflated(Insets{kHorizontalPadding, kVerticalPadding, kHorizontalPadding + unitWidth(), kVerticalPadding});
     if (text_area.width <= 0.0f) {
         return text_area.x;
     }
@@ -177,6 +182,7 @@ void TextBox::paintEvent(PaintEvent& event) {
             border = current_theme.palette.borderStrong;
         }
     }
+    if (!input_error_.empty()) border = current_theme.palette.danger;
     const float radius = current_theme.metrics.controlRadius;
     const StyleProperties style = resolvedStyle();
     detail::paintSurface(painter, area, style.radius.value_or(radius),
@@ -185,11 +191,14 @@ void TextBox::paintEvent(PaintEvent& event) {
                          current_theme);
 
     const Rect text_area =
-        area.deflated(Insets{kHorizontalPadding, kVerticalPadding, kHorizontalPadding, kVerticalPadding});
+        area.deflated(Insets{kHorizontalPadding, kVerticalPadding, kHorizontalPadding + unitWidth(), kVerticalPadding});
     if (text_area.width <= 0.0f || text_area.height <= 0.0f) {
         return;
     }
 
+    if (auto width = unitWidth(); width > 0)
+        painter.drawText({text_area.right(), text_area.y, width, text_area.height}, numeric_->unit, font(),
+                         current_theme.palette.textSecondary, {TextHAlign::Right, TextVAlign::Middle}, false, true);
     const Font& text_font = style.font.value_or(font());
     const float line_height = textLineHeight(text_font);
     const float line_top = text_area.y + (text_area.height - line_height) * 0.5f;

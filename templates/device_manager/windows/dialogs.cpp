@@ -13,13 +13,37 @@ void Workspace::dialog(string name, bool create) {
     auto id = create ? catalog.nextId() : (deviceForm ? selected : group);
     Row initial{{"error", ""}};
     std::vector<string> batch;
+    std::vector<ui::TreeItem> options;
+    std::vector<std::pair<string,string>> groups{{"all","All visible groups"}};
     if (name == "batch") {
-        for (int i = 0; i < model->rowCount(); ++i)
-            batch.push_back(model->rowKey(i).value());
-        require(!batch.empty(), "No devices in scope");
+        const auto& rows = table().selectionModel()->selectedRows();
+        std::set<string> chosen, visible;
+        for (int r : rows)
+            if (auto key = table().model()->rowKey(r)) chosen.insert(*key);
+        for (int i = 0; i < table().model()->rowCount(); ++i)
+            visible.insert(table().model()->rowKey(i).value());
+        require(!visible.empty(), "No devices in scope");
+        options = hierarchy(catalog);
+        auto prepare = [&](auto&& self, std::vector<ui::TreeItem>& items) -> void {
+            std::erase_if(items, [&](auto& item) {
+                if (item.key.starts_with("g:")) {
+                    self(self, item.children);
+                    if (item.children.empty()) return true;
+                    groups.emplace_back(item.key, item.key == "g:-" ? item.text : catalog.path(item.key.substr(2)));
+                    return false;
+                }
+                const auto key = item.key.substr(2);
+                if (!visible.contains(key)) return true;
+                item.enabled = catalog.device(key)->enabled;
+                item.checked = item.enabled && (chosen.size() < 2 || chosen.contains(key));
+                return false;
+            });
+        };
+        prepare(prepare, options);
+        initial["targets"] = "";
         initial["limit"] = std::to_string(prefs.threshold);
         initial["inherit"] = "false";
-        initial["scope"] = std::format("{} devices in scope   /   Global default {}%", batch.size(), prefs.threshold);
+        initial["scope"] = "";
         initial["result"] = "Preview to see the expected alarm count.";
     }
     if (deviceForm) {
@@ -68,6 +92,14 @@ void Workspace::dialog(string name, bool create) {
             auto parsed = std::from_chars(text.data(), end, n);
             return parsed.ec == std::errc{} && parsed.ptr == end && n >= 1 && n <= 100 ? "true" : "false";
         }).value();
+        draft.addRule("choices", [&](const Row&) -> ui::Status {
+            if (batch.empty())
+                return std::unexpected(ui::Error::make(ui::ErrorCode::InvalidArgument, "Check at least one enabled device"));
+            for (const auto& key : batch)
+                if (!catalog.device(key) || !catalog.device(key)->enabled)
+                    return std::unexpected(ui::Error::make(ui::ErrorCode::InvalidArgument, "Device unavailable. Reopen the dialog."));
+            return {};
+        });
         draft.addRule("limit", [](const Row& row) -> ui::Status {
             if (row.at("ready") == "true") return {};
             return std::unexpected(ui::Error::make(ui::ErrorCode::InvalidArgument, "Enter an integer from 1 to 100"));
@@ -88,7 +120,7 @@ void Workspace::dialog(string name, bool create) {
             field("error", "");
             field("result", std::format("{} of {} devices would alarm at {}%", alarms, batch.size(), limit));
             return true;
-        }, [context] { return context->value("ready") == "true"; });
+        }, [context, &batch] { return !batch.empty() && context->value("ready") == "true"; });
         updateBatch = context->changed.connect([&](const string& key, const string&) {
             if (key == "ready") actions->invalidate();
             if (key == "limit" || key == "inherit") {
@@ -167,11 +199,54 @@ void Workspace::dialog(string name, bool create) {
         auto image = ui::Image::loadFromFile(device::appDirectory() / "resources" / "threshold.png");
         require(bool(image), "Missing or invalid threshold.png");
         child<ui::ImageView>(body, "icon").setImage(std::move(*image));
+        auto& tree = child<ui::TreeView>(body, "choices");
+        auto& search = child<ui::ComboBox>(body, "groupSearch");
+        tree.root().setText("All visible devices");
+        tree.root().setExpanded(true);
+        tree.replaceNodes(std::move(options)).value();
+        tree.setCurrentNode(&tree.root());
+        search.replaceChoices(std::move(groups)).value();
+        search.setCurrentIndex(0);
+        search.currentChanged.connect([&](int) {
+            if (search.currentValue() == "all") tree.setCurrentNode(&tree.root());
+            else tree.selectKey(search.currentValue());
+            tree.setFocus();
+        });
+        tree.checksChanged.connect([&] {
+            batch.clear();
+            string names;
+            for (const auto& key : tree.checkedKeys()) {
+                if (!key.starts_with("d:")) continue;
+                auto id = key.substr(2);
+                auto* d = catalog.device(id);
+                if (!d || !d->enabled) continue;
+                batch.push_back(id);
+                if (!names.empty()) names += "\n";
+                names += d->name + " [" + id + "]";
+            }
+            field("targets", names);
+            field("scope", std::format("{} selected   /   Global default {}%   /   Space to check a group or device",
+                                       batch.size(), prefs.threshold));
+            field("error", batch.empty() ? "Check at least one enabled device" : "");
+            field("result", "");
+            actions->invalidate();
+        });
+        tree.checksChanged.emit();
         auto& limit = child<ui::TextBox>(body, "limit");
-        child<ui::CheckBox>(body, "inherit").toggled.connect([&](bool inherit) {
+        auto setRequired = [&](bool required) {
+            auto rules = limit.numericInput().value();
+            rules.required = required;
+            limit.setNumericInput(rules).value();
+        };
+        setRequired(true);
+        limit.inputErrorChanged.connect([&](const string& error) {
+            if (!error.empty()) field("error", error);
+        });
+        child<ui::CheckBox>(body, "inherit").toggled.connect([&, setRequired](bool inherit) {
+            setRequired(!inherit);
             field("limit", inherit ? "" : std::to_string(prefs.threshold));
         });
-        limit.setFocus();
+        search.setFocus();
     }
     if (groupForm || deviceForm) {
         auto& combo = child<ui::ComboBox>(body, "parent");

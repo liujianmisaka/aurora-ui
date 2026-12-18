@@ -526,6 +526,7 @@ TEST_CASE("uia.tree_view_selection_and_expand") {
     ui::Window window(makeOptions());
     auto& tree = window.content().emplaceChild<ui::TreeView>();
     tree.setName("Accessible tree");
+    tree.setCheckable(true);
     tree.setGeometry({20.0f, 20.0f, 320.0f, 220.0f});
     tree.root().setExpanded(true);
     ui::TreeNode& child = tree.root().addChild("child");
@@ -579,6 +580,17 @@ TEST_CASE("uia.tree_view_selection_and_expand") {
                 (void)element->FindFirst(TreeScope_Children, condition, &root_item);
                 condition->Release();
                 if (root_item != nullptr) {
+                    IUIAutomationTogglePattern* toggle = nullptr;
+                    CHECK(SUCCEEDED(root_item->GetCurrentPatternAs(UIA_TogglePatternId,
+                        __uuidof(IUIAutomationTogglePattern), reinterpret_cast<void**>(&toggle))));
+                    if (toggle) {
+                        CHECK(SUCCEEDED(toggle->Toggle()));
+                        ToggleState checked = ToggleState_Off;
+                        CHECK(SUCCEEDED(toggle->get_CurrentToggleState(&checked)));
+                        CHECK(checked == ToggleState_On);
+                        CHECK(child.checkState() == ui::TreeCheckState::Checked);
+                        toggle->Release();
+                    }
                     IUIAutomationExpandCollapsePattern* expand = nullptr;
                     if (SUCCEEDED(root_item->GetCurrentPatternAs(
                             UIA_ExpandCollapsePatternId,

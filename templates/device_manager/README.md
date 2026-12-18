@@ -22,9 +22,9 @@ $project = Join-Path (Split-Path $PWD -Parent) '设备管理应用'
 
 ## 日常操作
 
-- 选择树中的分组查看下属设备，选中具体设备会清空筛选并定位表格行。双击设备或按 F2 编辑。筛选隐藏当前设备后编辑和删除禁用。
+- 选择树中的分组查看下属设备，选中具体设备会清空筛选并定位表格行。双击非阈值列或按 Ctrl+E 编辑设备。Name 和 Address 分别按列搜索，区分大小写。表格中 F2 编辑阈值，Enter 保存，Esc 取消。拖动列标题或 Ctrl+左右键移动阈值列，启用布局恢复后重启保留顺序与宽度。筛选隐藏当前设备后编辑和删除禁用。
 - Ctrl+G 新建分组。选中分组后用 Group 菜单修改名称、选择父组或删除空组。Ctrl+N 新建设备。Apply 保存并继续编辑，Esc 丢弃上一次提交之后的改动。Delete 需要确认。
-- Ctrl+B 固定打开时所有可见设备。输入 1 至 100 的整数，Preview 预览告警数，Save 或 Enter 保存本批覆盖值。勾选 Restore global default 后保存可恢复继承。Cancel 或 Esc 放弃，不改变全局默认值。
+- Ctrl+B 打开批量设置。多选两行及以上时只预选其中启用的设备，否则预选所有可见且启用的设备。按空格展开搜索，输入分组名，回车定位。树中空格勾选或取消整组或单个设备。核对右侧名称、ID 和上方数量。输入 1 至 100 的整数，Preview 预览告警数，Save 或 Enter 保存本批覆盖值。勾选 Restore global default 后保存可恢复继承。Cancel 或 Esc 放弃，不改变全局默认值。
 - 在 Simulated load 页查看模拟负载，按 F5 刷新。Ctrl+P 设置模拟周期和告警阈值。View 菜单可重置布局。
 - 运行数据默认位于 `%LOCALAPPDATA%/AuroraDeviceManager`，可用 `AURORA_SETTINGS_DIR` 指向其他目录。devices.json 保存设备及分组，settings.json 保存设置，layout.json 保存布局。修改成功前保留现有数据。后续覆盖时生成单份 .bak，异常时先关闭程序并备份故障文件，再将已核验的 .bak 复制回原文件名。
 - 将 `AURORA_SETTINGS_DIR` 设为新的目录，使用 `DeviceManager.exe --import <旧版 devices.txt>` 导入 P33/P34 设备记录。已有目录数据时拒绝覆盖。`--inspect` 输出名称。`--rules-test` 单独验证业务规则。`--self-test` 使用内存数据。`--save-test` 仅能在指定的空目录运行，会写入演练数据。

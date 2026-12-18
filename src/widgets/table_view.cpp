@@ -44,6 +44,8 @@ void TableView::setModel(std::shared_ptr<ItemModel> model) {
 
 void TableView::bindModels(std::shared_ptr<TableModel> table, std::shared_ptr<ItemModel> items) {
     finishEditing(false);
+    filter_proxy_.reset();
+    column_filters_.clear();
     ++model_revision_;
     model_changed_connection_ = ScopedConnection();
     model_ = std::move(table);
@@ -455,8 +457,21 @@ void TableView::mouseReleaseEvent(MouseEvent& event) {
                 moveColumn(drag_visual_column_, target);
             }
         }
+        const int clicked = drag_visual_column_;
+        const bool sort = sorting_enabled_ && !dragging_column_ &&
+                          event.position().y < kHeaderHeight && visualColumnAtX(event.position().x) == clicked;
         drag_visual_column_ = -1;
         dragging_column_ = false;
+        if (sort) {
+            const int column = modelColumnForVisual(clicked);
+            if (column >= 0 && (!std::cmp_less(column, mapped_.size()) || mapped_[column].sortable)) {
+                sort_ascending_ = column != sort_column_ || !sort_ascending_;
+                sort_column_ = column;
+                model_->sort(column, sort_ascending_);
+                sortChanged.emit(column, sort_ascending_);
+                refresh();
+            }
+        }
         event.accept();
         return;
     }
@@ -479,8 +494,12 @@ void TableView::mouseDoubleClickEvent(MouseEvent& event) {
             };
             setCurrentRow(row);
             if (stillCurrent()) {
-                rowActivated.emit(row);
-                if (editable_ && stillCurrent()) beginEdit(row, column);
+                if (editable_ && std::cmp_less(column, mapped_.size()) && mapped_[column].editable)
+                    beginEdit(row, column);
+                else {
+                    rowActivated.emit(row);
+                    if (editable_ && stillCurrent()) beginEdit(row, column);
+                }
             }
         }
         event.accept();
@@ -510,6 +529,30 @@ void TableView::keyPressEvent(KeyEvent& event) {
         return;
     }
     const int row_count = model_->rowCount();
+    if (column_reorder_enabled_ && hasModifier(event.modifiers(), Modifier::Control) &&
+        (event.key() == Key::Left || event.key() == Key::Right)) {
+        for (int column : columnOrder()) {
+            if (mapped_.empty() || !mapped_[column].editable) continue;
+            int from = visualColumnForModel(column);
+            moveColumn(from, from + (event.key() == Key::Left ? -1 : 1));
+            event.accept();
+            return;
+        }
+    }
+    if (event.key() == Key::F2 && editable_ && current_row_ >= 0) {
+        for (int column : columnOrder()) {
+            if (!mapped_.empty() && !mapped_[column].editable) continue;
+            event.accept();
+            beginEdit(current_row_, column);
+            return;
+        }
+    }
+    if (event.key() == Key::Escape && edit_row_ >= 0) {
+        cancelEdit();
+        setFocus();
+        event.accept();
+        return;
+    }
     if (event.key() == Key::A && multi_select_ && hasModifier(event.modifiers(), Modifier::Control)) {
         std::vector<int> rows;
         for (int i = 0; i < row_count; ++i)

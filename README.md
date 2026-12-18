@@ -13,6 +13,8 @@ Aurora UI 是一个从零实现的 Windows 桌面 UI 库，形态上接近 **Qt*
 
 > **当前版本 `v0.8.0`（本地候选）**。用[工具包快速创建应用](templates/README.md)，在[设计器中调整表单](templates/settings/README.md)，再用 `aurora.ps1 publish` 生成便携 ZIP。P25 至 P36 均为 0.8.0，请核对提交和 SHA-256，在空目录重编 C++ 应用及插件。参见[P35 设备管理应用开发实战](docs/102-P35-设备管理应用开发实战.md)、[完整工程模板](templates/device_manager/README.md)、[P34 控件开发](docs/97-P34-自定义控件与组合控件开发指南.md)、[控件库集成与预览](docs/98-P34-控件库集成与预览指南.md)、[P33 表单与数据绑定指南](docs/93-P33-表单设计与数据绑定指南.md)、[控件能力矩阵](docs/92-P33-控件属性事件与绑定能力矩阵.md)、[设计器操作指南](docs/89-P32-可视化设计器操作指南.md)、[P32 验收报告](docs/90-P32-验收报告.md)、[设备管理器示例](docs/67-P20-数据与应用架构.md#p30-设备告警与共享请求)、[兼容策略](docs/55-API稳定性与兼容策略.md)和[支持矩阵](docs/56-P17-支持矩阵.md)。
 
+[P38 业务控件与批量选择](docs/111-P38-业务控件与批量选择指南.md)介绍搜索同名选项、数值粘贴校验、树分组勾选、列筛选与阈值编辑。
+
 [P37 强类型字段与批量阈值](docs/109-P37-强类型字段与批量阈值.md)介绍可空值、枚举、跨字段校验和按设备保存告警阈值。详见[P37 本机验收报告](docs/110-P37-验收报告.md)。
 
 [P36 设计器工程与交付指南](docs/107-P36-设计器工程与交付指南.md)介绍如何创建工程、批量编辑控件、管理表单与图片、构建和发布。详见[P36 本机验收报告](docs/108-P36-验收报告.md)。后续规划见 [P36–P45 桌面应用开发路线图](docs/106-P36-P45-桌面应用开发路线图.md)。
@@ -119,7 +121,7 @@ int main() {
 | 文本与滚动控件（C 组） | ✅ 已实现 | `ScrollBar` / `TextBox` / `TextArea` / `ListBox` / `ScrollView` / `ComboBox`；`TextArea` 支持多行编辑、滚动、inline IME、Undo/Redo、字形簇导航；新增 `RichTextLabel`/`RichTextEditor` 富文本展示与基础编辑、`TextArea` 基础 RTL 方向 |
 | 模型/视图与树表 | ✅ 已实现 | 抽象 `TableModel` + `FilteredTableModel` + `TableView`（选择/键盘/滚轮/双击激活/双击内联编辑/表头排序/过滤代理）；自持有 `TreeNode` + `TreeView`（展开/折叠/键盘导航/双击重命名/拖拽节点重挂载） |
 | 复杂控件（D 组） | ✅ 已实现 | `TabView` / `MenuBar` / `ToolBar` / `Ribbon` / `DatePicker` / `Dialog` / `MessageDialog` / `FileDialog`（见 [docs/03](docs/03-控件与实现约定.md) 契约） |
-| 无障碍 | ✅ 已实现（UIA 客户端测试） | 顶层窗口 UIA provider + 控件级 fragment 树（Name/ControlType/Bounds/Enabled/Focus、父子/兄弟导航、SetFocus）；Button/CheckBox/RadioButton/TextBox 的 Invoke/Toggle/Value Pattern，ComboBox 的 ExpandCollapse Pattern，ListBox 的 Selection/SelectionItem Pattern，TextBox/TextArea 的 TextPattern，TableView/TreeView 的 Selection Pattern、TableView 的 Table/Grid Pattern，TreeItem 的 ExpandCollapse/SelectionItem，ScrollView 的 Scroll Pattern；`WM_GETOBJECT` 暴露完整 fragment 树；焦点/名称变更事件；高对比度主题 |
+| 无障碍 | ✅ 已实现（UIA 客户端测试） | 顶层窗口 UIA provider + 控件级 fragment 树（Name/ControlType/Bounds/Enabled/Focus、父子/兄弟导航、SetFocus）；Button/CheckBox/RadioButton/TextBox 的 Invoke/Toggle/Value Pattern，ComboBox 的 ExpandCollapse Pattern，ListBox 的 Selection/SelectionItem Pattern，TextBox/TextArea 的 TextPattern，TableView/TreeView 的 Selection Pattern、TableView 的 Table/Grid Pattern，TreeItem 的 ExpandCollapse/SelectionItem 和复选树的 Toggle，ScrollView 的 Scroll Pattern；`WM_GETOBJECT` 暴露完整 fragment 树；焦点/名称变更事件；高对比度主题 |
 | 安装 / 分发 | ✅ 已实现 | `cmake --install`、`find_package(Aurora CONFIG COMPONENTS ...)`、`Aurora::aurora`、组件 targets、`Aurora::aurora_abi`；CPack ZIP `aurora-ui-0.8.0-win64.zip`；静态库优先，DLL/ABI 策略见 [docs/07](docs/07-ABI与发布.md) 与 [docs/55](docs/55-API稳定性与兼容策略.md) |
 | 模块化构建 | ✅ 已实现 | 八个独立 C++ 组件、聚合入口 `aurora` 和单独的 `aurora.abi`。组件具有独立 CMake 目标，私有实现分区不随包安装 |
 | `gallery` 示例 + 截图模式 | ✅ 已实现 | `gallery.exe`：可交互控件画廊；`gallery --screenshot <dir>` 离屏输出 light/dark、1x/1.5x、hover/focus 与对话框 PNG（无需可见窗口） |

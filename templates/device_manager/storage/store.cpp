@@ -150,7 +150,7 @@ void Store::save(const Settings& s) const {
 Layout Store::layout() const {
     return decode(folder / "layout.json", [](const JsonObject& o) {
         return Layout{integer(o, L"x"), integer(o, L"y"), integer(o, L"w"),
-                      integer(o, L"h"), text(o, L"left"), text(o, L"bottom")};
+                      integer(o, L"h"), text(o, L"left"), text(o, L"bottom"), o.HasKey(L"columns") ? text(o, L"columns") : ""};
     });
 }
 void Store::save(const Layout& l) const {
@@ -161,6 +161,7 @@ void Store::save(const Layout& l) const {
         o.SetNamedValue(L"h", JsonValue::CreateNumberValue(l.h));
         set(o, L"left", l.left);
         set(o, L"bottom", l.bottom);
+        set(o, L"columns", l.columns);
     });
 }
 void Store::log(const string& message) const noexcept {

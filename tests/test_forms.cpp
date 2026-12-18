@@ -61,7 +61,7 @@ TEST_CASE("forms.coverage_and_selection_values") {
     CHECK(!registry.diagnostics("scrollbar max=10 value=11").empty());
     CHECK(!registry.diagnostics("datepicker date=2025-02-29").empty());
     CHECK_EQ(types, 42);
-    CHECK_EQ(events, 23);
+    CHECK_EQ(events, 24);
     CHECK_EQ(properties, 21);
     CHECK(registry.bindingMode("listbox", "value") == Mode::WriteBack);
     CHECK(registry.bindingMode("label", "text") == Mode::Read);

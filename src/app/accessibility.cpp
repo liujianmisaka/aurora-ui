@@ -496,7 +496,13 @@ public:
                 return S_OK;
             case UIA_HelpTextPropertyId:
                 value->vt = VT_BSTR;
-                value->bstrVal = toBstr(widget_->className());
+                if (auto* box = dynamic_cast<TextBox*>(widget_); box && box->numericInput()) {
+                    const auto& spec = *box->numericInput();
+                    value->bstrVal = toBstr(box->inputError().empty() ?
+                        std::format("{} to {}{}", spec.minimum, spec.maximum, spec.unit) : box->inputError());
+                } else if (auto* table = dynamic_cast<TableView*>(widget_); table && table->isEditable())
+                    value->bstrVal = toBstr("F2 edits the first editable column");
+                else value->bstrVal = toBstr(widget_->className());
                 return S_OK;
             case UIA_ControlTypePropertyId:
                 value->vt = VT_I4;

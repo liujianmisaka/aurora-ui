@@ -23,10 +23,10 @@ namespace aurora::detail {
 class TreeItemProvider final : public IRawElementProviderSimple,
                                public IRawElementProviderFragment,
                                public ISelectionItemProvider,
-                               public IExpandCollapseProvider {
+                               public IExpandCollapseProvider, public IToggleProvider {
 public:
     TreeItemProvider(Window& window, UiaProviderHost& root, TreeView* tree, TreeNode* node)
-        : window_(window), root_(root), tree_(tree), path_(pathOf(node)) {}
+        : window_(window), root_(root), tree_(tree), path_(pathOf(node)), key_(node->key()) {}
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** object) override {
         if (object == nullptr) {
@@ -41,6 +41,8 @@ public:
             *object = static_cast<IRawElementProviderFragment*>(this);
         } else if (riid == __uuidof(ISelectionItemProvider)) {
             *object = static_cast<ISelectionItemProvider*>(this);
+        } else if (riid == __uuidof(IToggleProvider)) {
+            *object = static_cast<IToggleProvider*>(this);
         } else if (riid == __uuidof(IExpandCollapseProvider)) {
             *object = static_cast<IExpandCollapseProvider*>(this);
         } else {
@@ -72,7 +74,10 @@ public:
             return E_INVALIDARG;
         }
         *provider = nullptr;
-        if (pattern_id == UIA_SelectionItemPatternId) {
+        if (pattern_id == UIA_TogglePatternId && tree_->isCheckable() && node()) {
+            *provider = static_cast<IToggleProvider*>(this);
+            AddRef();
+        } else if (pattern_id == UIA_SelectionItemPatternId) {
             *provider = static_cast<ISelectionItemProvider*>(this);
             AddRef();
         } else if (pattern_id == UIA_ExpandCollapsePatternId && node() != nullptr &&
@@ -89,6 +94,10 @@ public:
         }
         ::VariantInit(value);
         switch (property_id) {
+            case UIA_IsEnabledPropertyId:
+                value->vt = VT_BOOL;
+                value->boolVal = tree_->isEnabled() && node()->isEnabled() ? VARIANT_TRUE : VARIANT_FALSE;
+                return S_OK;
             case UIA_NamePropertyId:
                 value->vt = VT_BSTR;
                 value->bstrVal = itemBstr(node()->text());
@@ -110,10 +119,6 @@ public:
                     value->lVal = node()->isExpanded() ? ExpandCollapseState_Expanded
                                                       : ExpandCollapseState_Collapsed;
                 }
-                return S_OK;
-            case UIA_IsEnabledPropertyId:
-                value->vt = VT_BOOL;
-                value->boolVal = tree_ != nullptr && tree_->isEnabled() ? VARIANT_TRUE : VARIANT_FALSE;
                 return S_OK;
             case UIA_IsOffscreenPropertyId:
                 value->vt = VT_BOOL;
@@ -264,6 +269,21 @@ public:
         *root = static_cast<IRawElementProviderFragmentRoot*>(root_.fragmentRootAddRef());
         return S_OK;
     }
+    HRESULT STDMETHODCALLTYPE Toggle() override {
+        if (attachment_.expired() || !node()) return UIA_E_ELEMENTNOTAVAILABLE;
+        auto state = node()->checkState();
+        if (!tree_->isCheckable() || !tree_->isEnabled() || state == TreeCheckState::Disabled)
+            return UIA_E_ELEMENTNOTENABLED;
+        return tree_->setChecked(*node(), state != TreeCheckState::Checked) ? S_OK : E_FAIL;
+    }
+    HRESULT STDMETHODCALLTYPE get_ToggleState(ToggleState* state) override {
+        if (!state) return E_INVALIDARG;
+        if (attachment_.expired() || !node()) return UIA_E_ELEMENTNOTAVAILABLE;
+        const auto check = node()->checkState();
+        *state = check == TreeCheckState::Checked ? ToggleState_On :
+                 check == TreeCheckState::Partial ? ToggleState_Indeterminate : ToggleState_Off;
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE Select() override {
         if (attachment_.expired()) return UIA_E_ELEMENTNOTAVAILABLE;
         if (tree_ != nullptr && node() != nullptr) {
@@ -354,6 +374,7 @@ private:
         if (tree_ == nullptr) {
             return nullptr;
         }
+        if (!key_.empty()) return tree_->findNode(key_);
         TreeNode* current = &tree_->root();
         for (const int index : path_) {
             const auto children = current->children();
@@ -370,6 +391,7 @@ private:
     TreeView* tree_ = nullptr;
     std::weak_ptr<int> attachment_ = WindowPrivate::uiaAttachment(tree_);
     std::vector<int> path_;
+    std::string key_;
     std::atomic<ULONG> references_{1};
 };
 

@@ -38,6 +38,7 @@ Workspace::Workspace(Store storage, bool ephemeral)
     fields = std::make_shared<ui::UiBindingContext>(Row{{"summary", ""},
                                                         {"message", "Simulation only"},
                                                         {"search", ""},
+                                                        {"filterBy", "all"},
                                                         {"type", "all"},
                                                         {"stateFilter", "all"},
                                                         {"state", "offline"},
@@ -57,13 +58,34 @@ Workspace::Workspace(Store storage, bool ephemeral)
     window.setContent(std::move(*content));
     window.setCommandRouter(router);
     auto keys = columns;
-    if (table().columnSpecs().size() == 7) {
+    if (std::ranges::any_of(table().columnSpecs(), [](const auto& spec) { return spec.key == "notes"; })) {
         keys.push_back("notes");
         model->withNotes = true;
     }
     auto mapped = table().setMappedModel(model, keys);
     if (!mapped)
         throw std::runtime_error(mapped.error().message);
+    model->writeThreshold = [this](string id, string value) {
+        try {
+            auto* d = catalog.device(id);
+            require(d && d->enabled, "This device is disabled");
+            auto next = catalog.withThresholds({id}, number(value, 1, 100));
+            commit(std::move(next), id, group, true);
+            return true;
+        } catch (const std::exception& e) {
+            message(e.what());
+            return false;
+        }
+    };
+    table().setCellEditorFactory([](const ui::TableView::CellEditorContext& edit) -> std::unique_ptr<ui::Widget> {
+        if (edit.column != 6) return {};
+        auto box = std::make_unique<ui::TextBox>(edit.value);
+        box->setName("Alarm threshold");
+        box->setNumericInput(ui::NumericInput{1, 100, true, true, "%"}).value();
+        box->selectRange(0, static_cast<int>(edit.value.size()));
+        box->submitted.connect([input=box.get(), commit=edit.commit] { commit(input->text()); });
+        return box;
+    });
     nav().root().setText("All devices");
     nav().root().setExpanded(true);
     nav().setMinimumSize({174, 100});
@@ -114,7 +136,7 @@ void Workspace::details() {
         alarm += status == "alarm";
     }
     set("summary", std::format("{} shown / {} total     |     {} online     {} alarms     |     SIMULATION",
-                               model->rowCount(), catalog.devices.size(), online, alarm));
+                               table().model()->rowCount(), catalog.devices.size(), online, alarm));
     commands->invalidate();
 }
 void Workspace::refresh(bool rebuild) {
@@ -124,7 +146,9 @@ void Workspace::refresh(bool rebuild) {
     if (rebuild)
         nav().replaceNodes(hierarchy(catalog)).value();
     model->filter(catalog, group, *fields, tick, prefs.threshold);
-    int row = selected.empty() ? -1 : model->rowForKey(selected);
+    for (auto key : {"name", "address"})
+        table().setColumnFilter(key, fields->value("filterBy") == key ? fields->value("search") : "").value();
+    int row = selected.empty() ? -1 : table().itemModel()->rowForKey(selected);
     if (row < 0)
         selected.clear();
     table().setCurrentRow(row);
@@ -140,6 +164,7 @@ void Workspace::resetFilters() {
     Guard guard(syncing);
     set("type", "all");
     set("search", "");
+    set("filterBy", "all");
     set("stateFilter", "all");
 }
 void Workspace::commit(Catalog next, string focus, string scope, bool keepFilters) {
@@ -200,7 +225,7 @@ void Workspace::connect() {
     action("selection", [this] {
         if (syncing)
             return;
-        selected = model->rowKey(table().currentRow()).value_or("");
+        selected = table().model()->rowKey(table().currentRow()).value_or("");
         Guard guard(syncing);
         if (!selected.empty())
             nav().selectKey("d:" + selected);
@@ -221,13 +246,21 @@ void Workspace::connect() {
     action("group.edit", [this] { dialog("group", false); }, folder);
     action("group.delete", [this] { remove(true); }, folder);
     action("settings", [this] { dialog("settings", false); });
-    action("batch", [this] { dialog("batch", false); }, [this] { return model->rowCount() > 0; });
+    action("batch", [this] { dialog("batch", false); }, [this] { return table().model()->rowCount() > 0; });
     action("about", [this] { dialog("about", false); });
     action("refresh", [this] {
         ++tick;
         refresh();
     });
     action("resetLayout", [this] {
+        table().resetColumnOrder();
+        for (const auto& spec : table().columnSpecs()) {
+            if (spec.key == "notes") table().setColumnWidth(7, spec.width);
+            else {
+                auto it = std::ranges::find(columns, spec.key);
+                if (it != columns.end()) table().setColumnWidth(static_cast<int>(it-columns.begin()),spec.width);
+            }
+        }
         window.setSize({1120, 740});
         get<ui::DockContainer>("workspace").placeDock("navigation", ui::DockSide::Left, 236);
         get<ui::DockContainer>("right").placeDock("details", ui::DockSide::Bottom, 212);
@@ -238,6 +271,7 @@ void Workspace::connect() {
 void Workspace::restore() {
     try {
         auto l = store.layout();
+        if (!l.columns.empty()) require(bool(table().restoreColumnState(l.columns)), "Invalid saved columns");
         int width = number(l.left, 174, 1200), height = number(l.bottom, 204, 1200);
         require(l.w >= 1000 && l.w <= 16384 && l.h >= 660 && l.h <= 16384, "Invalid window size");
         window.setSize({float(l.w), float(l.h)});
@@ -259,7 +293,7 @@ void Workspace::saveLayout() {
     try {
         store.save(Layout{int(p.x), int(p.y), int(size.width), int(size.height),
                           std::to_string(int(nav().geometry().width)),
-                          std::to_string(int(get<ui::TabView>("details").geometry().height))});
+                          std::to_string(int(get<ui::TabView>("details").geometry().height)), table().saveColumnState()});
     } catch (...) {
         store.log("Layout save failed");
     }

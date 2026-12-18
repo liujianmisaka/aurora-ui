@@ -67,7 +67,12 @@ Status FormSession::apply(const UiNode& form, const Writer& save, Widget* root) 
             if (std::cmp_less(size, std::stoi(n.attribute("minLength", "0")))) return fail("too short");
             const auto limit = std::stoi(n.attribute("maxLength", "0"));
             if (limit && std::cmp_greater(size, limit)) return fail("too long");
-            if (!text.empty() && (n.has("minimum") || n.has("maximum"))) {
+            if (n.has("integer") || n.has("unit")) {
+                NumericInput spec{std::stod(n.attribute("minimum")), std::stod(n.attribute("maximum")),
+                                  n.attribute("integer") == "true", n.attribute("required") == "true",
+                                  n.attribute("unit")};
+                if (auto result = spec.validate(text); !result) return fail(result.error().message);
+            } else if (!text.empty() && (n.has("minimum") || n.has("maximum"))) {
                 double value{};
                 auto end = text.data() + text.size();
                 auto parsed = std::from_chars(text.data(), end, value);

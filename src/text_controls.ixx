@@ -203,10 +203,24 @@ private:
 // an internal std::wstring (UTF-16, matching Win32). Caret and selection
 // indices are UTF-16 code unit offsets; navigation skips surrogate pairs so the
 // caret never splits a code point.
+struct NumericInput {
+    double minimum, maximum;
+    bool integer = false;
+    bool required = true;
+    std::string unit;
+    [[nodiscard]] Status validate(std::string_view value) const;
+};
+
 class TextBox : public Widget {
 public:
     [[nodiscard]] AccessibleInfo accessibility() override;
     explicit TextBox(std::string text = {});
+    Status setNumericInput(std::optional<NumericInput> rules);
+    [[nodiscard]] const std::optional<NumericInput>& numericInput() const noexcept { return numeric_; }
+    [[nodiscard]] const std::string& inputError() const noexcept { return input_error_; }
+    bool validateInput();
+    bool pasteText(std::string_view text);
+    Signal<void(const std::string&)> inputErrorChanged;
     ~TextBox() override;
 
     [[nodiscard]] std::string text() const;
@@ -281,6 +295,10 @@ private:
     void deleteForward();
     void copySelectionToClipboard();
     void cutSelectionToClipboard();
+    std::optional<NumericInput> numeric_;
+    std::string input_error_;
+    void reportInputError(std::string error);
+    float unitWidth() const;
     void pasteFromClipboard();
     void notifyTextChanged();
     void restartBlink();
