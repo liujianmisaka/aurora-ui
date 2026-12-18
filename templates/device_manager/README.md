@@ -31,7 +31,7 @@ $project = Join-Path (Split-Path $PWD -Parent) '设备管理应用'
 
 ## 定制
 
-在 forms 下修改六份表单，保留业务控件名称和命令。表格的前六个字段由 models/directory.ixx 解释，允许按键调序，另支持追加 notes 字段。库的 endpointeditor.aurora.ui 在控件库的 forms 下。修改后重新构建。业务规则见 domain，读写见 storage，弹窗和主界面见 windows。编辑器的 .preview 文件只为设计提供示例字段。
+在 forms 下修改六份表单，保留业务控件名称和命令。表格的七个字段（含 threshold）由 models/directory.ixx 解释，允许按键调序，另支持追加 notes 字段。库的 endpointeditor.aurora.ui 在控件库的 forms 下。修改后重新构建。业务规则见 domain，读写见 storage，弹窗和主界面见 windows。编辑器的 .preview 文件只为设计提供示例字段。
 
 ## 在设计器管理工程
 
