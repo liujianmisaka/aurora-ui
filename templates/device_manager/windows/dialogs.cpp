@@ -13,11 +13,24 @@ void Workspace::dialog(string name, bool create) {
     auto id = create ? catalog.nextId() : (deviceForm ? selected : group);
     Row initial{{"error", ""}};
     std::vector<string> batch;
+    std::optional<ui::ItemTargets> snapshot;
+    auto resolve = [this](std::string_view key) { return version(key); };
+    bool stale = false;
+    auto outdated = [&] {
+        if (snapshot && !snapshot->current(*table().itemModel(), resolve)) stale = true;
+        return stale;
+    };
+    const string retry = "Targets changed. Reopen the batch and refresh the preview.";
+    auto hidden = [&](const string& key) { return table().itemModel()->rowForKey(key) < 0; };
+    auto hiddenCount = [&] { return std::ranges::count_if(batch, hidden); };
+    ui::ScopedConnection visibleLink;
+    std::function<void()> showTargets;
     std::vector<ui::TreeItem> options;
     std::vector<std::pair<string,string>> groups{{"all","All visible groups"}};
     if (name == "batch") {
         const auto& rows = table().selectionModel()->selectedRows();
-        std::set<string> chosen, visible;
+        const auto& hiddenKeys = table().selectionModel()->hiddenKeys();
+        std::set<string> chosen = hiddenKeys, visible = hiddenKeys;
         for (int r : rows)
             if (auto key = table().model()->rowKey(r)) chosen.insert(*key);
         for (int i = 0; i < table().model()->rowCount(); ++i)
@@ -35,7 +48,7 @@ void Workspace::dialog(string name, bool create) {
                 const auto key = item.key.substr(2);
                 if (!visible.contains(key)) return true;
                 item.enabled = catalog.device(key)->enabled;
-                item.checked = item.enabled && (chosen.size() < 2 || chosen.contains(key));
+                item.checked = item.enabled && (chosen.empty() || chosen.contains(key));
                 return false;
             });
         };
@@ -93,6 +106,10 @@ void Workspace::dialog(string name, bool create) {
             return parsed.ec == std::errc{} && parsed.ptr == end && n >= 1 && n <= 100 ? "true" : "false";
         }).value();
         draft.addRule("choices", [&](const Row&) -> ui::Status {
+            if (outdated() || (!batch.empty() && !snapshot)) {
+                field("result", "");
+                return std::unexpected(ui::Error::make(ui::ErrorCode::InvalidArgument, retry));
+            }
             if (batch.empty())
                 return std::unexpected(ui::Error::make(ui::ErrorCode::InvalidArgument, "Check at least one enabled device"));
             for (const auto& key : batch)
@@ -104,7 +121,20 @@ void Workspace::dialog(string name, bool create) {
             if (row.at("ready") == "true") return {};
             return std::unexpected(ui::Error::make(ui::ErrorCode::InvalidArgument, "Enter an integer from 1 to 100"));
         });
+        actions->add("dropHidden", [&] {
+            auto& choices = child<ui::TreeView>(*active->bodyWidget(), "choices");
+            auto keys = batch;
+            for (const auto& key : keys)
+                if (hidden(key))
+                    if (auto* node = choices.findNode("d:" + key)) choices.setChecked(*node, false);
+            return true;
+        }, [&] { return hiddenCount() > 0; });
         actions->add("previewBatch", [&, context] {
+            if (!snapshot || outdated()) {
+                field("result", "");
+                field("error", retry);
+                return true;
+            }
             auto value = context->typedValue("limit").value();
             int limit = std::holds_alternative<std::monostate>(value)
                             ? prefs.threshold : static_cast<int>(std::get<std::int64_t>(value));
@@ -162,7 +192,8 @@ void Workspace::dialog(string name, bool create) {
                         std::optional<int> limit;
                         if (row.at("inherit") != "true")
                             limit = number(row.at("limit"), 1, 100);
-                        commit(catalog.withThresholds(batch, limit), selected, group, true);
+                        require(snapshot && !outdated() && snapshot->keys() == batch, retry);
+                        commit(catalog.withThresholds(snapshot->keys(), limit), selected, group, true);
                         message(std::format("Saved thresholds for {} devices", batch.size()));
                     } else if (name == "settings") {
                         Settings next{row.at("auto") == "true", row.at("restore") == "true",
@@ -201,7 +232,7 @@ void Workspace::dialog(string name, bool create) {
         child<ui::ImageView>(body, "icon").setImage(std::move(*image));
         auto& tree = child<ui::TreeView>(body, "choices");
         auto& search = child<ui::ComboBox>(body, "groupSearch");
-        tree.root().setText("All visible devices");
+        tree.root().setText("All devices in this batch");
         tree.root().setExpanded(true);
         tree.replaceNodes(std::move(options)).value();
         tree.setCurrentNode(&tree.root());
@@ -212,26 +243,34 @@ void Workspace::dialog(string name, bool create) {
             else tree.selectKey(search.currentValue());
             tree.setFocus();
         });
-        tree.checksChanged.connect([&] {
-            batch.clear();
+        showTargets = [&] {
             string names;
-            for (const auto& key : tree.checkedKeys()) {
-                if (!key.starts_with("d:")) continue;
-                auto id = key.substr(2);
-                auto* d = catalog.device(id);
-                if (!d || !d->enabled) continue;
-                batch.push_back(id);
+            for (const auto& id : batch) {
                 if (!names.empty()) names += "\n";
-                names += d->name + " [" + id + "]";
+                auto* d = catalog.device(id);
+                names += (d ? d->name : "Removed") + " [" + id + "]" + (hidden(id) ? " (hidden)" : "");
             }
             field("targets", names);
-            field("scope", std::format("{} selected   /   Global default {}%   /   Space to check a group or device",
-                                       batch.size(), prefs.threshold));
+            field("scope", std::format("{} selected ({} hidden)   /   Default {}%   /   Space toggles a group or device",
+                                       batch.size(), hiddenCount(), prefs.threshold));
+            if (outdated()) {
+                field("result", "");
+                field("error", retry);
+            }
+            actions->invalidate();
+        };
+        tree.checksChanged.connect([&] {
+            outdated();
+            batch.clear();
+            for (const auto& key : tree.checkedKeys())
+                if (key.starts_with("d:")) batch.push_back(key.substr(2));
+            snapshot = ui::ItemTargets::capture(*table().itemModel(), batch, resolve);
             field("error", batch.empty() ? "Check at least one enabled device" : "");
             field("result", "");
-            actions->invalidate();
+            showTargets();
         });
         tree.checksChanged.emit();
+        visibleLink = table().itemModel()->changed.connect([&] { showTargets(); });
         auto& limit = child<ui::TextBox>(body, "limit");
         auto setRequired = [&](bool required) {
             auto rules = limit.numericInput().value();

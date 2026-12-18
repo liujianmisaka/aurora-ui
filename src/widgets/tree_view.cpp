@@ -301,6 +301,48 @@ TreeNode* TreeView::findNode(std::string_view key) const {
     return visit(visit, *root_);
 }
 
+void TreeView::setSelectionModel(std::shared_ptr<ItemSelectionModel> selection, std::string prefix) {
+    selection_to_tree_.disconnect();
+    tree_to_selection_.disconnect();
+    row_selection_ = std::move(selection);
+    selection_prefix_ = std::move(prefix);
+    if (!row_selection_) return;
+    selection_to_tree_ = row_selection_->currentChanged.connect([this](int) { followCurrent(); });
+    tree_to_selection_ = currentChanged.connect([this](TreeNode* node) {
+        if (following_selection_ || node != current_node_) return;
+        auto selection = row_selection_;
+        auto model = selection->model();
+        if (!model) return;
+        int row = -1;
+        if (node && node->key().starts_with(selection_prefix_)) {
+            auto key = std::string_view(node->key()).substr(selection_prefix_.size());
+            if (!key.empty()) {
+                row = model->rowForKey(key);
+                if (row < 0 || row >= model->rowCount() || model->rowKey(row) != key) row = -1;
+            }
+        }
+        selection->setCurrentRow(row);
+    });
+    followCurrent();
+}
+
+void TreeView::followCurrent() {
+    if (!row_selection_ || following_selection_) return;
+    struct Guard {
+        bool& flag;
+        ~Guard() { flag = false; }
+    } guard{following_selection_};
+    following_selection_ = true;
+    auto model = row_selection_->model();
+    auto row = row_selection_->currentRow();
+    if (model && row >= 0 && row < model->rowCount()) {
+        auto key = model->rowKey(row);
+        if (key && !key->empty() && selectKey(selection_prefix_ + *key)) return;
+    }
+    if (current_node_ && current_node_ != root_.get() && current_node_->key().starts_with(selection_prefix_))
+        setCurrentNode(nullptr);
+}
+
 bool TreeView::selectKey(std::string_view key) {
     auto* node = findNode(key);
     if (!node) return false;
@@ -369,7 +411,8 @@ Status TreeView::replaceNodes(std::vector<TreeItem> items) {
     for (auto& child : root_->owned_children_) child->parent_ = root_.get();
     root_->changed();
     refresh();
-    if (had && !selectKey(selected)) currentChanged.emit(nullptr);
+    if (row_selection_ && row_selection_->currentRow() >= 0) followCurrent();
+    else if (had && !selectKey(selected)) currentChanged.emit(nullptr);
     return {};
 }
 

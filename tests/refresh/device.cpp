@@ -11,6 +11,7 @@ import aurora;
 import device_fleet;
 import device_refresh;
 import device_panel;
+import device_alerts;
 
 #include "../http_loopback.inc"
 
@@ -345,6 +346,46 @@ int main(int argc, char** argv) {
         if (mode == "app-reopen") { reopenApplication(); return 0; }
         ui::Application app("Device refresh tests");
         app.setQuitOnLastWindowClosed(false);
+        if (mode == "model-check") {
+            auto model = std::make_shared<AlertModel>();
+            auto proxy = std::make_shared<ui::SortFilterProxyModel>(model);
+            auto selection = std::make_shared<ui::ItemSelectionModel>(proxy);
+            auto before = proxy->changed.size();
+            {
+                ui::ModelCheck alerts(model), sorted(proxy, selection);
+                model->replace({{"B","high","motor"}, {"A","low","fan"}});
+                selection->selectRow(0);
+                proxy->setSort(0, true);
+                require(selection->currentRow() == 1 && proxy->rowKey(1) == "B", "Alert identity");
+                model->replace({{"B","low","new page"}});
+                require(selection->currentRow() == -1 && selection->selectedRows().empty(), "Old alert selection");
+                require(alerts.ok() && sorted.ok(), "Alert model contract");
+            }
+            require(proxy->changed.size() == before, "Model check subscription leaked");
+            ReadQueue queue;
+            bool current = true;
+            int deliveries = 0;
+            auto start = [] { return LoadJob{[] { return std::optional<std::string>("late"); }, {}}; };
+            auto deliver = [&](std::string_view) { ++deliveries; return true; };
+            {
+                ReadChannel page(queue);
+                page.submit(start, [&] { return current; }, deliver);
+                current = false;
+                queue.collect();
+                queue.collect();
+                require(page.stats().stale == 1 && !page.stats().failed && !deliveries, "Stale was delivered");
+                current = true;
+                page.submit(start, [&] { return current; }, deliver);
+                queue.collect();
+                queue.collect();
+                require(page.stats().applied == 1 && deliveries == 1, "Redelivery");
+                page.submit(start, [&] { return current; }, deliver);
+            }
+            queue.collect();
+            require(deliveries == 1 && !queue.inFlight(), "Delivery after close");
+            std::puts("PASS alert model, stale, retry and close");
+            return 0;
+        }
         if (mode.starts_with("query-") || mode.starts_with("four-") || mode == "replay") {
             Manual source;
             Audit audit(argc == 3 ? argv[2] : nullptr);

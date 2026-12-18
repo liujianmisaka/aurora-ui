@@ -24,13 +24,17 @@ class Directory final : public aurora::TableModel {
     bool ascending = true;
 
   public:
-    bool withNotes = false;
+    std::vector<string> keys = columns;
+    int column(std::string_view name) const {
+        auto it = std::ranges::find(keys, name);
+        return it == keys.end() ? -1 : static_cast<int>(it - keys.begin());
+    }
     std::function<bool(string, string)> writeThreshold;
     bool setCellText(int row, int column, string value) override {
         auto id = rowKey(row);
-        return id && column == 6 && writeThreshold && writeThreshold(*id, std::move(value));
+        return id && column == this->column("threshold") && writeThreshold && writeThreshold(*id, std::move(value));
     }
-    int columnCount() const override { return withNotes ? 8 : 7; }
+    int columnCount() const override { return static_cast<int>(keys.size()); }
     int rowCount() const override { return static_cast<int>(data.size()); }
     std::optional<string> rowKey(int row) const override {
         if (row < 0 || row >= rowCount())
@@ -52,7 +56,7 @@ class Directory final : public aurora::TableModel {
         std::stable_sort(data.begin(), data.end(), [&](auto& a, auto& b) {
             auto& x = asc ? a[c] : b[c];
             auto& y = asc ? b[c] : a[c];
-            return c == 3 || c == 6 ? std::stoi(x) < std::stoi(y) : x < y;
+            return keys[c] == "port" || keys[c] == "threshold" ? std::stoi(x) < std::stoi(y) : x < y;
         });
         notifyChanged();
     }

@@ -41,6 +41,7 @@ public:
     DatasetRef() = default;
     explicit DatasetRef(const ItemModel& model);
     [[nodiscard]] bool current() const;
+    [[nodiscard]] bool matches(const ItemModel& model) const;
 private:
     std::weak_ptr<const Dataset> owner_;
     std::size_t version_ = 0;
@@ -226,6 +227,10 @@ public:
     [[nodiscard]] int currentRow() const noexcept { return current_row_; }
 
     void selectRow(int row, bool select = true);
+    // Opt in only for keyed, filtered models. The predicate queries the unfiltered store.
+    void retainHiddenKeys(std::function<bool(std::string_view)> exists);
+    [[nodiscard]] const std::set<std::string>& hiddenKeys() const noexcept { return hidden_; }
+    void discardHidden();
     void replaceSelection(std::vector<int> rows, int current);
     void clear();
     [[nodiscard]] bool isRowSelected(int row) const;
@@ -240,10 +245,44 @@ private:
     std::vector<int> selected_;
     std::optional<std::string> current_key_;
     std::unordered_map<int, std::string> selected_keys_;
+    std::function<bool(std::string_view)> exists_;
+    std::set<std::string> hidden_;
     void reconcile();
     void observe();
     ScopedConnection model_changed_;
     ScopedConnection model_reset_;
+};
+
+// Debug-time conformance monitor for keyed models. Attach after the selection model.
+class ModelCheck final {
+public:
+    explicit ModelCheck(std::shared_ptr<ItemModel> model, std::shared_ptr<ItemSelectionModel> selection = {});
+    ModelCheck(const ModelCheck&) = delete;
+    ModelCheck& operator=(const ModelCheck&) = delete;
+    [[nodiscard]] const std::string& error() const noexcept { return error_; }
+    [[nodiscard]] bool ok() const noexcept { return error_.empty(); }
+private:
+    void inspect(ItemChange change);
+    std::shared_ptr<ItemModel> model_;
+    std::shared_ptr<ItemSelectionModel> selection_;
+    std::vector<std::string> keys_;
+    std::string error_;
+    ScopedConnection subscription_;
+};
+
+// A target set is independent of visible positions. Revisions come from the authoritative store.
+class ItemTargets {
+public:
+    using Revision = std::function<std::optional<std::uint64_t>(std::string_view)>;
+    [[nodiscard]] static std::optional<ItemTargets> capture(const ItemModel& model,
+        std::span<const std::string> keys, const Revision& revision);
+    [[nodiscard]] bool current(const ItemModel& model, const Revision& revision) const;
+    [[nodiscard]] const std::vector<std::string>& keys() const noexcept { return keys_; }
+private:
+    explicit ItemTargets(const ItemModel& model) : dataset_(model) {}
+    detail::DatasetRef dataset_;
+    std::vector<std::string> keys_;
+    std::vector<std::uint64_t> revisions_;
 };
 
 // Legacy table contract. Announce data changes via notifyChanged().

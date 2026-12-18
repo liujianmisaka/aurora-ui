@@ -19,6 +19,8 @@ ItemSelectionModel& ItemSelectionModel::operator=(ItemSelectionModel&& other) {
     selected_ = std::move(other.selected_);
     current_key_ = std::exchange(other.current_key_, {});
     selected_keys_ = std::move(other.selected_keys_);
+    exists_ = std::move(other.exists_);
+    hidden_ = std::move(other.hidden_);
     currentChanged = std::move(other.currentChanged);
     selectionChanged = std::move(other.selectionChanged);
     observe();
@@ -48,24 +50,45 @@ void ItemSelectionModel::reconcile() {
 
     std::vector<int> rows;
     std::unordered_map<int, std::string> keys;
+    std::set<std::string> hidden;
+    const auto restore = [&](const std::string& key) {
+        if (const int mapped = resolve(key); mapped >= 0) {
+            rows.push_back(mapped);
+            keys.emplace(mapped, key);
+        } else if (exists_ && exists_(key)) {
+            hidden.insert(key);
+        }
+    };
+    for (const auto& key : hidden_) restore(key);
     for (int row : selected_) {
         auto entry = selected_keys_.find(row);
         if (entry == selected_keys_.end()) {
             if (row < count) rows.push_back(row);
-        } else if (const int mapped = resolve(entry->second); mapped >= 0) {
-            rows.push_back(mapped);
-            keys.emplace(mapped, entry->second);
-        }
+        } else restore(entry->second);
     }
     std::sort(rows.begin(), rows.end());
-    const bool changed = rows != selected_ || keys != selected_keys_;
+    const bool changed = rows != selected_ || keys != selected_keys_ || hidden != hidden_;
+    hidden_ = std::move(hidden);
     selected_ = std::move(rows);
     selected_keys_ = std::move(keys);
     if (previous != current_row_) currentChanged.emit(current_row_);
     if (changed) selectionChanged.emit();
 }
 
+void ItemSelectionModel::retainHiddenKeys(std::function<bool(std::string_view)> exists) {
+    exists_ = std::move(exists);
+    if (model_) reconcile();
+}
+
+void ItemSelectionModel::discardHidden() {
+    if (hidden_.empty()) return;
+    hidden_.clear();
+    selectionChanged.emit();
+}
+
 void ItemSelectionModel::setModel(std::shared_ptr<ItemModel> model) {
+    exists_ = {};
+    hidden_.clear();
     model_ = std::move(model);
     observe();
     current_row_ = -1;
@@ -123,9 +146,10 @@ void ItemSelectionModel::replaceSelection(std::vector<int> rows, int current) {
 }
 
 void ItemSelectionModel::clear() {
-    if (selected_.empty() && current_row_ < 0) {
+    if (hidden_.empty() && selected_.empty() && current_row_ < 0) {
         return;
     }
+    hidden_.clear();
     selected_.clear();
     current_key_.reset();
     selected_keys_.clear();

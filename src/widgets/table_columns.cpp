@@ -10,6 +10,18 @@ std::string TableView::columnFilter(std::string_view field) const {
     return it == column_filters_.end() ? std::string{} : it->second;
 }
 
+Status TableView::prepareColumnFilters() {
+    if (!item_model_ || mapped_.empty())
+        return std::unexpected(Error::make(ErrorCode::InvalidArgument, "Expected a mapped model"));
+    if (filter_proxy_) return {};
+    auto projection = std::make_shared<SortFilterProxyModel>(item_model_);
+    auto old = selection_;
+    bindModels(asTableModel(projection), projection);
+    filter_proxy_ = projection;
+    if (old) selection_->replaceSelection(old->selectedRows(), old->currentRow());
+    return {};
+}
+
 Status TableView::setColumnFilter(std::string_view field, std::string query) {
     if (!item_model_ || std::ranges::find(mapped_, field, &TableColumnSpec::key) == mapped_.end())
         return std::unexpected(Error::make(ErrorCode::NotFound, "Unknown column"));
@@ -17,12 +29,8 @@ Status TableView::setColumnFilter(std::string_view field, std::string query) {
     auto filters = column_filters_;
     if (query.empty()) filters.erase(std::string(field));
     else filters[std::string(field)] = std::move(query);
+    if (auto ready = prepareColumnFilters(); !ready) return ready;
     auto proxy = filter_proxy_;
-    if (!proxy) {
-        proxy = std::make_shared<SortFilterProxyModel>(item_model_);
-        bindModels(asTableModel(proxy), proxy);
-        filter_proxy_ = proxy;
-    }
     column_filters_ = std::move(filters);
     std::vector<std::pair<int,std::string>> terms;
     for (auto& [key, text] : column_filters_) {

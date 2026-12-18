@@ -45,6 +45,7 @@ class ReadQueue {
         std::shared_ptr<State> state;
         std::uint64_t intent, work;
         LoadJob job;
+        Check valid;
     };
 
 public:
@@ -72,11 +73,19 @@ public:
             const auto state = slot->state;
             const auto intent = slot->intent;
             const auto work = slot->work;
+            auto valid = std::move(slot->valid);
             slot.reset();
             ++state->stats.finished;
             if (trace) trace({state->number, intent, work, "finished"});
             // A setter may change pages or recursively pump messages.
-            if (intent == state->stats.requested && state->apply) complete(*state, *body);
+            // Recheck after transport completion. Stale results have no success/failure callback.
+            if (intent == state->stats.requested && state->apply) {
+                const bool current = valid();
+                if (intent == state->stats.requested && state->apply) {
+                    if (current) complete(*state, *body);
+                    else cancel(*state, false);
+                }
+            }
             launch();
         }
         if (!inFlight()) timer_.stop();
@@ -180,7 +189,7 @@ private:
             }
             auto& s = state.stats;
             state.work = ++serial_;
-            slot->emplace(Running{next.state, s.requested, state.work, std::move(job)});
+            slot->emplace(Running{next.state, s.requested, state.work, std::move(job), std::move(next.valid)});
             ++s.started;
             s.peakFlight = std::max(s.peakFlight, s.started - s.finished);
             event(state, "started");

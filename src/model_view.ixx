@@ -63,6 +63,8 @@ public:
     // Keys follow model order, specifications follow visual order.
     Status setMappedModel(std::shared_ptr<TableModel> model, std::span<const std::string> keys);
     // Filters and persisted state use field keys, independent of visual order.
+    // Install the projection before sharing its selection with other views.
+    Status prepareColumnFilters();
     Status setColumnFilter(std::string_view field, std::string query);
     [[nodiscard]] std::string columnFilter(std::string_view field) const;
     [[nodiscard]] std::string saveColumnState() const;
@@ -440,6 +442,9 @@ public:
     bool setNodeEnabled(TreeNode& node, bool enabled);
     [[nodiscard]] std::vector<std::string> checkedKeys() const;
     Signal<void()> checksChanged;
+    // Match keyed nodes to model rows without coupling the model to a widget.
+    void setSelectionModel(std::shared_ptr<ItemSelectionModel> selection, std::string keyPrefix = {});
+    [[nodiscard]] bool followingSelection() const noexcept { return following_selection_; }
     Status replaceNodes(std::vector<TreeItem> items);
     TreeNode* findNode(std::string_view key) const;
     TreeNode* insertNode(TreeNode& parent, std::string key, std::string text);
@@ -555,6 +560,11 @@ private:
 
     std::unique_ptr<TreeNode> root_;
 
+    void followCurrent();
+    std::shared_ptr<ItemSelectionModel> row_selection_;
+    std::string selection_prefix_;
+    bool following_selection_ = false;
+    ScopedConnection selection_to_tree_, tree_to_selection_;
     TreeNode* current_node_ = nullptr;
 
     int first_visible_row_ = 0;

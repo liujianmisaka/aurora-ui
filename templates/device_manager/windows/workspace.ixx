@@ -31,6 +31,7 @@ class Workspace {
     friend int exercise(Workspace&, bool, const fs::path&);
     Store store;
     bool transient;
+    bool savedCatalog = false;
     Catalog catalog;
     Settings prefs;
     std::map<string, ui::UiResource> forms;
@@ -44,6 +45,10 @@ class Workspace {
     string group, selected, history;
     bool syncing = false;
     unsigned tick = 0;
+    std::uint64_t revision = 0;
+    std::map<string, std::uint64_t, std::less<>> versions;
+    ui::ScopedConnection selectionLink;
+    std::optional<std::uint64_t> version(std::string_view key) const;
     template <class T> T& get(std::string_view id) { return child<T>(window.content(), id); }
     ui::TreeView& nav() { return get<ui::TreeView>("navigation"); }
     ui::TableView& table() { return get<ui::TableView>("devices"); }

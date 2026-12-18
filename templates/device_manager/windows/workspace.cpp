@@ -18,6 +18,7 @@ Workspace::Workspace(Store storage, bool ephemeral)
     : store(std::move(storage)), transient(ephemeral), catalog(transient ? demo() : store.load()),
       prefs(transient ? Settings{} : store.preferences()),
       window({.title = "Aurora Device Manager", .size = {1120, 740}, .minimumSize = {1000, 660}}) {
+    savedCatalog = !transient && fs::exists(store.folder / "devices.json");
     auto dir = device::appDirectory() / "resources";
     device::registerLibrary(registry, dir).value();
     std::ifstream index(dir / "aurora.resources");
@@ -57,14 +58,22 @@ Workspace::Workspace(Store storage, bool ephemeral)
         throw std::runtime_error(content.error().message);
     window.setContent(std::move(*content));
     window.setCommandRouter(router);
-    auto keys = columns;
+    auto& keys = model->keys;
     if (std::ranges::any_of(table().columnSpecs(), [](const auto& spec) { return spec.key == "notes"; })) {
         keys.push_back("notes");
-        model->withNotes = true;
     }
     auto mapped = table().setMappedModel(model, keys);
     if (!mapped)
         throw std::runtime_error(mapped.error().message);
+    table().prepareColumnFilters().value();
+    auto selection = table().selectionModel();
+    selection->retainHiddenKeys([this](std::string_view key) {
+        return catalog.device(string(key)) != nullptr;
+    });
+    nav().setSelectionModel(selection, "d:");
+    selectionLink = selection->selectionChanged.connect([this] {
+        if (!syncing) details();
+    });
     model->writeThreshold = [this](string id, string value) {
         try {
             auto* d = catalog.device(id);
@@ -77,8 +86,8 @@ Workspace::Workspace(Store storage, bool ephemeral)
             return false;
         }
     };
-    table().setCellEditorFactory([](const ui::TableView::CellEditorContext& edit) -> std::unique_ptr<ui::Widget> {
-        if (edit.column != 6) return {};
+    table().setCellEditorFactory([this](const ui::TableView::CellEditorContext& edit) -> std::unique_ptr<ui::Widget> {
+        if (edit.column != model->column("threshold")) return {};
         auto box = std::make_unique<ui::TextBox>(edit.value);
         box->setName("Alarm threshold");
         box->setNumericInput(ui::NumericInput{1, 100, true, true, "%"}).value();
@@ -135,8 +144,11 @@ void Workspace::details() {
         online += status == "online";
         alarm += status == "alarm";
     }
-    set("summary", std::format("{} shown / {} total     |     {} online     {} alarms     |     SIMULATION",
-                               table().model()->rowCount(), catalog.devices.size(), online, alarm));
+    const auto selection = table().selectionModel();
+    const auto hidden = selection->hiddenKeys().size();
+    set("summary", std::format("{} shown / {} total   |   {} selected ({} hidden)   |   {} online   {} alarms",
+                               table().model()->rowCount(), catalog.devices.size(),
+                               hidden + selection->selectedRows().size(), hidden, online, alarm));
     commands->invalidate();
 }
 void Workspace::refresh(bool rebuild) {
@@ -152,12 +164,10 @@ void Workspace::refresh(bool rebuild) {
     if (row < 0)
         selected.clear();
     table().setCurrentRow(row);
-    if (!selected.empty())
-        nav().selectKey("d:" + selected);
-    else if (!group.empty())
-        nav().selectKey("g:" + group);
-    else
-        nav().setCurrentNode(&nav().root());
+    if (selected.empty()) {
+        if (group.empty()) nav().setCurrentNode(&nav().root());
+        else nav().selectKey("g:" + group);
+    }
     details();
 }
 void Workspace::resetFilters() {
@@ -167,10 +177,32 @@ void Workspace::resetFilters() {
     set("filterBy", "all");
     set("stateFilter", "all");
 }
+std::optional<std::uint64_t> Workspace::version(std::string_view key) const {
+    const auto* d = catalog.device(string(key));
+    if (!d || !d->enabled) return {};
+    const auto it = versions.find(key);
+    return it == versions.end() ? 0 : it->second;
+}
+
 void Workspace::commit(Catalog next, string focus, string scope, bool keepFilters) {
     next.validate();
-    if (!transient)
+    auto stamps = versions;
+    std::erase_if(stamps, [&](const auto& entry) { return !next.device(entry.first); });
+    for (const auto& d : next.devices) {
+        auto* old = catalog.device(d.id);
+        if (!old || *old != d) stamps[d.id] = revision + 1;
+    }
+    if (!transient) {
+        // The writer replaces the whole catalog, including unselected rows.
+        const auto disk = store.load();
+        require(savedCatalog == fs::exists(store.folder / "devices.json") &&
+                    disk.devices == catalog.devices && disk.groups == catalog.groups,
+                "Catalog changed on disk. Reopen the application and refresh the preview.");
         store.save(next);
+        savedCatalog = true;
+    }
+    ++revision;
+    versions.swap(stamps);
     catalog = std::move(next);
     selected = std::move(focus);
     group = std::move(scope);
@@ -208,7 +240,7 @@ void Workspace::connect() {
         refresh();
     });
     action("navigate", [this] {
-        if (syncing)
+        if (syncing || nav().followingSelection())
             return;
         auto* node = nav().currentNode();
         auto key = node ? node->key() : "";
@@ -227,12 +259,6 @@ void Workspace::connect() {
             return;
         selected = table().model()->rowKey(table().currentRow()).value_or("");
         Guard guard(syncing);
-        if (!selected.empty())
-            nav().selectKey("d:" + selected);
-        else if (!group.empty())
-            nav().selectKey("g:" + group);
-        else
-            nav().setCurrentNode(&nav().root());
         details();
     });
     action("activate", [this] {
@@ -246,7 +272,11 @@ void Workspace::connect() {
     action("group.edit", [this] { dialog("group", false); }, folder);
     action("group.delete", [this] { remove(true); }, folder);
     action("settings", [this] { dialog("settings", false); });
-    action("batch", [this] { dialog("batch", false); }, [this] { return table().model()->rowCount() > 0; });
+    auto hasHidden = [this] { return !table().selectionModel()->hiddenKeys().empty(); };
+    action("discardHidden", [this] { table().selectionModel()->discardHidden(); }, hasHidden);
+    action("batch", [this] { dialog("batch", false); }, [this, hasHidden] {
+        return table().model()->rowCount() > 0 || hasHidden();
+    });
     action("about", [this] { dialog("about", false); });
     action("refresh", [this] {
         ++tick;
@@ -255,11 +285,7 @@ void Workspace::connect() {
     action("resetLayout", [this] {
         table().resetColumnOrder();
         for (const auto& spec : table().columnSpecs()) {
-            if (spec.key == "notes") table().setColumnWidth(7, spec.width);
-            else {
-                auto it = std::ranges::find(columns, spec.key);
-                if (it != columns.end()) table().setColumnWidth(static_cast<int>(it-columns.begin()),spec.width);
-            }
+            table().setColumnWidth(model->column(spec.key), spec.width);
         }
         window.setSize({1120, 740});
         get<ui::DockContainer>("workspace").placeDock("navigation", ui::DockSide::Left, 236);

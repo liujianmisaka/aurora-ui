@@ -2,7 +2,8 @@ panel name=batch title="Batch alarm threshold" dialog=true width=740 height=448 
   imageview name=icon x=16 y=12 width=36 height=36 stretchImage=true
   label name=scope text=${scope} x=64 y=14 width=658 height=32
   combobox name=groupSearch searchable=true placeholder="Find a group" x=16 y=58 width=332 height=34 tabIndex=1
-  label text="Devices to update" x=368 y=58 width=352 height=34
+  label text="Devices to update" x=368 y=58 width=184 height=34
+  button name=dropHidden text="Remove hidden" x=554 y=58 width=168 height=34 tabIndex=7 onClick=dropHidden
   treeview name=choices checkable=true checkedNodes="Assembly|Warehouse" nodes="Assembly/PLC-001|Warehouse/Robot-001" x=16 y=100 width=332 height=202 tabIndex=2
   textarea name=targets text=${targets} readOnly=true x=368 y=100 width=354 height=202 tabIndex=6
   label text="Threshold" x=16 y=318 width=98 height=34

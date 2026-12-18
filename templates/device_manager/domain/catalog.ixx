@@ -5,11 +5,13 @@ export namespace manager {
 using std::string;
 struct Group {
     string id, name, parent;
+    bool operator==(const Group&) const = default;
 };
 struct Device {
     string id, name, group, type, address, port, protocol, notes;
     bool enabled = true;
     std::optional<int> threshold{};
+    bool operator==(const Device&) const = default;
     int alarmLimit(int fallback) const { return threshold.value_or(fallback); }
 };
 struct Settings {

@@ -61,6 +61,9 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
     };
     (void)window.renderToImage();
     require(table.geometry().width > 600 && table.geometry().height > 120, "Table did not fill workspace");
+    auto selection = table.selectionModel();
+    auto view = table.itemModel();
+    ui::ModelCheck directory(view, selection);
     table.setCurrentRow(0);
     require(app.selected == "1" && tree.currentNode()->key() == "d:1", "Table selection failed");
     if (!shot.empty())
@@ -92,7 +95,50 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
         require(w.isModal() && w.focusWidget() == &choices, "Accepted empty batch");
         w.dispatchKeyPress(ui::Key::Escape);
     });
-    table.selectionModel()->clear();
+    auto& filter = app.get<ui::TextBox>("search");
+    auto& mode = app.get<ui::ComboBox>("filterBy");
+    mode.setCurrentIndex(1);
+    filter.setText("Robot");
+    require(table.selectionModel() == selection && selection->hiddenKeys() == std::set<string>{"1"} &&
+            selection->selectedRows().size() == 1 && app.fields->value("summary").contains("1 hidden"),
+            "Filtered selection lost");
+    auto links = view->changed.size();
+    modal("batch", [&](ui::Window& w) {
+        auto& targets = child<ui::TextArea>(w.content(), "targets");
+        auto& scope = child<ui::Label>(w.content(), "scope");
+        require(targets.text().contains("PLC-001 [1] (hidden)") && scope.text().contains("2 selected (1 hidden)"),
+                "Hidden device missing");
+        child<ui::Button>(w.content(), "dropHidden").clicked.emit();
+        require(!targets.text().contains("PLC") && targets.text().contains("Robot") &&
+                scope.text().contains("1 selected (0 hidden)"), "Hidden removal failed");
+        w.dispatchKeyPress(ui::Key::Escape);
+    });
+    require(view->changed.size() == links && selection->hiddenKeys().size() == 1, "Cancelled draft leaked");
+    filter.setText("absent");
+    require(selection->hiddenKeys().size() == 2 && app.selected.empty(), "Empty projection");
+    modal("batch", [&](ui::Window& w) {
+        require(child<ui::Label>(w.content(), "scope").text().contains("2 hidden"), "All hidden blocked");
+        w.dispatchKeyPress(ui::Key::Escape);
+    });
+    filter.setText("PLC");
+    require(selection->hiddenKeys() == std::set<string>{"3"} && selection->selectedRows().size() == 1,
+            "Selection did not return by key");
+    run("discardHidden");
+    run("clear");
+    require(selection->hiddenKeys().empty() && selection->selectedRows().size() == 1, "Discard failed");
+    modal("batch", [](ui::Window& w) {
+        auto ids = child<ui::TreeView>(w.content(), "choices").checkedKeys();
+        require(ids == std::vector<string>{"d:1"}, "Dropping hidden targets widened the batch");
+        w.dispatchKeyPress(ui::Key::Escape);
+    });
+    selection->clear();
+    require(tree.selectKey("d:3"), "Cannot select device node");
+    require(app.selected == "3" && view->rowKey(table.currentRow()) == "3" &&
+            app.fields->value("headline").starts_with("Robot-001"), std::format("Mismatch: selected={} group={} node={} row={} id={} title={} count={}", app.selected, app.group,
+                tree.currentNode() ? tree.currentNode()->key() : "-", table.currentRow(),
+                view->rowKey(table.currentRow()).value_or("-"), app.fields->value("headline"), view->rowCount()));
+    tree.setCurrentNode(&tree.root());
+    std::puts("PASS shared current key, visible rows, hidden selection and removal");
     modal("batch", [&](ui::Window& w) {
         auto& search = child<ui::ComboBox>(w.content(), "groupSearch");
         auto& choices = child<ui::TreeView>(w.content(), "choices");
@@ -121,6 +167,9 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
         w.dispatchKeyRelease(ui::Key::Space);
         require(child<ui::Label>(w.content(), "result").text().contains("of 2 devices") &&
                 targets.text().contains("PLC-001") && targets.text().contains("PLC-002"), "Wrong targets");
+        app.model->sort(0, false);
+        require(targets.text().contains("PLC-001") && targets.text().contains("PLC-002") &&
+                child<ui::Label>(w.content(), "result").text().contains("of 2 devices"), "Sort invalidated preview");
         w.dispatchKeyPress(ui::Key::Tab, ui::Modifier::Shift);
         w.dispatchKeyPress(ui::Key::Tab, ui::Modifier::Shift);
         w.dispatchKeyPress(ui::Key::Enter);
@@ -134,6 +183,51 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
         w.dispatchKeyPress(ui::Key::Enter);
     });
     std::puts("PASS keyboard search, group checks, preview and exact target IDs");
+    const auto original = app.catalog;
+    for (int fault = 0; fault < 3; ++fault) {
+        modal("batch", [&](ui::Window& w) {
+            auto& box = child<ui::TextBox>(w.content(), "limit");
+            box.setText("69");
+            child<ui::Button>(w.content(), "preview").clicked.emit();
+            require(child<ui::Label>(w.content(), "result").text().contains("69%"), "No valid preview");
+            if (fault == 2) {
+                app.model->notifyReset();
+            } else {
+                auto next = app.catalog;
+                if (fault == 0) next.eraseDevice("1");
+                else next.devices.front().notes = "Updated after preview";
+                app.commit(std::move(next), "", "", true);
+            }
+            box.setFocus();
+            w.dispatchKeyPress(ui::Key::Enter);
+            require(w.isModal() && child<ui::Label>(w.content(), "error").text().contains("refresh the preview") &&
+                    child<ui::Label>(w.content(), "result").text().empty(), "Stale submission not rejected");
+            require(std::ranges::none_of(app.catalog.devices, [](auto& d) { return d.threshold.has_value(); }),
+                    "Stale batch changed records");
+            if (save) require(app.store.load().devices == app.catalog.devices, "Stale batch changed disk");
+            w.dispatchKeyPress(ui::Key::Escape);
+        });
+        require(view->changed.size() == links, "Dialog subscription leaked");
+        app.commit(original, "", "", true);
+    }
+    if (save) {
+        modal("batch", [&](ui::Window& w) {
+            child<ui::Button>(w.content(), "preview").clicked.emit();
+            auto external = app.catalog;
+            external.devices.front().notes = "Written by a second instance";
+            app.store.save(external);
+            child<ui::TextBox>(w.content(), "limit").setFocus();
+            w.dispatchKeyPress(ui::Key::Enter);
+            require(w.isModal() && child<ui::Label>(w.content(), "error").text().contains("changed on disk") &&
+                    app.store.load().devices == external.devices && app.catalog.devices == original.devices,
+                    "External changes overwritten");
+            w.dispatchKeyPress(ui::Key::Escape);
+        });
+        app.store.save(original);
+        std::puts("PASS competing catalog writer blocked");
+    }
+    require(directory.ok(), directory.error());
+    std::puts("PASS sort after preview, deletion, revision change, same-ID reset and subscription cleanup");
     modal("group.new", [](ui::Window& w) {
         child<ui::TextBox>(w.content(), "editor").setText("Production");
         w.dispatchKeyPress(ui::Key::Enter);
@@ -326,6 +420,7 @@ int exercise(Workspace& app, bool save, const fs::path& shot) {
                     app.store.preferences().threshold == 1,
                 "Restart");
     }
+    require(directory.ok(), directory.error());
     std::puts("PASS tree, table, dialogs, endpoint validation, alarm, save, movement and deletion");
     return 0;
 }
